@@ -960,5 +960,16 @@
   ],
   "MATCH_OUTCOMES": ["played", "forfeit", "retired", "walkover"],
   "RULESET_STATUSES": ["draft", "published", "retired"],
-  "EVENT_VISIBILITIES": ["public", "unlisted", "private"]
+  "EVENT_VISIBILITIES": ["public", "unlisted", "private"],
+  "PRODUCT_TYPE_KINDS": ["goods", "service"],
+  "PRODUCT_TYPE_STATUSES": ["active", "disabled"],
+  "PRODUCT_SPEC_INPUTS": [
+    "text",
+    "number",
+    "quantity",
+    "date",
+    "single_select",
+    "multi_select",
+    "boolean"
+  ]
 }

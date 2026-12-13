@@ -22,6 +22,7 @@
  */
 
 import {
+  ProductSpecValuesSchema,
   STOCK_VOCABULARIES,
   StockStatusSchema,
   fileableProductCategories,
@@ -29,6 +30,8 @@ import {
   stockVocabularyOfRoot,
   type Category,
   type FieldError,
+  type ProductSpecValue,
+  type ProductType,
   type StockStatus,
   type StockVocabulary,
 } from '@jeiger/contracts';
@@ -52,6 +55,11 @@ export const ProductWriteSchema = z
     // "Validation failed" on every save that chose them.
     stockStatus: StockStatusSchema.optional(),
     url: z.union([z.url(), z.null()]).optional(),
+    // TASK-292 · `BIZ-12`: the product type and its answers. The answers are
+    // checked against the type's fields by the API (`validateSpecValues`),
+    // which names each refusal `specs.<key>`.
+    productTypeId: z.union([z.uuid(), z.null()]).optional(),
+    specs: ProductSpecValuesSchema.optional(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
@@ -95,6 +103,12 @@ export function parseProductForm(form: FormData): Record<string, unknown> {
   if (form.has('tags')) write['tags'] = splitTags(String(form.get('tags') ?? ''));
   if (form.has('stockStatus')) write['stockStatus'] = String(form.get('stockStatus') ?? '');
   if (form.has('url')) write['url'] = emptyToNull(String(form.get('url') ?? ''));
+  if (form.has('productTypeId')) {
+    const productTypeId = emptyToNull(String(form.get('productTypeId') ?? ''));
+    write['productTypeId'] = productTypeId;
+    // No type, no answers: the API drops the old type's when the type goes.
+    if (productTypeId !== null) write['specs'] = parseSpecFields(form);
+  }
 
   // Repeated `images` fields, in the order the gallery editor listed them —
   // which is the order they will appear, so it is the order sent.
@@ -106,6 +120,94 @@ export function parseProductForm(form: FormData): Record<string, unknown> {
   }
 
   return write;
+}
+
+/** A select's "Other…" choice: the typed value is in `specCustom.<key>`. */
+export const SPEC_OTHER = '__other';
+
+/**
+ * The specification boxes as the API's `specs` (TASK-292). Each field the form
+ * drew states its input in a hidden `specInput.<key>`; its value is
+ * `spec.<key>` (repeated for a multi-select), a quantity's unit
+ * `specUnit.<key>` and a select's typed value `specCustom.<key>`. An empty box
+ * is `null`, and a number that does not parse is sent as typed, so the API
+ * refuses it at its own field (`spec_invalid`).
+ */
+export function parseSpecFields(form: FormData): Record<string, ProductSpecValue | null> {
+  const specs: Record<string, ProductSpecValue | null> = {};
+  for (const [name, raw] of form.entries()) {
+    if (!name.startsWith('specInput.')) continue;
+    const key = name.slice('specInput.'.length);
+    const text = (prefix: string): string => String(form.get(`${prefix}.${key}`) ?? '').trim();
+    const value = text('spec');
+    switch (String(raw)) {
+      case 'number':
+        specs[key] = value === '' ? null : toSpecNumber(value);
+        break;
+      case 'quantity': {
+        const amount = toSpecNumber(value);
+        // An amount that does not parse is refused by the schema at this field.
+        specs[key] =
+          value === ''
+            ? null
+            : { amount: typeof amount === 'number' ? amount : Number.NaN, unit: text('specUnit') };
+        break;
+      }
+      case 'single_select':
+        specs[key] = value === SPEC_OTHER ? emptyToNull(text('specCustom')) : emptyToNull(value);
+        break;
+      case 'multi_select': {
+        const chosen = form
+          .getAll(`spec.${key}`)
+          .map((choice) => String(choice).trim())
+          .filter((choice) => choice !== '');
+        const all = [...new Set([...chosen, ...splitTags(text('specCustom'))])];
+        specs[key] = all.length === 0 ? null : all;
+        break;
+      }
+      case 'boolean':
+        specs[key] = value === 'true' ? true : value === 'false' ? false : null;
+        break;
+      default:
+        specs[key] = emptyToNull(value);
+    }
+  }
+  return specs;
+}
+
+function toSpecNumber(value: string): number | string {
+  const parsed = Number(value.replace(/,/gu, ''));
+  return Number.isFinite(parsed) ? parsed : value;
+}
+
+/**
+ * The types offered for a category (TASK-292): those linked to it or to its
+ * root — the API's own rule for `GET /product-types?categoryId=`.
+ */
+export function productTypesForCategory(
+  types: readonly ProductType[],
+  categories: readonly Category[],
+  categoryId: string | null,
+): ProductType[] {
+  if (categoryId === null || categoryId === '') return [];
+  const parentId = categories.find((category) => category.id === categoryId)?.parentId ?? null;
+  const scope = parentId === null ? [categoryId] : [categoryId, parentId];
+  return types.filter((type) => type.categoryIds.some((id) => scope.includes(id)));
+}
+
+/** `specs.<key>…` refusals by field key, as `required` or `invalid` (TASK-292). */
+export function specErrorsOf(
+  fieldErrors: readonly FieldError[],
+): ReadonlyMap<string, 'required' | 'invalid'> {
+  const errors = new Map<string, 'required' | 'invalid'>();
+  for (const error of fieldErrors) {
+    const [head, key] = error.path.split('.');
+    if (head !== 'specs' || key === undefined || key === '') continue;
+    if (errors.get(key) !== 'invalid') {
+      errors.set(key, error.code === 'spec_required' ? 'required' : 'invalid');
+    }
+  }
+  return errors;
 }
 
 /**
@@ -167,6 +269,7 @@ export const PRODUCT_CONTROLS = [
   'stockStatus',
   'url',
   'images',
+  'productTypeId',
 ] as const;
 export type ProductControl = (typeof PRODUCT_CONTROLS)[number];
 

@@ -31,6 +31,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -42,14 +43,21 @@ import {
 } from 'class-validator';
 import {
   PRODUCT_ACTION_TYPES,
+  PRODUCT_SPEC_INPUTS,
   PRODUCT_STATUSES,
+  PRODUCT_TYPE_KINDS,
+  PRODUCT_TYPE_STATUSES,
   PRODUCT_VIEWER_STATE_MAX_IDS,
   RATING_CEILING,
   RATING_FLOOR,
   STOCK_STATUSES,
   VENUE_KINDS,
   type ProductActionType,
+  type ProductSpecInput,
+  type ProductSpecValue,
   type ProductStatus,
+  type ProductTypeKind,
+  type ProductTypeStatus,
   type StockStatus,
   type VenueKind,
 } from '@jeiger/contracts';
@@ -162,6 +170,34 @@ export class CreateProductDto {
   @IsUrl({ require_protocol: true })
   @Length(1, 500)
   url?: string | null;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'TASK-292: one of the product types offered for the category (`GET /product-types`). ' +
+      'Null clears it and its specifications.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  productTypeId?: string | null;
+
+  /*
+   * A record whose values are text, numbers, booleans, lists or `{ amount,
+   * unit }`: `@IsObject()` here and `ProductSpecValuesSchema` plus
+   * `validateSpecValues` in `ProductTypeService` — the `business.dto.ts`
+   * arrangement for a nested structure.
+   */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: true,
+    description:
+      'TASK-292: the type’s answers, field key to value; replaces the whole set. A bad ' +
+      'value is a 422 `spec_invalid` at `specs.<key>`.',
+  })
+  @IsOptional()
+  @IsObject()
+  specs?: Record<string, unknown>;
 }
 
 /** Editing one. Every field optional, because a product is edited a field at a time. */
@@ -373,6 +409,72 @@ export class ProductStatsResponse {
   @ApiProperty({ nullable: true }) lastAggregatedAt!: string | null;
 }
 
+/** One answered specification on a product read (TASK-292). */
+export class ProductSpecResponse {
+  @ApiProperty() key!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ enum: PRODUCT_SPEC_INPUTS }) input!: ProductSpecInput;
+  @ApiProperty({
+    description:
+      'The stored answer: text, a number, yes/no, a list of choices or `{ amount, unit }`.',
+    oneOf: [
+      { type: 'string' },
+      { type: 'number' },
+      { type: 'boolean' },
+      { type: 'array', items: { type: 'string' } },
+      { type: 'object', additionalProperties: true },
+    ],
+  })
+  value!: ProductSpecValue;
+  @ApiProperty({ type: [String], description: 'A select’s option labels; empty otherwise.' })
+  valueLabels!: string[];
+}
+
+export class ProductSpecOptionResponse {
+  @ApiProperty() key!: string;
+  @ApiProperty() label!: string;
+}
+
+export class ProductSpecFieldResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() key!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ enum: PRODUCT_SPEC_INPUTS }) input!: ProductSpecInput;
+  @ApiProperty({ type: [String] }) units!: string[];
+  @ApiProperty({ type: [ProductSpecOptionResponse] }) options!: ProductSpecOptionResponse[];
+  @ApiProperty() allowCustom!: boolean;
+  @ApiProperty({ description: 'Checked when the product is published.' }) required!: boolean;
+  @ApiProperty() position!: number;
+}
+
+export class ProductTypeResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty() key!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty({ type: String, nullable: true }) path!: string | null;
+  @ApiProperty({ enum: PRODUCT_TYPE_KINDS }) kind!: ProductTypeKind;
+  @ApiProperty({ type: [String] }) suggestedAxes!: string[];
+  @ApiProperty({ enum: PRODUCT_TYPE_STATUSES }) status!: ProductTypeStatus;
+  @ApiProperty() position!: number;
+  @ApiProperty({ type: [String], format: 'uuid' }) categoryIds!: string[];
+  @ApiProperty({ type: [ProductSpecFieldResponse] }) fields!: ProductSpecFieldResponse[];
+}
+
+export class ProductTypePageResponse {
+  @ApiProperty({ type: [ProductTypeResponse] }) items!: ProductTypeResponse[];
+}
+
+/** `GET /product-types?categoryId=`. */
+export class ProductTypeQueryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'The types offered for this category or its root. Absent: every active type.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  categoryId?: string;
+}
+
 export class ProductResponse {
   @ApiProperty() id!: string;
   @ApiProperty() businessId!: string;
@@ -392,6 +494,17 @@ export class ProductResponse {
   @ApiProperty({ nullable: true }) moderationNote!: string | null;
   @ApiProperty() createdAt!: string;
   @ApiProperty() updatedAt!: string;
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'TASK-292. On a single product’s read only.',
+  })
+  productTypeId?: string | null;
+  @ApiPropertyOptional({
+    type: () => [ProductSpecResponse],
+    description: 'TASK-292: the answered specifications, in field order. Single reads only.',
+  })
+  specs?: ProductSpecResponse[];
 }
 
 /**

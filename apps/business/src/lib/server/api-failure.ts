@@ -23,6 +23,8 @@ import 'server-only';
  * no envelope and the Node error text would name internal hostnames.
  */
 
+import { detailFieldErrorsOf } from '@jeiger/contracts';
+
 import { failure, type ActionResult } from '@/actions/action-result';
 import { ApiError } from '@/lib/server/api-client';
 
@@ -31,4 +33,21 @@ export function apiFailure(error: unknown): ActionResult<never> {
     return failure(error.envelope.message, { fieldErrors: error.fieldErrors, code: error.code });
   }
   return failure('That change could not be saved. Please try again.');
+}
+
+/**
+ * {@link apiFailure}, plus the field errors a module answered in `details`
+ * (`{ field, code, message }`) — the product type and specification refusals
+ * (TASK-292: `spec_invalid` and `spec_required` at `specs.<key>`), so each lands
+ * under its own box, with the module's `reason` as the code.
+ */
+export function apiFailureWithDetails(error: unknown): ActionResult<never> {
+  if (error instanceof ApiError) {
+    const reason = error.envelope.details?.['reason'];
+    return failure(error.envelope.message, {
+      fieldErrors: [...error.fieldErrors, ...detailFieldErrorsOf(error.envelope.details)],
+      code: typeof reason === 'string' ? reason : error.code,
+    });
+  }
+  return apiFailure(error);
 }

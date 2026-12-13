@@ -378,3 +378,13 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   request** (`createMissing`, like `createBuildTarget`), so it is mapped whether or not the template is
   there or current. Mutation-check by putting the old call back: the boot mutation reproduced
   staging's log line word for word.
+- **Per-type details on a row many suites load, and one rule both sides apply (`business/products` types and
+  specs, TASK-292).** A column added to a table whose entity a dozen suites load against **hand-listed
+  migrations** (`products`) is read and written by its own raw-SQL store (`ProductTypeStore`), not mapped on
+  the entity, so those suites keep their schema. Per-type answers are a key/value table (`product_spec_values`,
+  `jsonb` per field, `ON DELETE CASCADE` with the row) validated by **one pure contracts rule**
+  (`validateSpecValues`) the form and the service share: `spec_invalid` at `specs.<key>` on every write,
+  `spec_required` only when the write leaves the row live, so a draft saves half-filled. Plan the write (type
+  offered for the category or its root, values checked) **before** the transaction and apply it inside, and
+  answer refusals as a 422 with `details.fieldErrors` (`field`), which the dashboard merges through
+  `detailFieldErrorsOf` (`apiFailureWithDetails`).

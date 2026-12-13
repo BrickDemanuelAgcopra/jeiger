@@ -6021,6 +6021,9 @@
     },
     "ratingLine": "{rating} ★ · {n, plural, one {# review} other {# reviews}}",
     "about": "About this product",
+    "specifications": "Specifications",
+    "specYes": "Yes",
+    "specNo": "No",
     "tags": "Tags",
     "signInToReview": "Sign in to review this product",
     "actions": {

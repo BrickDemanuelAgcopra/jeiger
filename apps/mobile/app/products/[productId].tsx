@@ -38,6 +38,7 @@ import {
   type EventOccasion,
   type FeatureKey,
   DEFAULT_RATING_SCALE_MAX,
+  formatProductSpec,
   type GateOutcome,
   type StockStatus,
 } from '@jeiger/contracts';
@@ -270,6 +271,36 @@ export default function ProductScreen() {
             </View>
           </View>
         </GlassSurface>
+
+        {/* TASK-292 (`BIZ-12`): the type's answered fields, in field order. */}
+        {item.specs === undefined || item.specs.length === 0 ? null : (
+          <GlassSurface>
+            <View style={{ gap: theme.space[2] }} testID="product-specifications">
+              <Text
+                accessibilityRole="header"
+                style={{ ...theme.type.h3, color: theme.colors.foreground }}
+              >
+                Specifications
+              </Text>
+              {item.specs.map((spec) => (
+                <View
+                  key={spec.key}
+                  style={{ flexDirection: 'row', gap: theme.space[3] }}
+                  testID={`product-spec-${spec.key}`}
+                >
+                  <Text
+                    style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted, flex: 2 }}
+                  >
+                    {spec.label}
+                  </Text>
+                  <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground, flex: 3 }}>
+                    {formatProductSpec(spec, deviceLocale(), { yes: 'Yes', no: 'No' })}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </GlassSurface>
+        )}
 
         <View style={{ gap: theme.space[2] }}>
           <Button
@@ -553,3 +584,12 @@ const STOCK_LABELS = {
   opening_soon: 'Opening soon',
   permanently_closed: 'Permanently closed',
 } as const satisfies Record<StockStatus, string>;
+
+/** The device's locale for a specification's number and date; English when Intl cannot say. */
+function deviceLocale(): string {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().locale;
+  } catch {
+    return 'en';
+  }
+}

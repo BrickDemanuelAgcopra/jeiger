@@ -63,6 +63,23 @@ describe('a Theme read of the product view (q1292)', () => {
     expect(ThemeProductSchema.safeParse(PRODUCT).success).toBe(true);
   });
 
+  it('takes a read with a product type and its specifications (TASK-292)', () => {
+    const parsed = ThemeProductSchema.safeParse({
+      ...PRODUCT,
+      productTypeId: '0f7d1c8e-4b8a-4c51-9a55-0d7f6f3c1a22',
+      specs: [
+        {
+          key: 'net_weight',
+          label: 'Net weight',
+          input: 'quantity',
+          value: { amount: 155, unit: 'g' },
+          valueLabels: [],
+        },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+  });
+
   it('still refuses a field nobody named', () => {
     expect(ThemeProductSchema.safeParse({ ...PRODUCT, surprise: 1 }).success).toBe(false);
   });

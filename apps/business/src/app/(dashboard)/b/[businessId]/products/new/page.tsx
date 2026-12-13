@@ -17,6 +17,7 @@ import { PermissionRequired } from '@/components/section';
 import { ProductEditor } from '@/components/products/product-editor';
 import { can } from '@/lib/membership';
 import { membership } from '@/lib/server/memberships';
+import { productTypes } from '@/lib/server/products';
 import { productCategories } from '@/lib/server/taxonomy';
 
 const MANAGE = 'permission.product.manage';
@@ -36,7 +37,7 @@ export default async function NewProductPage({
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
 
-  const categories = await productCategories();
+  const [categories, types] = await Promise.all([productCategories(), productTypes()]);
 
   return (
     <>
@@ -46,6 +47,7 @@ export default async function NewProductPage({
           <ProductEditor
             businessId={businessId}
             categories={categories.data}
+            {...(types.ok ? { productTypes: types.data } : {})}
             csrfField={<CsrfField />}
           />
         ) : (

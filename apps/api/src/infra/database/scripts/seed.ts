@@ -53,6 +53,10 @@ import {
   COST_SHARE_SCHEME_COUNT,
   insertCostShareSchemeDefaults,
 } from '../../../modules/costshare/schemes/scheme-defaults.js';
+import {
+  PRODUCT_TYPE_COUNT,
+  insertProductTypeDefaults,
+} from '../../../modules/business/products/seed/product-type-defaults.js';
 import { runDatabaseCli } from './run-cli.js';
 
 export interface Seeder {
@@ -124,6 +128,14 @@ export const SEEDERS: readonly Seeder[] = [
     name: `attribute groups, ${ATTRIBUTE_GROUP_COUNT} families (TAX-3)`,
     run: async (dataSource) => {
       await insertAttributeGroupDefaults(dataSource.manager);
+    },
+  },
+  {
+    // TASK-292 · `BIZ-12`: Lazada's product leaves and their fields, linked to
+    // the product tree. `DO NOTHING`: an administrator's relabelling survives.
+    name: `product types, ${PRODUCT_TYPE_COUNT} with their specification fields (BIZ-12)`,
+    run: async (dataSource) => {
+      await insertProductTypeDefaults(dataSource.manager);
     },
   },
   {

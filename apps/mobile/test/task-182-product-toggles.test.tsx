@@ -194,3 +194,40 @@ describe('the product screen’s Rate (q1292)', () => {
     await waitFor(() => expect(screen.getByTestId('rating-sheet')).toBeOnTheScreen());
   });
 });
+
+describe('the product screen’s Specifications (TASK-292)', () => {
+  it('lists the answered fields in field order, a quantity with its unit', async () => {
+    mockDiscovery.product.mockResolvedValue(
+      view({
+        productTypeId: '0b6c0000-0000-4000-8000-0000000000cc',
+        specs: [
+          { key: 'brand', label: 'Brand', input: 'text', value: '555', valueLabels: [] },
+          {
+            key: 'net_weight',
+            label: 'Net weight',
+            input: 'quantity',
+            value: { amount: 155, unit: 'g' },
+            valueLabels: [],
+          },
+          {
+            key: 'claims',
+            label: 'Dietary claims',
+            input: 'multi_select',
+            value: ['halal'],
+            valueLabels: ['Halal'],
+          },
+        ],
+      }),
+    );
+    await draw();
+    expect(screen.getByText('Specifications')).toBeOnTheScreen();
+    expect(screen.getByTestId('product-spec-brand')).toHaveTextContent('Brand555');
+    expect(screen.getByTestId('product-spec-net_weight')).toHaveTextContent('Net weight155 g');
+    expect(screen.getByTestId('product-spec-claims')).toHaveTextContent('Dietary claimsHalal');
+  });
+
+  it('draws no block for a product with no specifications', async () => {
+    await draw();
+    expect(screen.queryByTestId('product-specifications')).toBeNull();
+  });
+});

@@ -6021,6 +6021,9 @@
     },
     "ratingLine": "{rating} ★ · {n, plural, one {# reseña} other {# reseñas}}",
     "about": "Sobre este producto",
+    "specifications": "Especificaciones",
+    "specYes": "Sí",
+    "specNo": "No",
     "tags": "Etiquetas",
     "signInToReview": "Inicia sesión para reseñar este producto",
     "actions": {

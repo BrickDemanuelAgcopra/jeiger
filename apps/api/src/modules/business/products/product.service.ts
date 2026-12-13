@@ -53,7 +53,7 @@
  * (`ON DELETE CASCADE`).
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
@@ -71,6 +71,7 @@ import { BusinessService } from '../listing/business.service.js';
 import { PRODUCT_OWNER_TYPE } from './product-media-owner.contributor.js';
 import { PRODUCT_AUDIT_ACTIONS, PRODUCT_ENTITY_TYPES } from './product.constants.js';
 import { ProductEvents } from './product.events.js';
+import { ProductTypeService } from './product-type.service.js';
 import { ProductStore, type ProductListFilter } from './product.store.js';
 import type { ProductRow } from './entities/product.entity.js';
 
@@ -109,6 +110,11 @@ export class ProductService {
     private readonly events: ProductEvents,
     private readonly audit: AuditService,
     private readonly categories: CategoryService,
+    /**
+     * TASK-292 · the product type and its specifications (PDD §8.15). Absent in
+     * a hand-built test, where a write carries neither.
+     */
+    @Optional() private readonly types?: ProductTypeService,
   ) {}
 
   /**
@@ -215,6 +221,15 @@ export class ProductService {
 
     const slug = await this.uniqueSlug(businessId, input.name);
     const status = await this.statusForWrite('draft', context);
+    // TASK-292: a new product is never live, so required fields wait for publishing.
+    const specPlan = await this.types?.plan({
+      productId: null,
+      categoryId: input.categoryId ?? null,
+      categoryChanged: true,
+      productTypeId: input.productTypeId,
+      specs: input.specs,
+      forPublish: false,
+    });
 
     const created = await this.dataSource.transaction(async (manager) => {
       const row = await this.store.insert(
@@ -248,6 +263,8 @@ export class ProductService {
               );
             })()
           : row;
+
+      if (specPlan !== undefined) await this.types?.apply(manager, row.id, specPlan);
 
       await this.recordChange(manager, actorId, PRODUCT_AUDIT_ACTIONS.create, saved, null, {
         businessId,
@@ -354,7 +371,25 @@ export class ProductService {
       if (status !== 'active') row.featured = false;
     }
 
+    // TASK-292: the type must stay offered for the category, and a write that
+    // touches the answers of a live product must leave every required one filled.
+    const categoryAfter =
+      patch.categoryId === undefined ? existing.categoryId : (patch.categoryId ?? null);
+    const touchesSpecs = patch.productTypeId !== undefined || patch.specs !== undefined;
+    const specPlan =
+      touchesSpecs || categoryAfter !== existing.categoryId
+        ? await this.types?.plan({
+            productId,
+            categoryId: categoryAfter,
+            categoryChanged: categoryAfter !== existing.categoryId,
+            productTypeId: patch.productTypeId,
+            specs: patch.specs,
+            forPublish: touchesSpecs && status === 'active',
+          })
+        : undefined;
+
     const updated = await this.dataSource.transaction(async (manager) => {
+      if (specPlan !== undefined) await this.types?.apply(manager, productId, specPlan);
       const saved = await this.store.update(productId, row, manager);
       if (saved !== undefined) {
         await this.recordChange(
@@ -462,6 +497,8 @@ export class ProductService {
     options: { byAdmin?: boolean; note?: string | null; manager?: EntityManager } = {},
   ): Promise<ProductRow> {
     const existing = await this.get(productId);
+    // TASK-292: no product goes live while a required specification is empty.
+    if (status === 'active') await this.types?.assertPublishable(productId, options.manager);
 
     const patch: Partial<ProductRow> = { status };
     // Property 2 of the migration, applied before the database has to: a

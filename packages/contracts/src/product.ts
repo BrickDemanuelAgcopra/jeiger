@@ -43,6 +43,7 @@
 import { z } from 'zod';
 import { VenueKindSchema } from './event-occasions.js';
 import { MAX_PAGE_SIZE } from './pagination.js';
+import { ProductSpecSchema, ProductSpecValuesSchema } from './product-specs.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { RatingSchema } from './reviews.js';
 
@@ -354,6 +355,13 @@ export const ProductSchema = z
     status: ProductStatusSchema,
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
+    /**
+     * TASK-292 (`BIZ-12`, PDD §8.15): the product type picked after the
+     * category, and its answered specifications in field order. Present on a
+     * single product's read; a list leaves both out.
+     */
+    productTypeId: IdSchema.nullable().optional(),
+    specs: z.array(ProductSpecSchema).optional(),
   })
   .strict();
 export type Product = z.infer<typeof ProductSchema>;
@@ -383,6 +391,10 @@ export const ProductWriteSchema = z
     images: z.array(IdSchema).max(100).optional(),
     stockStatus: StockStatusSchema.optional(),
     url: z.url().max(500).nullish(),
+    /** TASK-292: one of the types offered for the category; null clears it and its answers. */
+    productTypeId: IdSchema.nullish(),
+    /** TASK-292: the type's answers, replacing the product's whole set. */
+    specs: ProductSpecValuesSchema.optional(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;

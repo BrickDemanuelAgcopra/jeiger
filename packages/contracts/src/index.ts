@@ -121,6 +121,8 @@ export * from './networks.js';
 export * from './organizations.js';
 export * from './organization-routing.js';
 export * from './product.js';
+// TASK-292 · `BIZ-12`: product types and their specifications (PDD §8.15).
+export * from './product-specs.js';
 export * from './feed.js';
 export * from './search.js';
 export * from './search-discovery.js';

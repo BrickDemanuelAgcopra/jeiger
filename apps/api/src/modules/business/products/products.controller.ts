@@ -92,6 +92,7 @@ import {
 import { ProductActionRejectedError, ProductActionService } from './product-action.service.js';
 import { VenueKindService } from '../venue/venue-kind.service.js';
 import { ProductSearchService } from './product-search.service.js';
+import { ProductTypeService } from './product-type.service.js';
 import { ProductRejectedError, ProductService } from './product.service.js';
 import { toProductResponse } from './product.presenter.js';
 
@@ -116,6 +117,8 @@ export class ProductsController {
     private readonly actions: ProductActionService,
     /** TASK-251b · the listing's venue kind on the product page; absent in a hand-built test. */
     @Optional() private readonly venueKinds?: VenueKindService,
+    /** TASK-292 · the Specifications block's data; absent in a hand-built test. */
+    @Optional() private readonly types?: ProductTypeService,
   ) {}
 
   /**
@@ -182,12 +185,13 @@ export class ProductsController {
   ): Promise<ProductViewResponse> {
     return translate(async () => {
       const product = toProductResponse(await this.products.getPublic(params.productId));
-      const [view, venueKind] = await Promise.all([
+      const [view, venueKind, specs] = await Promise.all([
         this.actions.viewFor(product.id, request.user ?? null),
         this.venueKinds?.kindOf(product.businessId) ?? Promise.resolve(null),
+        this.types?.specsFor(product.id) ?? Promise.resolve({}),
       ]);
       // TASK-251b (q1479): a venue's page offers Host a Party / Get a Friendly Game Going.
-      return { ...product, ...view, ...(venueKind === null ? {} : { venueKind }) };
+      return { ...product, ...specs, ...view, ...(venueKind === null ? {} : { venueKind }) };
     });
   }
 

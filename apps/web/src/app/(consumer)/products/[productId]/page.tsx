@@ -30,6 +30,7 @@ import {
   AD_UNIT_PARAM,
   adUnitParamOf,
   allow,
+  formatProductSpec,
   IdSchema,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
   PRODUCT_CARD_ACTION_QUOTA_KEYS,
@@ -257,6 +258,29 @@ export default async function ProductPage({
                 {t('about')}
               </h2>
               <p className="whitespace-pre-line text-foreground-muted">{product.description}</p>
+            </section>
+          )}
+
+          {/* TASK-292 (`BIZ-12`): the type's answered fields, in field order. */}
+          {product.specs === undefined || product.specs.length === 0 ? null : (
+            <section
+              aria-labelledby="product-specifications"
+              className="flex flex-col gap-2"
+              data-testid="product-specifications"
+            >
+              <h2 id="product-specifications" className="type-h3">
+                {t('specifications')}
+              </h2>
+              <dl className="flex flex-col gap-1.5">
+                {product.specs.map((spec) => (
+                  <div key={spec.key} className="grid gap-x-4 sm:grid-cols-[minmax(0,14rem)_1fr]">
+                    <dt className="text-foreground-muted">{spec.label}</dt>
+                    <dd>
+                      {formatProductSpec(spec, locale, { yes: t('specYes'), no: t('specNo') })}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </section>
           )}
 

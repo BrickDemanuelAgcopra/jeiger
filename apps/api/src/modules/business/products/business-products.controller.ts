@@ -46,6 +46,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
   Patch,
   Post,
@@ -80,6 +81,7 @@ import {
   SetProductStatusDto,
   UpdateProductDto,
 } from './dto/product.dto.js';
+import { ProductTypeService } from './product-type.service.js';
 import { ProductService } from './product.service.js';
 import { toProductResponse } from './product.presenter.js';
 import { translate } from './products.controller.js';
@@ -92,7 +94,17 @@ const MANAGE = 'permission.product.manage';
 @WithBusinessCategoryContext()
 @Controller({ path: 'businesses/:businessId/products', version: '1' })
 export class BusinessProductsController {
-  constructor(private readonly products: ProductService) {}
+  constructor(
+    private readonly products: ProductService,
+    /** TASK-292 · the type and specifications on a single read; absent in a hand-built test. */
+    @Optional() private readonly types?: ProductTypeService,
+  ) {}
+
+  /** A single product's read gains its type and answered specifications (TASK-292). */
+  private async withSpecs(response: ProductResponse): Promise<ProductResponse> {
+    if (this.types === undefined) return response;
+    return { ...response, ...(await this.types.specsFor(response.id)) };
+  }
 
   @Get()
   @RequiresPermission(MANAGE, { scopeParam: 'businessId' })
@@ -130,7 +142,11 @@ export class BusinessProductsController {
     @Body() body: CreateProductDto,
   ): Promise<ProductResponse> {
     return translate(async () =>
-      toProductResponse(await this.products.create(params.businessId, body as never, principal.id)),
+      this.withSpecs(
+        toProductResponse(
+          await this.products.create(params.businessId, body as never, principal.id),
+        ),
+      ),
     );
   }
 
@@ -139,7 +155,9 @@ export class BusinessProductsController {
   @ApiOperation({ summary: 'One product as its owner sees it, live or not.' })
   @ApiOkResponse({ type: ProductResponse })
   async get(@Param() params: BusinessProductParamDto): Promise<ProductResponse> {
-    return translate(async () => toProductResponse(await this.products.get(params.productId)));
+    return translate(async () =>
+      this.withSpecs(toProductResponse(await this.products.get(params.productId))),
+    );
   }
 
   /** `HOME-6`'s per-product numbers, for the dashboard's charts. */
@@ -171,7 +189,11 @@ export class BusinessProductsController {
     @Body() body: UpdateProductDto,
   ): Promise<ProductResponse> {
     return translate(async () =>
-      toProductResponse(await this.products.update(params.productId, body as never, principal.id)),
+      this.withSpecs(
+        toProductResponse(
+          await this.products.update(params.productId, body as never, principal.id),
+        ),
+      ),
     );
   }
 

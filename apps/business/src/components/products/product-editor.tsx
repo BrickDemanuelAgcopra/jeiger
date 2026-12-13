@@ -25,7 +25,7 @@ import { useActionState, useState, useTransition } from 'react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import type { Category } from '@jeiger/contracts';
+import type { Category, ProductType } from '@jeiger/contracts';
 import { Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
@@ -36,6 +36,7 @@ import {
 } from '@/actions/product.actions';
 import { CategorySearchSelect } from '@/components/category-search-select';
 import { FormMessage } from '@/components/form-message';
+import { ProductSpecFields } from '@/components/products/product-spec-fields';
 import { StagedPhotos, type StagedPhoto } from '@/components/products/staged-photos';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 import { uploadMedia } from '@/lib/client/upload-media';
@@ -44,6 +45,7 @@ import {
   fromMinorUnits,
   productCategoryOptions,
   productControlsWithErrors,
+  specErrorsOf,
   stockStatusChoices,
   stockVocabularyForCategory,
   type ProductControl,
@@ -54,12 +56,18 @@ export function ProductEditor({
   businessId,
   product,
   categories,
+  productTypes,
   csrfField,
 }: {
   readonly businessId: string;
   /** Absent when creating. The two differ in one route and one hidden field. */
   readonly product?: ProductView;
   readonly categories: readonly Category[];
+  /**
+   * TASK-292: every active product type; the box offers the category's. Absent
+   * when the read failed: no box is drawn, so a save leaves the type alone.
+   */
+  readonly productTypes?: readonly ProductType[];
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
   const t = useTranslations('products');
@@ -129,8 +137,17 @@ export function ProductEditor({
     state === undefined || state.ok ? [] : productControlsWithErrors(state.fieldErrors);
   const errorFor = (control: ProductControl): string | undefined =>
     flagged.includes(control) ? t(`errors.${control}`) : undefined;
+  // TASK-292: a refused specification is named under its own field.
+  const specErrors = new Map(
+    [...specErrorsOf(state === undefined || state.ok ? [] : state.fieldErrors)].map(
+      ([key, kind]) => [
+        key,
+        kind === 'required' ? t('errors.specRequired') : t('errors.specInvalid'),
+      ],
+    ),
+  );
   const shown =
-    state !== undefined && !state.ok && flagged.length > 0
+    state !== undefined && !state.ok && (flagged.length > 0 || specErrors.size > 0)
       ? { ...state, message: t('errors.summary') }
       : state;
   const describe = (control: ProductControl) =>
@@ -222,6 +239,18 @@ export function ProductEditor({
         {...describe('categoryId')}
       />
       {boxError('categoryId')}
+
+      {productTypes === undefined ? null : (
+        <ProductSpecFields
+          types={productTypes}
+          categories={categories}
+          categoryId={categoryId}
+          savedTypeId={product?.productTypeId ?? null}
+          savedSpecs={product?.specs ?? []}
+          typeError={errorFor('productTypeId')}
+          specErrors={specErrors}
+        />
+      )}
 
       <Input
         name="tags"

@@ -9,7 +9,13 @@ import 'server-only';
  * `/products/search` is the consumer view and is not used here.
  */
 
-import type { ProductStatus, StockStatus } from '@jeiger/contracts';
+import {
+  ProductTypePageSchema,
+  type ProductSpec,
+  type ProductStatus,
+  type ProductType,
+  type StockStatus,
+} from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
@@ -32,6 +38,9 @@ export interface ProductView {
   readonly moderationNote: string | null;
   readonly createdAt: string;
   readonly updatedAt: string;
+  /** TASK-292: on a single product's read only. */
+  readonly productTypeId?: string | null;
+  readonly specs?: readonly ProductSpec[];
 }
 
 export interface ProductPage {
@@ -77,6 +86,16 @@ export async function product(
   return readApi<ProductView>(
     `/businesses/${encodeURIComponent(businessId)}/products/${encodeURIComponent(productId)}`,
   );
+}
+
+/**
+ * Every active product type with its fields and category links (TASK-292). The
+ * editor narrows them to the chosen category with `productTypesForCategory`,
+ * the API's own rule, so changing the category needs no second read.
+ */
+export async function productTypes(): Promise<ReadResult<readonly ProductType[]>> {
+  const read = await readApi('/product-types', ProductTypePageSchema);
+  return read.ok ? { ok: true, data: read.data.items } : read;
 }
 
 export async function productStats(

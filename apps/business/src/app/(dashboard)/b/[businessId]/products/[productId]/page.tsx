@@ -32,7 +32,7 @@ import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
 import { productGallery, thumbnailUrl } from '@/lib/server/media';
 import { membership } from '@/lib/server/memberships';
-import { product, productStats } from '@/lib/server/products';
+import { product, productStats, productTypes } from '@/lib/server/products';
 import { productCategories } from '@/lib/server/taxonomy';
 
 const MANAGE = 'permission.product.manage';
@@ -60,11 +60,12 @@ export default async function ProductPage({
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
 
-  const [row, stats, categories, gallery] = await Promise.all([
+  const [row, stats, categories, gallery, types] = await Promise.all([
     product(businessId, productId),
     productStats(businessId, productId),
     productCategories(),
     productGallery(productId),
+    productTypes(),
   ]);
 
   if (!row.ok) {
@@ -133,6 +134,7 @@ export default async function ProductPage({
             businessId={businessId}
             product={row.data}
             categories={categories.data}
+            {...(types.ok ? { productTypes: types.data } : {})}
             csrfField={<CsrfField />}
           />
         ) : (

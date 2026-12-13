@@ -183,6 +183,9 @@ import { ProductStatsProcessor } from './products/product-stats.processor.js';
 import { ProductEvents } from './products/product.events.js';
 import { ProductService } from './products/product.service.js';
 import { ProductStore } from './products/product.store.js';
+import { ProductTypeService } from './products/product-type.service.js';
+import { ProductTypeStore } from './products/product-type.store.js';
+import { ProductTypesController } from './products/product-types.controller.js';
 import { ProductsController } from './products/products.controller.js';
 import { BusinessVenueTypeRow } from './venue/business-venue-type.entity.js';
 import { VenueKindService } from './venue/venue-kind.service.js';
@@ -319,6 +322,8 @@ export class BusinessModule {
         // `:productId` pattern registered ahead of it would swallow.
         ProductsController,
         BusinessProductsController,
+        // TASK-292 · `BIZ-12`: the product types a category offers.
+        ProductTypesController,
         AdminBusinessesController,
         AdminBusinessSubmissionsController,
         AdminVerificationsController,
@@ -378,6 +383,8 @@ export class BusinessModule {
         ProductStore,
         ProductLikeStore,
         ProductEvents,
+        ProductTypeStore,
+        ProductTypeService,
         ProductService,
         ProductSearchService,
         ProductActionService,

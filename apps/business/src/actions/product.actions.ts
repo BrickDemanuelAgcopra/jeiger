@@ -30,7 +30,7 @@ import { redirect } from 'next/navigation';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
-import { apiFailure } from '@/lib/server/api-failure';
+import { apiFailure, apiFailureWithDetails } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -60,7 +60,7 @@ export async function createProductAction(
     });
     productId = created.id;
   } catch (error) {
-    return apiFailure(error);
+    return apiFailureWithDetails(error);
   }
 
   revalidatePath(businessPath(businessId, 'products'));
@@ -104,7 +104,7 @@ export async function saveProductAction(
       forward: await forwardedFromHeaders(),
     });
   } catch (error) {
-    return apiFailure(error);
+    return apiFailureWithDetails(error);
   }
 
   revalidatePath(businessPath(businessId, 'products'));
@@ -194,7 +194,7 @@ export async function setProductStatusAction(
     // a publish under `product.review_required` lands at `pending`.
     return success({ status: updated.status });
   } catch (error) {
-    return apiFailure(error);
+    return apiFailureWithDetails(error);
   }
 }
 

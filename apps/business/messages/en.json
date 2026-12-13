@@ -302,13 +302,29 @@
       "tags": "Separate tags with commas. Each tag can be up to 60 characters.",
       "stockStatus": "Choose a stock status from the list.",
       "url": "Enter a full web address that starts with https://.",
-      "images": "A photo could not be attached. Reload the page and upload it again."
+      "images": "A photo could not be attached. Reload the page and upload it again.",
+      "productTypeId": "Choose one of the product types offered for this category.",
+      "specRequired": "Fill this in before publishing.",
+      "specInvalid": "This value doesn't fit this field. Check it and try again."
     },
     "stagedPhotos": "Photos",
     "stagedPhotosHint": "Choose up to 20 photos. They upload as soon as the product is created; the first is the one shown on its card.",
     "removeStagedPhoto": "Remove {name}",
     "stagedPhotosUploading": "Uploading photo {done} of {total}…",
-    "stagedPhotosFailed": "The product was created, but some of the photos you chose could not be uploaded. Add them again here."
+    "stagedPhotosFailed": "The product was created, but some of the photos you chose could not be uploaded. Add them again here.",
+    "productType": "Product type",
+    "productTypeNone": "No product type",
+    "productTypeHint": "The type decides which specifications this product shows, like a phone's storage or a dress's length.",
+    "productTypeNoneOffered": "No product types are offered for this category yet.",
+    "specifications": "Specifications",
+    "specRequired": "Required to publish",
+    "specOther": "Other…",
+    "specOtherValue": "Your value for {label}",
+    "specOtherMulti": "Others for {label}, separated by commas",
+    "specUnit": "Unit for {label}",
+    "specYes": "Yes",
+    "specNo": "No",
+    "specUnset": "—"
   },
   "venue": {
     "title": "Venue",
