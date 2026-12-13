@@ -139,7 +139,7 @@ export class ProductsController {
   })
   @ApiOkResponse({ type: ProductSearchResponse })
   async searchProducts(@Query() query: ProductSearchQueryDto): Promise<ProductSearchResponse> {
-    return this.search.search({
+    const page = await this.search.search({
       ...(query.q === undefined ? {} : { q: query.q }),
       ...(query.businessId === undefined ? {} : { businessId: query.businessId }),
       ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
@@ -148,6 +148,14 @@ export class ProductsController {
       ...(query.limit === undefined ? {} : { limit: query.limit }),
       ...(query.offset === undefined ? {} : { offset: query.offset }),
     });
+    // TASK-293: the catalogue grid shows "₱24.19 / 100 g" beside the price.
+    const pricing = (await this.types?.unitPricingFor(page.items.map((item) => item.id))) ?? null;
+    if (pricing === null || pricing.size === 0) return page;
+    for (const item of page.items) {
+      const unitPricing = pricing.get(item.id);
+      if (unitPricing !== undefined) Object.assign(item, { unitPricing });
+    }
+    return page;
   }
 
   /**

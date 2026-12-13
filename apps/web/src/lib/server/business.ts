@@ -72,6 +72,7 @@ import {
   type BusinessActionOutcome,
   type FeatureKey,
   type GateOutcome,
+  type ProductUnitPricing,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -210,6 +211,8 @@ export interface ApiProductSummary {
   readonly imageId: string | null;
   readonly stockStatus: string;
   readonly featured: boolean;
+  /** TASK-293: "Contains" and "Price per", when the product states them. */
+  readonly unitPricing?: ProductUnitPricing;
 }
 
 export interface ApiMedia {

@@ -37,6 +37,7 @@ import {
 import { CategorySearchSelect } from '@/components/category-search-select';
 import { FormMessage } from '@/components/form-message';
 import { ProductSpecFields } from '@/components/products/product-spec-fields';
+import { ProductUnitPricingFields } from '@/components/products/product-unit-pricing-fields';
 import { StagedPhotos, type StagedPhoto } from '@/components/products/staged-photos';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 import { uploadMedia } from '@/lib/client/upload-media';
@@ -77,6 +78,9 @@ export function ProductEditor({
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? '');
   const vocabulary = stockVocabularyForCategory(categories, categoryId);
   const stock = stockStatusChoices(vocabulary, product?.stockStatus ?? null);
+  // TASK-293: the unit price preview reads the price and currency as typed.
+  const [priceText, setPriceText] = useState(fromMinorUnits(product?.priceMinor ?? null));
+  const [currencyText, setCurrencyText] = useState(product?.currency ?? '');
 
   const [actionState, action, actionPending] = useActionState<
     ActionResult<{ productId: string }> | undefined,
@@ -211,6 +215,7 @@ export function ProductEditor({
           mono
           inputMode="decimal"
           defaultValue={fromMinorUnits(product?.priceMinor ?? null)}
+          onChange={(event) => setPriceText(event.target.value)}
           error={errorFor('price')}
         />
         <Input
@@ -219,9 +224,17 @@ export function ProductEditor({
           mono
           maxLength={3}
           defaultValue={product?.currency ?? ''}
+          onChange={(event) => setCurrencyText(event.target.value)}
           error={errorFor('currency')}
         />
       </div>
+
+      <ProductUnitPricingFields
+        saved={product?.unitPricing ?? null}
+        priceText={priceText}
+        currencyText={currencyText}
+        error={errorFor('unitPricing')}
+      />
 
       <CategorySearchSelect
         key={product?.categoryId ?? ''}

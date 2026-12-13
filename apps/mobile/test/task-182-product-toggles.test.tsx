@@ -231,3 +231,34 @@ describe('the product screen’s Specifications (TASK-292)', () => {
     expect(screen.queryByTestId('product-specifications')).toBeNull();
   });
 });
+
+describe('the product screen’s unit price (TASK-293)', () => {
+  it('shows the sardines’ price per 100 g under the price', async () => {
+    mockDiscovery.product.mockResolvedValue(
+      view({
+        priceMinor: 3750,
+        currency: 'PHP',
+        unitPricing: { measure: { value: 155, unit: 'g' }, base: { value: 100, unit: 'g' } },
+      }),
+    );
+    await draw();
+    expect(screen.getByTestId('product-unit-price')).toHaveTextContent(/24\.19 \/ 100 g$/u);
+  });
+
+  it('shows a kilo price without the 1', async () => {
+    mockDiscovery.product.mockResolvedValue(
+      view({
+        priceMinor: 12_000,
+        currency: 'PHP',
+        unitPricing: { measure: { value: 1, unit: 'kg' }, base: { value: 1, unit: 'kg' } },
+      }),
+    );
+    await draw();
+    expect(screen.getByTestId('product-unit-price')).toHaveTextContent(/120\.00 \/ kg$/u);
+  });
+
+  it('shows none for a product that states none', async () => {
+    await draw();
+    expect(screen.queryByTestId('product-unit-price')).toBeNull();
+  });
+});

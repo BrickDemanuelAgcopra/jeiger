@@ -305,6 +305,7 @@
       "images": "A photo could not be attached. Reload the page and upload it again.",
       "productTypeId": "Choose one of the product types offered for this category.",
       "specRequired": "Fill this in before publishing.",
+      "unitPricing": "Enter how much it contains and the amount it is priced per, as numbers above zero in the same kind of unit.",
       "specInvalid": "This value doesn't fit this field. Check it and try again."
     },
     "stagedPhotos": "Photos",
@@ -324,7 +325,25 @@
     "specUnit": "Unit for {label}",
     "specYes": "Yes",
     "specNo": "No",
-    "specUnset": "—"
+    "specUnset": "—",
+    "unitPrice": "Unit price",
+    "unitPriceHint": "For food, drinks and toiletries: how much one item contains and the amount the price is shown per, like 155 g priced per 100 g. Fruit sold by the kilo is 1 kg per 1 kg. Leave Contains empty for no unit price.",
+    "unitContains": "Contains",
+    "unitContainsUnit": "Contains unit",
+    "unitPricePer": "Price per",
+    "unitPricePerUnit": "Price per unit",
+    "unitPriceNone": "No unit price.",
+    "unitPriceNeedsPrice": "Enter a price, a currency and amounts above zero to see the unit price.",
+    "unitPricePreview": "Shown as {price}",
+    "units": {
+      "mg": "mg",
+      "g": "g",
+      "kg": "kg",
+      "ml": "ml",
+      "cl": "cl",
+      "l": "l",
+      "ct": "ct (pieces)"
+    }
   },
   "venue": {
     "title": "Venue",

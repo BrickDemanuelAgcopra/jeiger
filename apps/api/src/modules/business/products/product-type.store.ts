@@ -1,11 +1,12 @@
 /**
- * Every statement on the product-type tables and on `products.product_type_id`
- * (TASK-292 · `BIZ-12` A, PDD §8.15).
+ * Every statement on the product-type tables, on `products.product_type_id`
+ * (TASK-292 · `BIZ-12` A, PDD §8.15) and on the unit price columns
+ * `products.unit_measure_*` / `unit_base_*` (TASK-293 · `BIZ-12` B).
  *
- * Explicit SQL rather than entities, for one reason: `ProductRow` does not map
- * `product_type_id`, so every suite that hand-lists the product migrations keeps
- * loading `ProductRow` against a table without the column. The column is read
- * and written here and nowhere else; every value is a bind parameter, and every
+ * Explicit SQL rather than entities, for one reason: `ProductRow` maps none of
+ * these columns, so every suite that hand-lists the product migrations keeps
+ * loading `ProductRow` against a table without them. They are read and written
+ * here and nowhere else; every value is a bind parameter, and every
  * method takes an `EntityManager` so a write joins the product's transaction.
  */
 
@@ -20,6 +21,8 @@ import type {
   ProductType,
   ProductTypeKind,
   ProductTypeStatus,
+  ProductUnit,
+  ProductUnitPricing,
 } from '@jeiger/contracts';
 
 interface TypeRow {
@@ -44,6 +47,30 @@ interface FieldRow {
   allow_custom: boolean;
   required: boolean;
   position: number;
+}
+
+interface UnitPricingRow {
+  id: string;
+  unit_measure_value: string | null;
+  unit_measure_unit: ProductUnit | null;
+  unit_base_value: string | null;
+  unit_base_unit: ProductUnit | null;
+}
+
+/** `numeric` arrives as text; the CHECK makes the four all set or all null. */
+function toUnitPricing(row: UnitPricingRow): ProductUnitPricing | null {
+  if (
+    row.unit_measure_value === null ||
+    row.unit_measure_unit === null ||
+    row.unit_base_value === null ||
+    row.unit_base_unit === null
+  ) {
+    return null;
+  }
+  return {
+    measure: { value: Number(row.unit_measure_value), unit: row.unit_measure_unit },
+    base: { value: Number(row.unit_base_value), unit: row.unit_base_unit },
+  };
 }
 
 /** One stored answer, with the key of the field it answers. */
@@ -144,6 +171,50 @@ export class ProductTypeStore {
       productId,
       productTypeId,
     ]);
+  }
+
+  /**
+   * TASK-293 · the unit price inputs of these products, by id; a product that
+   * states none (or does not exist) is absent.
+   */
+  async unitPricingFor(
+    productIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, ProductUnitPricing>> {
+    if (productIds.length === 0) return new Map();
+    const rows = (await this.manager(manager).query(
+      `SELECT id, unit_measure_value, unit_measure_unit, unit_base_value, unit_base_unit
+         FROM products
+        WHERE id = ANY($1::uuid[]) AND unit_measure_value IS NOT NULL`,
+      [[...productIds]],
+    )) as UnitPricingRow[];
+    const byId = new Map<string, ProductUnitPricing>();
+    for (const row of rows) {
+      const pricing = toUnitPricing(row);
+      if (pricing !== null) byId.set(row.id, pricing);
+    }
+    return byId;
+  }
+
+  /** TASK-293 · set the four columns together, or clear them with null. */
+  async setUnitPricing(
+    productId: string,
+    pricing: ProductUnitPricing | null,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.manager(manager).query(
+      `UPDATE products
+          SET unit_measure_value = $2::numeric, unit_measure_unit = $3,
+              unit_base_value = $4::numeric, unit_base_unit = $5
+        WHERE id = $1`,
+      [
+        productId,
+        pricing === null ? null : String(pricing.measure.value),
+        pricing?.measure.unit ?? null,
+        pricing === null ? null : String(pricing.base.value),
+        pricing?.base.unit ?? null,
+      ],
+    );
   }
 
   /** The product's answers, with each field's key. */

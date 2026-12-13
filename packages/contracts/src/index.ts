@@ -123,6 +123,8 @@ export * from './organization-routing.js';
 export * from './product.js';
 // TASK-292 · `BIZ-12`: product types and their specifications (PDD §8.15).
 export * from './product-specs.js';
+// TASK-293 · `BIZ-12` B: unit price (PDD §8.15 B).
+export * from './product-unit-price.js';
 export * from './feed.js';
 export * from './search.js';
 export * from './search-discovery.js';

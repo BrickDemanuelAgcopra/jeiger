@@ -23,7 +23,10 @@
 
 import {
   ProductSpecValuesSchema,
+  ProductUnitPricingSchema,
+  ProductUnitSchema,
   STOCK_VOCABULARIES,
+  defaultUnitBase,
   StockStatusSchema,
   fileableProductCategories,
   stockStatusInVocabulary,
@@ -60,6 +63,8 @@ export const ProductWriteSchema = z
     // which names each refusal `specs.<key>`.
     productTypeId: z.union([z.uuid(), z.null()]).optional(),
     specs: ProductSpecValuesSchema.optional(),
+    // TASK-293 · `BIZ-12` B: "Contains" and "Price per", one unit family.
+    unitPricing: ProductUnitPricingSchema.nullable().optional(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
@@ -109,6 +114,7 @@ export function parseProductForm(form: FormData): Record<string, unknown> {
     // No type, no answers: the API drops the old type's when the type goes.
     if (productTypeId !== null) write['specs'] = parseSpecFields(form);
   }
+  if (form.has('unitMeasureValue')) write['unitPricing'] = parseUnitPricingFields(form);
 
   // Repeated `images` fields, in the order the gallery editor listed them —
   // which is the order they will appear, so it is the order sent.
@@ -120,6 +126,32 @@ export function parseProductForm(form: FormData): Record<string, unknown> {
   }
 
   return write;
+}
+
+/**
+ * The unit price boxes as the API's `unitPricing` (TASK-293): an empty
+ * "Contains" is `null` (no unit price), an empty "Price per" takes the
+ * default for the measure's unit (`defaultUnitBase`), and a number that does
+ * not parse is sent as `NaN`, so the schema refuses it at its own box.
+ */
+export function parseUnitPricingFields(form: FormData): Record<string, unknown> | null {
+  const text = (name: string): string => String(form.get(name) ?? '').trim();
+  const measureValue = text('unitMeasureValue');
+  if (measureValue === '') return null;
+  const measureUnit = text('unitMeasureUnit');
+  const known = ProductUnitSchema.safeParse(measureUnit);
+  const baseValue = text('unitBaseValue');
+  // An unknown unit is sent as typed, and the schema refuses it at its box.
+  const base =
+    baseValue === '' && known.success
+      ? defaultUnitBase(known.data)
+      : { value: unitNumber(baseValue), unit: text('unitBaseUnit') };
+  return { measure: { value: unitNumber(measureValue), unit: measureUnit }, base };
+}
+
+function unitNumber(value: string): number {
+  const parsed = Number(value.replace(/,/gu, ''));
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
 /** A select's "Other…" choice: the typed value is in `specCustom.<key>`. */
@@ -270,6 +302,7 @@ export const PRODUCT_CONTROLS = [
   'url',
   'images',
   'productTypeId',
+  'unitPricing',
 ] as const;
 export type ProductControl = (typeof PRODUCT_CONTROLS)[number];
 

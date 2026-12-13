@@ -31,6 +31,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
@@ -40,6 +41,7 @@ import {
   Matches,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import {
   PRODUCT_ACTION_TYPES,
@@ -47,6 +49,9 @@ import {
   PRODUCT_STATUSES,
   PRODUCT_TYPE_KINDS,
   PRODUCT_TYPE_STATUSES,
+  PRODUCT_UNIT_DECIMALS,
+  PRODUCT_UNIT_VALUE_MAX,
+  PRODUCT_UNITS,
   PRODUCT_VIEWER_STATE_MAX_IDS,
   RATING_CEILING,
   RATING_FLOOR,
@@ -58,6 +63,7 @@ import {
   type ProductStatus,
   type ProductTypeKind,
   type ProductTypeStatus,
+  type ProductUnit,
   type StockStatus,
   type VenueKind,
 } from '@jeiger/contracts';
@@ -105,6 +111,38 @@ export class BusinessScopeParamDto {
  * make `name` optional on create, silently. The arrangement
  * `TopicCreateDto`/`TopicUpdateDto` already uses, for the same reason.
  */
+/** TASK-293 · an amount and a unit: "155 g", "1 kg", "100 ml", "6 ct". */
+export class ProductUnitQuantityDto {
+  @ApiProperty({ minimum: 0.001, maximum: PRODUCT_UNIT_VALUE_MAX })
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: PRODUCT_UNIT_DECIMALS })
+  @Min(0.001)
+  @Max(PRODUCT_UNIT_VALUE_MAX)
+  value!: number;
+
+  @ApiProperty({ enum: PRODUCT_UNITS })
+  @IsIn(PRODUCT_UNITS)
+  unit!: ProductUnit;
+}
+
+/**
+ * TASK-293 (`BIZ-12` B) · "Contains" and "Price per", Google's
+ * `unit_pricing_measure` and `unit_pricing_base_measure`. Both units of one
+ * family; mixing them is a 422 `unit_family_mismatch` from `ProductTypeService`.
+ */
+export class ProductUnitPricingDto {
+  @ApiProperty({ type: ProductUnitQuantityDto, description: 'How much one item holds.' })
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ProductUnitQuantityDto)
+  measure!: ProductUnitQuantityDto;
+
+  @ApiProperty({ type: ProductUnitQuantityDto, description: 'The amount the price is quoted per.' })
+  @IsObject()
+  @ValidateNested()
+  @Type(() => ProductUnitQuantityDto)
+  base!: ProductUnitQuantityDto;
+}
+
 export class CreateProductDto {
   @ApiProperty({ maxLength: 2_000 })
   @IsString()
@@ -198,6 +236,16 @@ export class CreateProductDto {
   @IsOptional()
   @IsObject()
   specs?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    type: ProductUnitPricingDto,
+    nullable: true,
+    description: 'TASK-293: the unit price inputs; null removes them.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProductUnitPricingDto)
+  unitPricing?: ProductUnitPricingDto | null;
 }
 
 /** Editing one. Every field optional, because a product is edited a field at a time. */
@@ -505,6 +553,12 @@ export class ProductResponse {
     description: 'TASK-292: the answered specifications, in field order. Single reads only.',
   })
   specs?: ProductSpecResponse[];
+  @ApiPropertyOptional({
+    type: ProductUnitPricingDto,
+    nullable: true,
+    description: 'TASK-293: the unit price inputs; the unit price is computed from them.',
+  })
+  unitPricing?: ProductUnitPricingDto | null;
 }
 
 /**
@@ -565,6 +619,12 @@ export class ProductSummaryResponse {
   @ApiProperty({ nullable: true }) imageId!: string | null;
   @ApiProperty({ enum: STOCK_STATUSES }) stockStatus!: StockStatus;
   @ApiProperty() featured!: boolean;
+  @ApiPropertyOptional({
+    type: ProductUnitPricingDto,
+    nullable: true,
+    description: 'TASK-293: present when the product states a unit price.',
+  })
+  unitPricing?: ProductUnitPricingDto | null;
 }
 
 export class ProductSearchResponse {

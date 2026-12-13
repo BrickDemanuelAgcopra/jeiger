@@ -14,6 +14,7 @@ import {
   type ProductSpec,
   type ProductStatus,
   type ProductType,
+  type ProductUnitPricing,
   type StockStatus,
 } from '@jeiger/contracts';
 
@@ -41,6 +42,8 @@ export interface ProductView {
   /** TASK-292: on a single product's read only. */
   readonly productTypeId?: string | null;
   readonly specs?: readonly ProductSpec[];
+  /** TASK-293: "Contains" and "Price per"; on a single product's read only. */
+  readonly unitPricing?: ProductUnitPricing | null;
 }
 
 export interface ProductPage {

@@ -44,6 +44,7 @@ import { z } from 'zod';
 import { VenueKindSchema } from './event-occasions.js';
 import { MAX_PAGE_SIZE } from './pagination.js';
 import { ProductSpecSchema, ProductSpecValuesSchema } from './product-specs.js';
+import { ProductUnitPricingSchema } from './product-unit-price.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { RatingSchema } from './reviews.js';
 
@@ -362,6 +363,8 @@ export const ProductSchema = z
      */
     productTypeId: IdSchema.nullable().optional(),
     specs: z.array(ProductSpecSchema).optional(),
+    /** TASK-293: how much one item holds and the amount priced per; null when not given. */
+    unitPricing: ProductUnitPricingSchema.nullable().optional(),
   })
   .strict();
 export type Product = z.infer<typeof ProductSchema>;
@@ -395,6 +398,8 @@ export const ProductWriteSchema = z
     productTypeId: IdSchema.nullish(),
     /** TASK-292: the type's answers, replacing the product's whole set. */
     specs: ProductSpecValuesSchema.optional(),
+    /** TASK-293: "Contains" and "Price per"; null removes the unit price. */
+    unitPricing: ProductUnitPricingSchema.nullish(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
@@ -421,6 +426,8 @@ export const ProductSummarySchema = z
     imageId: IdSchema.nullable(),
     stockStatus: StockStatusSchema,
     featured: z.boolean(),
+    /** TASK-293: present when the product states a unit price (catalogue grid). */
+    unitPricing: ProductUnitPricingSchema.nullable().optional(),
   })
   .strict();
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;

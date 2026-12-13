@@ -229,6 +229,7 @@ export class ProductService {
       productTypeId: input.productTypeId,
       specs: input.specs,
       forPublish: false,
+      unitPricing: input.unitPricing,
     });
 
     const created = await this.dataSource.transaction(async (manager) => {
@@ -376,8 +377,9 @@ export class ProductService {
     const categoryAfter =
       patch.categoryId === undefined ? existing.categoryId : (patch.categoryId ?? null);
     const touchesSpecs = patch.productTypeId !== undefined || patch.specs !== undefined;
+    // TASK-293: the unit price rides the same plan, but never asks for the specs.
     const specPlan =
-      touchesSpecs || categoryAfter !== existing.categoryId
+      touchesSpecs || patch.unitPricing !== undefined || categoryAfter !== existing.categoryId
         ? await this.types?.plan({
             productId,
             categoryId: categoryAfter,
@@ -385,6 +387,7 @@ export class ProductService {
             productTypeId: patch.productTypeId,
             specs: patch.specs,
             forPublish: touchesSpecs && status === 'active',
+            unitPricing: patch.unitPricing,
           })
         : undefined;
 

@@ -8,7 +8,9 @@
  * a set, drops an old type's answers, keeps the column behind `ON DELETE SET
  * NULL` and the answers behind `ON DELETE CASCADE`; the CHECKs refuse an
  * unknown input and a quantity with no units; and a seeded re-run keeps an
- * administrator's edits.
+ * administrator's edits. TASK-293: the unit price columns round-trip through
+ * the store and their CHECKs refuse two families, half a set, a zero and an
+ * unknown unit.
  */
 
 import { randomUUID } from 'node:crypto';
@@ -206,6 +208,40 @@ describe('product types and specifications', () => {
         [sardines.id],
       ),
     ).rejects.toThrow(/product_spec_fields_units_check/u);
+  });
+
+  it('stores, reads and clears the unit price inputs, and the CHECKs refuse a bad set (TASK-293)', async () => {
+    const id = await product();
+    const sardines = {
+      measure: { value: 155, unit: 'g' as const },
+      base: { value: 100, unit: 'g' as const },
+    };
+    await store.setUnitPricing(id, sardines);
+    expect((await store.unitPricingFor([id])).get(id)).toEqual(sardines);
+
+    const litre = {
+      measure: { value: 1.5, unit: 'l' as const },
+      base: { value: 100, unit: 'ml' as const },
+    };
+    await store.setUnitPricing(id, litre);
+    expect((await store.unitPricingFor([id])).get(id)).toEqual(litre);
+
+    await store.setUnitPricing(id, null);
+    expect((await store.unitPricingFor([id])).has(id)).toBe(false);
+
+    const write = (values: unknown[]) =>
+      dataSource.query(
+        `UPDATE products SET unit_measure_value = $2, unit_measure_unit = $3,
+                unit_base_value = $4, unit_base_unit = $5 WHERE id = $1`,
+        [id, ...values],
+      );
+    // Grams priced per millilitre: two families.
+    await expect(write([155, 'g', 100, 'ml'])).rejects.toThrow(/products_unit_pricing_check/u);
+    // Half a set, and a zero.
+    await expect(write([155, 'g', null, null])).rejects.toThrow(/products_unit_pricing_check/u);
+    await expect(write([0, 'g', 100, 'g'])).rejects.toThrow(/products_unit_pricing_check/u);
+    // A unit outside the catalogue.
+    await expect(write([12, 'oz', 100, 'g'])).rejects.toThrow(/products_unit_measure_unit_check/u);
   });
 
   it('keeps an administrator’s edits when the seed runs again', async () => {

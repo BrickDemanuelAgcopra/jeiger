@@ -16,6 +16,11 @@
  * 3. **Publishing** refuses while a required field is empty (`spec_required`),
  *    so a draft saves half-filled.
  *
+ * TASK-293 (`BIZ-12` B) rides the same plan and apply: the unit price inputs
+ * ("Contains", "Price per") are parsed with `ProductUnitPricingSchema`, a
+ * measure and a base of two families refused as `unit_family_mismatch`, and
+ * the four columns written in the product's transaction.
+ *
  * Spec answers are a business's catalogue data, not personal data: they go
  * with the product row (`ON DELETE CASCADE`) and no data-rights contributor
  * answers for them.
@@ -26,18 +31,28 @@ import type { EntityManager } from 'typeorm';
 import {
   cleanSpecValues,
   ProductSpecValuesSchema,
+  ProductUnitPricingSchema,
+  ProductUnitQuantitySchema,
   specValueLabels,
+  UNIT_FAMILY_MISMATCH,
+  unitFamiliesMatch,
   validateSpecValues,
   type FieldError,
   type ProductSpec,
   type ProductSpecValue,
   type ProductType,
+  type ProductUnitPricing,
 } from '@jeiger/contracts';
 
 import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { ProductTypeStore } from './product-type.store.js';
 
-export type ProductSpecRefusal = 'spec_invalid' | 'spec_required' | 'unknown_product_type';
+export type ProductSpecRefusal =
+  | 'spec_invalid'
+  | 'spec_required'
+  | 'unknown_product_type'
+  | typeof UNIT_FAMILY_MISMATCH
+  | 'unit_pricing_invalid';
 
 /**
  * A 422 naming each field it refuses, in the `details.fieldErrors` shape
@@ -70,6 +85,8 @@ export interface ProductSpecPlan {
   readonly typeChanged: boolean;
   /** The answers to store, replacing the set; `undefined` leaves them as they are. */
   readonly values?: readonly { readonly fieldId: string; readonly value: ProductSpecValue }[];
+  /** TASK-293: the unit price inputs to store; null clears them, `undefined` keeps them. */
+  readonly unitPricing?: ProductUnitPricing | null;
 }
 
 export interface ProductSpecWriteInput {
@@ -84,6 +101,8 @@ export interface ProductSpecWriteInput {
   readonly specs: unknown;
   /** The write leaves the product live, so a required field must be answered. */
   readonly forPublish: boolean;
+  /** TASK-293: `{ measure, base }`, null to clear, `undefined` to keep. */
+  readonly unitPricing?: unknown;
 }
 
 @Injectable()
@@ -108,17 +127,26 @@ export class ProductTypeService {
     return category.parentId === null ? [category.id] : [category.id, category.parentId];
   }
 
-  /** The product's type and its answered fields, in field order. */
-  async specsFor(
-    productId: string,
-  ): Promise<{ productTypeId: string | null; specs: ProductSpec[] }> {
-    const productTypeId = await this.store.typeOfProduct(productId);
-    if (productTypeId === null) return { productTypeId: null, specs: [] };
+  /**
+   * The product's type and its answered fields, in field order, and its unit
+   * price inputs (TASK-293) — every product detail a single read carries.
+   */
+  async specsFor(productId: string): Promise<{
+    productTypeId: string | null;
+    specs: ProductSpec[];
+    unitPricing: ProductUnitPricing | null;
+  }> {
+    const [productTypeId, pricing] = await Promise.all([
+      this.store.typeOfProduct(productId),
+      this.store.unitPricingFor([productId]),
+    ]);
+    const unitPricing = pricing.get(productId) ?? null;
+    if (productTypeId === null) return { productTypeId: null, specs: [], unitPricing };
     const [type, values] = await Promise.all([
       this.store.findById(productTypeId),
       this.store.valuesFor(productId),
     ]);
-    if (type === undefined) return { productTypeId: null, specs: [] };
+    if (type === undefined) return { productTypeId: null, specs: [], unitPricing };
     const byField = new Map(values.map((entry) => [entry.fieldId, entry.value]));
     const specs: ProductSpec[] = [];
     for (const field of type.fields) {
@@ -132,7 +160,12 @@ export class ProductTypeService {
         valueLabels: specValueLabels(field, value),
       });
     }
-    return { productTypeId, specs };
+    return { productTypeId, specs, unitPricing };
+  }
+
+  /** TASK-293 · the unit price inputs of a page of products (a catalogue grid). */
+  async unitPricingFor(productIds: readonly string[]): Promise<Map<string, ProductUnitPricing>> {
+    return this.store.unitPricingFor(productIds);
   }
 
   /**
@@ -140,6 +173,8 @@ export class ProductTypeService {
    * Nothing is written here; {@link apply} does that inside the transaction.
    */
   async plan(input: ProductSpecWriteInput): Promise<ProductSpecPlan> {
+    const unitPricing = parseUnitPricing(input.unitPricing);
+    const priced = unitPricing === undefined ? {} : { unitPricing };
     const current =
       input.productId === null ? null : await this.store.typeOfProduct(input.productId);
     const next = input.productTypeId === undefined ? current : input.productTypeId;
@@ -186,14 +221,14 @@ export class ProductTypeService {
       if (problems.length > 0) throw refusalOf(problems);
     }
 
-    if (submitted === undefined) return { productTypeId: next, typeChanged };
+    if (submitted === undefined) return { productTypeId: next, typeChanged, ...priced };
     const cleaned = cleanSpecValues(submitted);
     const byKey = new Map(fields.map((field) => [field.key, field.id]));
     const values = Object.entries(cleaned).flatMap(([key, value]) => {
       const fieldId = byKey.get(key);
       return fieldId === undefined ? [] : [{ fieldId, value }];
     });
-    return { productTypeId: next, typeChanged, values };
+    return { productTypeId: next, typeChanged, values, ...priced };
   }
 
   /** Write a plan inside the product's transaction. */
@@ -205,6 +240,9 @@ export class ProductTypeService {
       await this.store.replaceValues(productId, plan.values, manager);
     } else if (plan.typeChanged) {
       await this.store.dropValuesOutside(productId, plan.productTypeId, manager);
+    }
+    if (plan.unitPricing !== undefined) {
+      await this.store.setUnitPricing(productId, plan.unitPricing, manager);
     }
   }
 
@@ -248,6 +286,60 @@ export class ProductTypeService {
       throw refusal(`${type.label} is not offered for this category. Choose another product type.`);
     }
   }
+}
+
+/**
+ * The unit price inputs a write sent (TASK-293): `undefined` keeps, null
+ * clears, and anything else must be one family's `{ measure, base }`. The
+ * DTO has already checked the shape; the family is this rule's, and the
+ * database's CHECK says the same.
+ */
+function parseUnitPricing(value: unknown): ProductUnitPricing | null | undefined {
+  if (value === undefined || value === null) return value;
+  const plain = plainPricing(value);
+  const parsed = ProductUnitPricingSchema.safeParse(plain);
+  if (parsed.success) return parsed.data;
+  // Two well-formed quantities whose units are of two families: the named refusal.
+  const measure = ProductUnitQuantitySchema.safeParse(plain?.measure);
+  const base = ProductUnitQuantitySchema.safeParse(plain?.base);
+  const mismatch =
+    measure.success &&
+    base.success &&
+    !unitFamiliesMatch({ measure: measure.data, base: base.data });
+  const reason = mismatch ? UNIT_FAMILY_MISMATCH : 'unit_pricing_invalid';
+  const problems = parsed.error.issues.map((issue) => ({
+    path: ['unitPricing', ...issue.path.map(String)].join('.'),
+    code: reason,
+    message: issue.message,
+  }));
+  throw new ProductSpecRejectedError(
+    reason,
+    problems,
+    mismatch
+      ? 'Price per must be in the same kind of unit as Contains (weight, volume or count).'
+      : 'The unit price is not in a form this product takes.',
+  );
+}
+
+interface PlainQuantity {
+  readonly value: unknown;
+  readonly unit: unknown;
+}
+
+/**
+ * A plain `{ measure: { value, unit }, base: { value, unit } }` from a DTO
+ * instance, so the `.strict()` schema sees only what was sent.
+ */
+function plainPricing(value: unknown): { measure: PlainQuantity; base: PlainQuantity } | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const record = value as { measure?: unknown; base?: unknown };
+  return { measure: plainQuantity(record.measure), base: plainQuantity(record.base) };
+}
+
+function plainQuantity(side: unknown): PlainQuantity {
+  if (typeof side !== 'object' || side === null) return { value: undefined, unit: undefined };
+  const record = side as { value?: unknown; unit?: unknown };
+  return { value: record.value, unit: record.unit };
 }
 
 function refusalOf(problems: readonly FieldError[]): ProductSpecRejectedError {

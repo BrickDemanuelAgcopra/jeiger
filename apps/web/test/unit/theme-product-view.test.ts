@@ -80,6 +80,18 @@ describe('a Theme read of the product view (q1292)', () => {
     expect(parsed.success).toBe(true);
   });
 
+  it('takes a read with the unit price inputs, and refuses two families (TASK-293)', () => {
+    const sardines = { measure: { value: 155, unit: 'g' }, base: { value: 100, unit: 'g' } };
+    expect(ThemeProductSchema.safeParse({ ...PRODUCT, unitPricing: sardines }).success).toBe(true);
+    expect(ThemeProductSchema.safeParse({ ...PRODUCT, unitPricing: null }).success).toBe(true);
+    expect(
+      ThemeProductSchema.safeParse({
+        ...PRODUCT,
+        unitPricing: { ...sardines, base: { value: 100, unit: 'ml' } },
+      }).success,
+    ).toBe(false);
+  });
+
   it('still refuses a field nobody named', () => {
     expect(ThemeProductSchema.safeParse({ ...PRODUCT, surprise: 1 }).success).toBe(false);
   });

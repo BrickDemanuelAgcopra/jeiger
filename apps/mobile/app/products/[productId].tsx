@@ -39,6 +39,7 @@ import {
   type FeatureKey,
   DEFAULT_RATING_SCALE_MAX,
   formatProductSpec,
+  formatUnitPrice,
   type GateOutcome,
   type StockStatus,
 } from '@jeiger/contracts';
@@ -256,6 +257,15 @@ export default function ProductScreen() {
                 ? 'Price on request'
                 : formatMoney(item.priceMinor, item.currency)}
             </Text>
+            {/* TASK-293 (`BIZ-12` B): "₱24.19 / 100 g", computed, never stored. */}
+            {item.unitPricing == null || item.priceMinor === null ? null : (
+              <Text
+                testID="product-unit-price"
+                style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+              >
+                {formatUnitPrice(item.priceMinor, item.currency, item.unitPricing, deviceLocale())}
+              </Text>
+            )}
             {item.description === null ? null : (
               <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
                 {item.description}

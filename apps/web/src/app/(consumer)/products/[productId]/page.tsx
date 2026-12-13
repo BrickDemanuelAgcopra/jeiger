@@ -31,6 +31,7 @@ import {
   adUnitParamOf,
   allow,
   formatProductSpec,
+  formatUnitPrice,
   IdSchema,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
   PRODUCT_CARD_ACTION_QUOTA_KEYS,
@@ -214,6 +215,17 @@ export default async function ProductPage({
                   ? t('priceOnRequest')
                   : formatMoney(product.priceMinor, product.currency)}
               </span>
+              {/* TASK-293 (`BIZ-12` B): "₱24.19 / 100 g", computed, never stored. */}
+              {product.unitPricing == null || product.priceMinor === null ? null : (
+                <span className="text-sm text-foreground-muted" data-slot="product-unit-price">
+                  {formatUnitPrice(
+                    product.priceMinor,
+                    product.currency,
+                    product.unitPricing,
+                    locale,
+                  )}
+                </span>
+              )}
               <Badge
                 tone={
                   stockAvailabilityOf(product.stockStatus) === 'available' ? 'success' : 'neutral'

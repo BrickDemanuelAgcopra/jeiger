@@ -971,5 +971,6 @@
     "single_select",
     "multi_select",
     "boolean"
-  ]
+  ],
+  "PRODUCT_UNITS": ["mg", "g", "kg", "ml", "cl", "l", "ct"]
 }

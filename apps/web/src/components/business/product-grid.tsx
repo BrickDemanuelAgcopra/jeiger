@@ -25,7 +25,7 @@
 
 import { getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
-import { STOCK_STATUSES, type StockStatus } from '@jeiger/contracts';
+import { STOCK_STATUSES, formatUnitPrice, type StockStatus } from '@jeiger/contracts';
 
 import type { ApiProductSummary } from '@/lib/server/business';
 import type { ResolvedImage } from '@/lib/server/media';
@@ -127,6 +127,17 @@ export async function ProductGrid({
                     ? t('noPrice')
                     : formatMoney(product.priceMinor, product.currency, locale)}
                 </p>
+                {/* TASK-293 (`BIZ-12` B): the unit price beside the price, "₱24.19 / 100 g". */}
+                {product.unitPricing === undefined || product.priceMinor === null ? null : (
+                  <p className="type-caption text-foreground-muted" data-slot="product-unit-price">
+                    {formatUnitPrice(
+                      product.priceMinor,
+                      product.currency,
+                      product.unitPricing,
+                      locale,
+                    )}
+                  </p>
+                )}
                 {/*
                   `ApiProductSummary.stockStatus` is a `string` on the wire, so
                   an unknown value from a newer API renders no badge rather than

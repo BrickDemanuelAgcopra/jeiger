@@ -305,6 +305,7 @@
       "images": "No se pudo adjuntar una foto. Recarga la página y vuelve a subirla.",
       "productTypeId": "Elige uno de los tipos de producto que se ofrecen para esta categoría.",
       "specRequired": "Completa este campo antes de publicar.",
+      "unitPricing": "Indica cuánto contiene y la cantidad por la que se muestra el precio, con números mayores que cero en el mismo tipo de unidad.",
       "specInvalid": "Este valor no corresponde a este campo. Revísalo e inténtalo de nuevo."
     },
     "stagedPhotos": "Fotos",
@@ -324,7 +325,25 @@
     "specUnit": "Unidad de {label}",
     "specYes": "Sí",
     "specNo": "No",
-    "specUnset": "—"
+    "specUnset": "—",
+    "unitPrice": "Precio por unidad",
+    "unitPriceHint": "Para alimentos, bebidas y artículos de aseo: cuánto contiene un artículo y la cantidad por la que se muestra el precio, como 155 g con precio por 100 g. La fruta vendida por kilo es 1 kg por 1 kg. Deja Contiene vacío si no hay precio por unidad.",
+    "unitContains": "Contiene",
+    "unitContainsUnit": "Unidad de Contiene",
+    "unitPricePer": "Precio por",
+    "unitPricePerUnit": "Unidad de Precio por",
+    "unitPriceNone": "Sin precio por unidad.",
+    "unitPriceNeedsPrice": "Indica un precio, una moneda y cantidades mayores que cero para ver el precio por unidad.",
+    "unitPricePreview": "Se muestra como {price}",
+    "units": {
+      "mg": "mg",
+      "g": "g",
+      "kg": "kg",
+      "ml": "ml",
+      "cl": "cl",
+      "l": "l",
+      "ct": "ud. (piezas)"
+    }
   },
   "venue": {
     "title": "Espacio",
