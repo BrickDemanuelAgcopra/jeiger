@@ -199,7 +199,8 @@ profile_fields(id, key, type, required, filterable, premium, region_rules_json, 
 businesses(id, owner_user_id, name, slug, category_id, location_id, geom, claimed, verified,
            price_level, hours_json, venue_capable, venue_capacity, venue_pricing_json, status)
 products(id, business_id, name, description, price, currency, category_id, tags[], images[],
-         stock_status, featured, status)
+         stock_status, featured, status, product_type_id, unit_measure_*, unit_base_*, variant_axes,
+         duration_minutes, duration_max_minutes, price_type, price_max_minor)   -- §8.15
 
 events(id, type, group_id NULL, organizer_user_id, title, description, starts_at, duration_min,
        timezone, venue_business_id, location_id, online_url, state, cost_scheme_id,
@@ -1516,6 +1517,78 @@ q1352–q1361. Pattern file: `.claude/rules/api-tournament.md`.
 **Table tennis team ties (as built, TASK-245b, PRD §12 q1376, q1440–q1443).** A table tennis ruleset may offer `team` entries with an optional `team` roster block (`rosterMin`, `rosterMax`, `coachesMax`, read by `teamRulesOf`), so TASK-246's rosters are the team entries. A team division under it carries `format_settings.teamTie` (`{ system, stopOnClinch }`, one of `TEAM_TIE_SYSTEM_KEYS`; required there and refused elsewhere by `teamTieSettingsProblem`), made behind `tournaments_team_ties` (off). Each match of the division is a **tie**: an ordinary `tournament_matches` row whose rubbers are `tournament_tie_rubbers` rows (migration `1789016000000-TournamentTeamTies`: `(match_id, rubber)` unique, outcome, games, winner, `actor_user_id`; append-only by trigger except erasure nulling the actor; audit action `tie_rubber_recorded`). `TournamentTieService.record` (`POST /tournaments/:id/matches/:matchId/tie/rubbers`) takes **only the next rubber** under the match's write lock (`TournamentMatchService.writeMatchCard`), validates its games as a table tennis match against the frozen snapshot, and when `teamTieState` says the tie is complete (a clinch under `stopOnClinch`, else every rubber) reports the tie's result — the rubbers won, one `{a, b}` row — through `reportIn` in the same transaction, so confirmation, disputes, rulings, corrections, `planSeats` advancement and pool standings are the match's own. The match path's verdict passes the division's tie to `validateMatchReport` (`teamTie` option → `validateTeamTieReport`). Refusals: 409 `tie_rubber_refused` (`rubber_after_clinch`, `rubber_out_of_order`, `rubber_recorded`), 422 `not_team_tie`, `invalid_score` naming the rubber. `GET …/matches/:matchId/tie` answers `TournamentTieView`; the web draws it under "My matches" (`TeamTieCard`) and the phone on the division card (`TeamTies`), en/es. Lineups by lot, the late doubles nomination, rubber corrections and the ITTF team-event pool ranking are TASK-245c (q1443).
 
 **Rating files and the JEIGER rating (as built, TASK-248d, PRD §12 q1450–q1454).** Pure engines in contracts: `tournament-exports.ts` (`duprMatchesCsv` — DUPR's club "Import Matches via CSV" 27 columns; `usattResultsCsv` — the `Match Results` sheet of USATT's Results Template; both keep only final, played results, each match once in match-id order, never a bye or a forfeit/walkover/retirement, cells inert through `toCsv`) and `tournament-ratings.ts` (Glicko-2 per Glickman 2013: `glicko2Period`, `glicko2Idle`, `rateRatingPeriod` — a period's matches rated as one batch against pre-period ratings, a doubles side as a composite opponent — `ratingPeriodOf`, `ratingExclusion`, the strict `TournamentRatingsResponseSchema`). Routes: `GET /tournaments/:id/exports/{dupr|usatt}` (organizer or director, `tournament_rating_exports`, the sport's own format; 422 `export_unavailable` otherwise), `GET /me/tournament-ratings`, `GET /tournament-ratings/:userId` (`tournament_ratings`; 404 across a block through `SOCIAL_GRAPH`). Tables (migration `1789016100000-TournamentRatings`): `tournament_rating_matches` (`match_id` PK → the match, `sport`, `period`, `recorded_at`, `rated_at`, `excluded`) and `tournament_ratings` (`user_id`, `sport` PK; `rating`, `rd`, `volatility` double precision, `matches`, `period`, `rated_at`). Flow: `TournamentMatchService` publishes the new domain event `tournament.match.final` after the commit for each `result_final` notice; `TournamentRatingListener` enqueues `tournament-rating-record` keyed on the match id; the worker records the match once and enqueues the period's close (`tournament-rating-close`, delayed to the period's end); `TournamentRatingService.closeDue` rates ended periods oldest first under the `tournament-ratings` advisory lock; the tournament sweep records final matches no event announced and closes due periods. Config: `tournament.rating_initial`, `tournament.rating_rd_initial`, `tournament.rating_rd_min`, `tournament.rating_volatility_initial`, `tournament.rating_tau`, `tournament.rating_period_hours`. Surfaces: the organizer console's "Rating files" panel (web, `/api/tournaments/:id/exports/:format` relay) and the "JEIGER rating" section on `/u/:userId` (web) and the phone's profile screen, en/es. Erasure deletes `tournament_ratings` rows; the data export lists them.
+
+### 8.15 Product details by product type (`BIZ-3`, `BIZ-12`; TASK-292–TASK-296, PRD §12 q1500)
+
+**Why a product type.** The product tree is Yelp's business categories (q1490): a Grocery sells sardines and
+shampoo under one category, so a category cannot say which details a product has. Lazada and Shopee hang their
+details on a **product leaf** ("Groceries › Canned Food › Canned Fish & Seafood", "Women's Clothing › Dresses",
+"Mobiles & Tablets › Smartphones"). JEIGER keeps the Yelp category and adds a **product type** the merchant picks
+after it, from the types linked to that category (or its root). The type decides the specification fields, the
+permits a product must carry, whether it is a good or a service, and the variant axes offered first. A product
+with no type keeps today's nine fields.
+
+**Tables.**
+
+```
+product_types(id, key UNIQUE, label, path, kind goods|service, suggested_axes text[], status, position)
+product_type_categories(product_type_id, category_id)            -- where it is offered; a root covers its kinds
+product_spec_fields(id, product_type_id, key, label, input, units text[], options jsonb, allow_custom,
+                    required, position)                           -- UNIQUE (product_type_id, key)
+products + product_type_id NULL, unit_measure_value, unit_measure_unit, unit_base_value,
+           duration_minutes, duration_max_minutes, price_type fixed|starts_at|range, price_max_minor
+product_spec_values(product_id, field_id, value_json)            -- PK (product_id, field_id)
+product_variants(id, product_id, options text[], sku, price_minor, stock_status, image_id, position,
+                 status)                                          -- axes on products.variant_axes jsonb
+product_type_permits(product_type_id, permit_kind, required)
+business_permits(id, business_id, permit_kind, number, expires_on, proof_media_ids uuid[], status, note)
+product_permits(id, product_id, permit_kind, number, expires_on, proof_media_ids uuid[], status, note)
+```
+
+**A. Specifications (TASK-292).** A field's `input` is `text`, `number`, `quantity` (a number and one of its
+`units`, Shopee's QUANTITATIVE_WITH_UNIT: 155 g, 400 ml, 16 in), `date`, `single_select`, `multi_select` or
+`boolean`; a select with `allow_custom` also takes a typed value (Shopee's combo box, `value_id=0`). The pure
+`validateSpecValues(fields, values)` in contracts is the one rule: the API refuses a write with
+`spec_invalid` and a field path, and refuses **publishing** while a `required` field is empty
+(`spec_required`), so a draft can be saved half-filled. Values are written in the product's transaction and
+replaced as a set. The fields come from Lazada's PH product pages (`docs/research/product-details-by-category.md`
+§6), seeded by a migration and `pnpm db:seed` with `ON CONFLICT DO NOTHING`. The web and phone product pages
+show a **Specifications** block (label, value with its unit, a date in the viewer's locale), in field order,
+as Lazada's "Specifications of …" and Shopee's "Product Specifications" do; an empty optional field is left out.
+
+**B. Unit price (TASK-293).** `unit_measure` is how much one item holds (155 g, 1 kg, 400 ml, 1 ct), and
+`unit_base` the amount a price is quoted per (100 g, 1 kg, 100 ml), Google's `unit_pricing_measure` and
+`unit_pricing_base_measure`, units mg/g/kg, ml/cl/l and ct, one family per product. The unit price is computed,
+never stored: `unitPriceMinor(priceMinor, measure, base)` rounds half up to a whole minor unit, shown as
+"₱24.19 / 100 g". "Sold by the kilo" is a measure and base of 1 kg.
+
+**C. Variants (TASK-294).** At most **two axes** (Shopee's `tier_variation`: "color + size … maximum
+supported"), each with its options and an optional photo per option; each combination is a `product_variants` row
+with its own price, stock status, SKU and photo. The product's own price becomes the lowest active variant's
+("from ₱X" on cards); a product with variants is gifted, wished and put into an event **as a variant**, and a
+gift's charge reads the variant's price on the server, never the client's.
+
+**D. Permits (TASK-295).** Patterned on Shopee's `certification_info` ("For PH product certification input.
+Required for some category and attribute option") and its two levels (research §7):
+
+- **A permit** is a kind, a number, an expiry date and one or more proof files. The proofs are private (admins
+  and the business only).
+- **Two levels.** A seller permit (`business_permits`: FDA LTO, Mayor's permit) is filed once per business. A
+  product certification (`product_permits`: FDA CPR / CPN, NMIS, DTI PS/ICC, NTC) is filed per product.
+- **Review.** An administrator approves or rejects each permit: `reviewing → approved | rejected`, and the
+  business can withdraw one (`cancelled`), as Shopee reviews them.
+- **Which kinds a type requires** is `product_type_permits(product_type_id, permit_kind, required)`.
+- **No publishing while a required permit is missing.** A product cannot be published while one of its required
+  permits is not approved, or has expired.
+- **Expiry.** A daily job moves a product whose required permit has expired back to `draft` and tells the
+  business.
+- **What the shopper sees:** "FDA CPR" with its number, never the proof.
+
+**E. Services (TASK-296).** A type of `kind = service` (barber, salon, spa, auto service) asks a **duration**
+(minutes, or a range) and a **price type**: fixed, starts at, or a range up to `price_max_minor`, as Google
+Business Profile Services and Reserve with Google's services feed carry them. A service is not stocked: its
+status uses the booking words (q1491). Its page shows "45 min · from ₱250" and a Book button to the business's
+appointments (`/biz/:slug/book`) when it takes them.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 

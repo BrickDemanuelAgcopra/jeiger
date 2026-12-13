@@ -1,0 +1,4 @@
+- [ ] TASK-294 · BIZ-12 · **Variants (C).** PDD §8.15 C, PRD §12 q1500. `products.variant_axes` holds at most 2 axes, with options and an optional photo per option. `product_variants` holds each combination, with its own price, stock status, SKU and photo. The product's price is the lowest active variant ("from ₱X"). In the dashboard, an axes editor generates the combinations to price. The web and phone product pages get pickers (Lazada "Color Family" × "Size", "Storage Capacity", "Tire Size"). A gift, a wishlist entry and Create Event carry the `variantId`, and the server charges the variant's own price.
+- **Acceptance:** a dress in 3 colours × 4 sizes gets 12 combinations, each priced and stocked. A sold-out combination cannot be picked or gifted. A gift charges the variant's price, never a price the client sends. A third axis is refused. CI is green.
+
+Part: Part G

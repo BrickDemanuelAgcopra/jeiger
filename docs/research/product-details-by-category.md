@@ -179,3 +179,71 @@ product" [V]. Google keeps them elsewhere:
 | Cellphones            | brand, model, storage, RAM, network, condition, warranty type and period, NTC registration                                | Lazada MY attributes [3P]; NTC rule [V]; Google condition [V]                                |
 | Hair care, toiletries | volume (ml), hair or skin type, expiry date, FDA notification (CPN), unit price per 100 ml; new only                      | Google ml unit [V]; Shopee "used cosmetics" prohibited [V]; CPN [3P]                         |
 | Barber, salon service | duration, price type (fixed / starts at / range), description, service group; booking                                     | GBP Services [V]; Reserve with Google duration [V-snippet]                                   |
+
+## 6. Lazada PH product pages, read in the browser (2026-12-13)
+
+The owner allowed shopee.ph and lazada.com.ph. Each row is one live product page's breadcrumb (Lazada's
+product leaf), its "Specifications of …" block and its variant pickers, read from the page. **[V]** for all of
+them.
+
+| Example                                                | Lazada leaf                                                            | Specifications shown                                                                                                                                                                                                                                                                                                                                                              | Variant pickers                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| 555 Sardines 155 g × 5 (`pdp-i990506841`)              | Groceries › Food Staples › Canned Food › Canned Fish & Seafood         | Brand, Seafood Varieties (Sardines), Packaging Type (Cans), Storage Type (Cupboard), Dietary Claims & Certifications, Pack Type (Multipack), Organic, Warranty Type; "What's in the box: 5 x 555 Sardines in Tomato Sauce 155g"                                                                                                                                                   | none                                                    |
+| Cavendish banana 1 kg (`pdp-i2976325060`)              | Groceries › Fruit & Vegetables › Fresh Fruit › Apples, Pears & Bananas | Farming Method (Natural Farming), Fruit Cut Type (Whole), Ripeness (Ripe), Fruit Sub-Variety (Cavendish Banana), Organic                                                                                                                                                                                                                                                          | none                                                    |
+| Fresh mango 1 kg (`pdp-i1844980784`)                   | … › Fresh Fruit › Tropical Fruit › Mangoes                             | Fruit Cut Type, Fruit Sub-Variety (Yellow Mango), Ripeness, Farming Method                                                                                                                                                                                                                                                                                                        | none                                                    |
+| Lechon belly roll 0.9–1 kg (`pdp-i15643492317`)        | Groceries › Meat & Seafood › Fresh Meat › Fresh Pork                   | Brand, Packaging Type (Plastic Wrap), Cut Type (Belly)                                                                                                                                                                                                                                                                                                                            | none                                                    |
+| Tire 205/55 R16 (`pdp-i5126444395`, `pdp-i2572251155`) | Automotive › Cars › Tires & Wheels › Tires › Passenger Car             | Brand, Tire Model, Items per each, Condition, Model; size, load index and speed rating sit in the title ("205/55R16 SA37 · 91V")                                                                                                                                                                                                                                                  | Tire Size                                               |
+| Haltered maxi dress (`pdp-i4112302039`)                | Women's Clothing › Dresses                                             | Size Class, Sleeves Length, Sleeves Type, Fabric Elasticity, Dress Length, Dress Type, Fit Type, Clothing Material, Condition, Clothing Style, Details, Occasion, Pattern, Neckline                                                                                                                                                                                               | Color Family; Size (Int) with a Size Guide              |
+| Samsung Galaxy S24+ (`pdp-i15596386833`)               | Mobiles & Tablets › Smartphones                                        | Brand, Screen Resolution, Charging Speed (W), Dimensions (mm), Camera Front, Sim Slots, weight, Processor Model, Video Recording Resolution, Battery Capacity (mAh), NFC, Bluetooth version, Phone Features, Screen Size (inches), Screen Type, Connection, Number of Camera, Material, Operating System, Condition, Model, headphone jack, Refresh Rate, Warranty Type, Warranty | Color Family; Storage Capacity (12GB+256GB, 12GB+512GB) |
+| Creamsilk shampoo and conditioner (`pdp-i4666844830`)  | Beauty › Personal Care › Hair Care › Conditioner                       | Hair Types, Scent, Travel Size, Pack Size, Ingredient Preference, Hair Care Benefits                                                                                                                                                                                                                                                                                              | Variant                                                 |
+| Bench Fix Salon ₱500 voucher (`pdp-i3795430979`)       | Digital Goods › Beauty and Wellness › Salon                            | sms or email, Type of Spa/Beauty Service (Beauty, Nails, Spa, Hair)                                                                                                                                                                                                                                                                                                               | none                                                    |
+
+**What this settles:**
+
+- The leaf decides the fields, not the shop. Hair care and canned fish both sell at a grocery.
+- Many fields are choices with a fixed list (Ripeness, Cut Type, Dress Length).
+- Some are numbers with a unit (Battery Capacity mAh, Screen Size inches, Charging Speed W).
+- Brand, Condition, Model and Warranty recur across leaves.
+- Variants are one or two pickers: colour × size, colour × storage, tire size.
+- A salon is sold on Lazada only as a voucher. JEIGER's service type (E) asks the duration and price type that
+  Google keeps for services instead.
+
+shopee.ph redirected every search to "Login Required" (`/verify/traffic/error`), so no Shopee page was read.
+help.shopee.ph is outside the extension's site access.
+
+## 7. Shopee PH permits: the pattern D copies (2026-12-13)
+
+**The field shape [V, Shopee's v2 docs as mirrored in the shopee-sdk TypeScript schemas]:**
+https://raw.githubusercontent.com/congminh1254/shopee-sdk/main/src/schemas/product.ts
+
+- `get_product_certification_rule({category_id, attribute_list})` answers `certification_rule_list[]` of
+  `{permit_id, name ("Permit Type Name"), is_mandatory}`.
+- A listing carries `certification_info.certification_list[]`. Each entry has:
+  - `permit_id`
+  - `certification_no`
+  - `expiry_date` ("Required for PH")
+  - `certification_proofs[]`, one or more files
+
+So every PH permit has a number, an expiry date and proof files.
+
+**Two levels [3P-snip]:**
+https://seller.shopee.ph/edu/article/24236
+
+- A **category permit** for the seller (e.g. an FDA LTO), uploaded in Permit Management.
+- A **product certification** for a listing (e.g. an FDA CPR).
+- Shopee reviews each one: Approved / Reviewing / Rejected / Cancelled, in about 5 business days.
+- For drugs, the seller's permit must be approved before a product's certification can be uploaded.
+
+**Which goods need which permit:**
+
+| Goods                                    | Seller                   | Product                                    | Source                                                                    |
+| ---------------------------------------- | ------------------------ | ------------------------------------------ | ------------------------------------------------------------------------- |
+| Packaged food, beverages, supplements    | FDA LTO                  | FDA CPR                                    | [3P] bigseller.com/blog/articleDetails/2258                               |
+| Cosmetics, hair care, toiletries         | FDA LTO                  | FDA CPN                                    | [3P] same                                                                 |
+| Household hazardous substances           | FDA LTO                  | FDA registration                           | [3P] same                                                                 |
+| Toys and childcare articles              | FDA LTO                  | FDA CPR                                    | [3P] same                                                                 |
+| Meat                                     | —                        | NMIS LTO or Certificate of Meat Inspection | [3P] same                                                                 |
+| Alcohol                                  | FDA LTO + Mayor's permit | —                                          | [V] help.shopee.ph/portal/article/77276                                   |
+| Tires                                    | —                        | DTI PS/ICC (PNS 25:1994)                   | [V] bps.dti.gov.ph (tires for automotive vehicles)                        |
+| Appliances, electronics, wiring, helmets | —                        | DTI PS/ICC                                 | [3P]                                                                      |
+| Telecom equipment                        | —                        | NTC registration                           | [V]: unregistered equipment is prohibited; no listing field was confirmed |
