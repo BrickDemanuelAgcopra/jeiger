@@ -388,3 +388,17 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   offered for the category or its root, values checked) **before** the transaction and apply it inside, and
   answer refusals as a 422 with `details.fieldErrors` (`field`), which the dashboard merges through
   `detailFieldErrorsOf` (`apiFailureWithDetails`).
+- **Children that set their parent's price, and a sale that reads the child (`business/products` variants,
+  TASK-294).** When child rows decide what every existing reader of the parent sees (combinations deciding a
+  product's price and stock), keep the parent's columns as the **derived summary written in the same
+  transaction** (`fromPriceMinor`, `stockStatusOfVariants` in contracts), so masonry, search, events and quotes
+  keep working unchanged; recompute on any write that could disagree with it (an edit of the parent's own price).
+  An edit of the children's **generator** (the axes) is reconciled by one pure rule (`reconcileVariants`): a child
+  whose key still exists keeps its row and id, the rest are **archived, never deleted** (a gift names them), a
+  returning key brings its archived row back — which is also what keeps `UNIQUE (parent, key)` from refusing it.
+  A sale in another module reads the child through the **service port it already holds** (`ProductService.saleVariant`
+  returning a closed union: `none | required | unavailable | variant`), never the table; the seller maps the union to
+  its own refusals and stores the child's id and label on its row by name (raw SQL), so its entity and the suites
+  that hand-list its migrations are unchanged. A choice a public page makes is **the address** (`?variant=`):
+  pickers are links, the server draws the chosen child's price and photo, and an option no buyable child goes
+  through is disabled with a sentence.

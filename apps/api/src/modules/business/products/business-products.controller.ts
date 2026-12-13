@@ -82,6 +82,7 @@ import {
   UpdateProductDto,
 } from './dto/product.dto.js';
 import { ProductTypeService } from './product-type.service.js';
+import { ProductVariantService } from './product-variant.service.js';
 import { ProductService } from './product.service.js';
 import { toProductResponse } from './product.presenter.js';
 import { translate } from './products.controller.js';
@@ -98,12 +99,20 @@ export class BusinessProductsController {
     private readonly products: ProductService,
     /** TASK-292 · the type and specifications on a single read; absent in a hand-built test. */
     @Optional() private readonly types?: ProductTypeService,
+    /** TASK-294 · the variant axes and combinations on a single read; absent in a hand-built test. */
+    @Optional() private readonly variants?: ProductVariantService,
   ) {}
 
-  /** A single product's read gains its type and answered specifications (TASK-292). */
+  /**
+   * A single product's read gains its type and answered specifications
+   * (TASK-292) and its variant axes and combinations (TASK-294).
+   */
   private async withSpecs(response: ProductResponse): Promise<ProductResponse> {
-    if (this.types === undefined) return response;
-    return { ...response, ...(await this.types.specsFor(response.id)) };
+    const [specs, variants] = await Promise.all([
+      this.types?.specsFor(response.id) ?? Promise.resolve({}),
+      this.variants?.variantsFor(response.id) ?? Promise.resolve({}),
+    ]);
+    return { ...response, ...specs, ...variants };
   }
 
   @Get()

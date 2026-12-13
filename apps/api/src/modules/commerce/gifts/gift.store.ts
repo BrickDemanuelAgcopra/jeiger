@@ -44,6 +44,13 @@ export interface NewGift {
   readonly giftFee: number;
   readonly commission: number;
   readonly commissionFeeScheduleId: string | null;
+  /**
+   * TASK-294: the combination sold and its label, written by name
+   * (`gifts.variant_id`, `variant_label`) because `GiftRow` does not map them —
+   * suites that hand-list the gift migrations keep loading it unchanged.
+   */
+  readonly variantId?: string;
+  readonly variantLabel?: string;
 }
 
 /** The columns a transition may set beside `status`. */
@@ -148,6 +155,13 @@ export class GiftStore {
       status: 'pending',
     });
     const id = (inserted.identifiers[0] as { id: string }).id;
+    if (gift.variantId !== undefined) {
+      await manager.query(`UPDATE gifts SET variant_id = $2, variant_label = $3 WHERE id = $1`, [
+        id,
+        gift.variantId,
+        gift.variantLabel ?? '',
+      ]);
+    }
     await this.appendTransition(
       manager,
       id,
@@ -157,6 +171,23 @@ export class GiftStore {
       'purchase',
     );
     return repository.findOneByOrFail({ id });
+  }
+
+  /**
+   * TASK-294 · the combination each gift was bought as ("Navy / M"), by gift
+   * id; a gift of a product without variants is absent. By column name, like
+   * the write: `GiftRow` maps neither column.
+   */
+  async variantLabels(
+    giftIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, string>> {
+    if (giftIds.length === 0) return new Map();
+    const rows = (await (manager ?? this.dataSource.manager).query(
+      `SELECT id, variant_label FROM gifts WHERE id = ANY($1::uuid[]) AND variant_label IS NOT NULL`,
+      [giftIds],
+    )) as { id: string; variant_label: string }[];
+    return new Map(rows.map((row) => [row.id, row.variant_label]));
   }
 
   async findById(id: string, manager?: EntityManager): Promise<GiftRow | null> {

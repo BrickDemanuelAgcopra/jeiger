@@ -66,7 +66,17 @@ export interface ContentQuickActions {
    * @returns whether this call added it — false when it was already saved. The
    * caller logs a change only; the state is right either way.
    */
-  save(principal: Principal, entityType: CollectionEntityType, entityId: string): Promise<boolean>;
+  save(
+    principal: Principal,
+    entityType: CollectionEntityType,
+    entityId: string,
+    /**
+     * TASK-294: the combination wished for ("Navy / M"), checked by the caller;
+     * a second save naming another one moves the entry to it. Left out, the
+     * entry keeps what it names.
+     */
+    variant?: { readonly id: string; readonly label: string },
+  ): Promise<boolean>;
 
   /**
    * Take an entity out of the caller's Wishlist. Idempotent: an entity that is

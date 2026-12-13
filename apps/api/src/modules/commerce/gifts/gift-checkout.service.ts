@@ -7,7 +7,11 @@
  * cheapest thing that can still refuse:
  *
  * 1. a frozen account or an unconfigured deployment refuses first;
- * 2. the **quote**: the product must be live, priced and in stock, and the
+ * 2. the **quote**: the product must be live, priced and in stock — and a
+ *    product sold in variants is quoted **as one of them** (TASK-294): the
+ *    `variantId` is required (`variant_required`), must be an active, available
+ *    combination of that product (`variant_unavailable`), and its price is read
+ *    here through `ProductService.saleVariant`, never taken from the client —, and the
  *    gift fee resolves through `FEE_ENGINE` on stream `gift_fee` for the
  *    sender's region — so a GB row and a global row price the same product
  *    differently, which is `MON-1`'s regional resolution. The commission
@@ -110,8 +114,12 @@ export class GiftCheckoutService {
   ) {}
 
   /** `GET /gifts/quote` — what the sheet shows before anything is charged. */
-  async quote(productId: string, region: string | undefined): Promise<GiftQuote> {
-    return (await this.price(productId, region)).quote;
+  async quote(
+    productId: string,
+    region: string | undefined,
+    variantId?: string | null,
+  ): Promise<GiftQuote> {
+    return (await this.price(productId, region, variantId)).quote;
   }
 
   async purchase(args: {
@@ -130,8 +138,14 @@ export class GiftCheckoutService {
     this.billing.assertConfigured();
 
     // 2 – 4. The recipient first where it names the product (a wishlist).
-    const recipient = await this.recipient(principal, request);
-    const priced = await this.price(request.productId, region);
+    const { wishedVariantId, ...recipient } = await this.recipient(principal, request);
+    // TASK-294: a wishlist gift is the combination the owner wished for, unless
+    // the sender chose one; an entry naming none needs the sender's choice.
+    const priced = await this.price(
+      request.productId,
+      region,
+      request.variantId ?? wishedVariantId ?? null,
+    );
     await this.assertPayable(priced.quote.businessId);
 
     const customerId = await this.billing.ensureCustomer(principal.id, region);
@@ -165,6 +179,9 @@ export class GiftCheckoutService {
         businessId: priced.quote.businessId,
         productName: priced.quote.productName,
         businessName: priced.quote.businessName,
+        ...(priced.quote.variantId == null
+          ? {}
+          : { variantId: priced.quote.variantId, variantLabel: priced.quote.variantLabel ?? '' }),
         senderId: principal.id,
         ...recipient,
         currency: priced.quote.currency,
@@ -263,6 +280,7 @@ export class GiftCheckoutService {
         ...(priced.giftFeeScheduleId === null ? {} : { feeScheduleId: priced.giftFeeScheduleId }),
         metadata: {
           product_id: priced.quote.productId,
+          ...(priced.quote.variantId == null ? {} : { variant_id: priced.quote.variantId }),
           recipient_kind: recipientKind,
           price: String(priced.quote.price),
         },
@@ -273,22 +291,45 @@ export class GiftCheckoutService {
     }
   }
 
-  private async price(productId: string, region: string | undefined): Promise<PricedQuote> {
+  private async price(
+    productId: string,
+    region: string | undefined,
+    variantId?: string | null,
+  ): Promise<PricedQuote> {
     const product = await this.products.getPublic(productId).catch(() => null);
     if (product === null) throw new GiftRejectedError('not_found', 'No such product.');
-    if (product.priceMinor === null) {
+
+    // TASK-294: a product sold in variants is gifted as one, at that one's price.
+    const variant = await this.products.saleVariant(product.id, variantId);
+    if (variant.kind === 'required') {
+      throw new GiftRejectedError(
+        'variant_required',
+        'Choose which one to gift (a colour, a size…) first.',
+      );
+    }
+    if (variant.kind === 'unavailable') {
+      throw new GiftRejectedError('variant_unavailable', 'That option is not available.');
+    }
+    const priceMinor =
+      variant.kind === 'variant'
+        ? variant.priceMinor
+        : product.priceMinor === null
+          ? null
+          : Number(product.priceMinor);
+    if (priceMinor === null) {
       throw new GiftRejectedError(
         'not_priced',
         'That product has no price, so it cannot be gifted.',
       );
     }
     // Bookable now or ahead, in either vocabulary: a fully booked court or a
-    // closed room is refused like an out-of-stock product (TASK-275).
-    if (!stockGiftable(product.stockStatus)) {
+    // closed room is refused like an out-of-stock product (TASK-275). A
+    // variant's own stock was checked by `saleVariant`.
+    if (variant.kind !== 'variant' && !stockGiftable(product.stockStatus)) {
       throw new GiftRejectedError('out_of_stock', 'That product is not available.');
     }
     const business = await this.businesses.get(product.businessId);
-    const price = Number(product.priceMinor);
+    const price = priceMinor;
     const currency = product.currency as CurrencyCode;
     const scope = region === undefined ? {} : { region };
 
@@ -314,6 +355,9 @@ export class GiftCheckoutService {
       quote: {
         productId: product.id,
         productName: product.name,
+        ...(variant.kind === 'variant'
+          ? { variantId: variant.id, variantLabel: variant.label }
+          : {}),
         businessId: business.id,
         businessName: business.name,
         currency,
@@ -341,7 +385,7 @@ export class GiftCheckoutService {
   private async recipient(
     principal: Principal,
     request: GiftCreateRequest,
-  ): Promise<ResolvedRecipient> {
+  ): Promise<ResolvedRecipient & { readonly wishedVariantId?: string | null }> {
     const none = {
       recipientUserId: null,
       recipientEmail: null,
@@ -369,6 +413,7 @@ export class GiftCheckoutService {
           recipientUserId: target.ownerId,
           collectionId: input.collectionId,
           collectionItemId: input.itemId,
+          wishedVariantId: target.variantId ?? null,
         };
       }
       case 'email':

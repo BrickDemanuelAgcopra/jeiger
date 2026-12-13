@@ -27,6 +27,12 @@ import type { Principal } from '../../identity/identity.types.js';
 export interface WishlistGiftTarget {
   readonly ownerId: string;
   readonly productId: string;
+  /**
+   * TASK-294: the combination the owner wished for, or null (a product without
+   * variants, or an entry wished before variants existed). Commerce prices it
+   * on the server; content never reads a price.
+   */
+  readonly variantId: string | null;
 }
 
 export interface WishlistGiftsPort {

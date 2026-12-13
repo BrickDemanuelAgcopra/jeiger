@@ -29,7 +29,12 @@ export class WishlistGiftsService implements WishlistGiftsPort {
     if (item === null || item.collectionId !== collectionId || item.entityType !== 'product') {
       return null;
     }
-    return { ownerId: collection.ownerId, productId: item.entityId };
+    const variant = (await this.store.itemVariants([item.id])).get(item.id);
+    return {
+      ownerId: collection.ownerId,
+      productId: item.entityId,
+      variantId: variant?.variantId ?? null,
+    };
   }
 
   async publicWishlistProducts(

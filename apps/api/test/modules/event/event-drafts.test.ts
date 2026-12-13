@@ -68,6 +68,12 @@ class FakeStore {
   /** Make the next `insert` lose the unique race, as the index would. */
   raceOnInsert = false;
   insertCalls = 0;
+  /** TASK-294: the combination each draft was made from. */
+  readonly variants = new Map<string, { id: string; label: string }>();
+
+  async setFromVariant(draftId: string, variant: { id: string; label: string }): Promise<void> {
+    this.variants.set(draftId, { id: variant.id, label: variant.label });
+  }
 
   async findById(id: string): Promise<EventDraftRow | undefined> {
     return this.rows.get(id);
@@ -133,6 +139,8 @@ function service(
     product?: unknown;
     flagOn?: boolean;
     counterpart?: string | null;
+    /** TASK-294: what the product port answers for a named combination. */
+    saleVariant?: unknown;
   } = {},
 ) {
   const store = new FakeStore();
@@ -142,6 +150,7 @@ function service(
       .mockResolvedValue(
         overrides.product ?? { businessId: BUSINESS, categoryId: CATEGORY, currency: 'USD' },
       ),
+    saleVariant: vi.fn().mockResolvedValue(overrides.saleVariant ?? { kind: 'unavailable' }),
   };
   const venues = { isEligibleVenue: vi.fn().mockResolvedValue(overrides.venueEligible ?? true) };
 
@@ -583,5 +592,49 @@ describe('EventDraftDataRightsContributor', () => {
       organizedEvents: [],
       participations: [],
     });
+  });
+});
+
+describe('EventDraftService — a combination of the product (TASK-294)', () => {
+  const NAVY_M = '29429429-4aaa-4aaa-8aaa-294294294001';
+  const navyM = {
+    kind: 'variant',
+    id: NAVY_M,
+    label: 'Navy / M',
+    priceMinor: 125_000,
+    stockStatus: 'in_stock',
+  };
+
+  it('stores the combination a Create Event press named on the draft', async () => {
+    const { subject, store, products } = service({ saleVariant: navyM });
+    const draft = await subject.create(ACTOR, {
+      type: 'meetup',
+      fromProductId: PRODUCT,
+      variantId: NAVY_M,
+    });
+    expect(products.saleVariant).toHaveBeenCalledWith(PRODUCT, NAVY_M);
+    expect(store.variants.get(draft.id)).toEqual({ id: NAVY_M, label: 'Navy / M' });
+  });
+
+  it('refuses one that cannot be bought, and an option with no product', async () => {
+    const { subject, store } = service();
+    await expect(
+      subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT, variantId: NAVY_M }),
+    ).rejects.toMatchObject({ reason: 'variant_unavailable' });
+    expect(store.insertCalls).toBe(0);
+    await expect(
+      service({ saleVariant: navyM }).subject.create(ACTOR, {
+        type: 'date',
+        matchId: MATCH,
+        variantId: NAVY_M,
+      }),
+    ).rejects.toMatchObject({ reason: 'not_supported' });
+  });
+
+  it('asks nothing of the port when no combination is named', async () => {
+    const { subject, store, products } = service();
+    await subject.create(ACTOR, { type: 'meetup', fromProductId: PRODUCT });
+    expect(products.saleVariant).not.toHaveBeenCalled();
+    expect(store.variants.size).toBe(0);
   });
 });

@@ -213,6 +213,8 @@ export interface ApiProductSummary {
   readonly featured: boolean;
   /** TASK-293: "Contains" and "Price per", when the product states them. */
   readonly unitPricing?: ProductUnitPricing;
+  /** TASK-294: sold in variants; `priceMinor` is then the lowest one's ("from"). */
+  readonly hasVariants?: boolean;
 }
 
 export interface ApiMedia {

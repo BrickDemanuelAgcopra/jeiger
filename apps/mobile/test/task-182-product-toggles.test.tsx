@@ -262,3 +262,81 @@ describe('the product screen’s unit price (TASK-293)', () => {
     expect(screen.queryByTestId('product-unit-price')).toBeNull();
   });
 });
+
+/** TASK-294: a dress in Navy and Black × M and L. */
+const axes = [
+  {
+    name: 'Color Family',
+    options: [
+      { value: 'Navy', imageId: null },
+      { value: 'Black', imageId: null },
+    ],
+  },
+  {
+    name: 'Size',
+    options: [
+      { value: 'M', imageId: null },
+      { value: 'L', imageId: null },
+    ],
+  },
+];
+const variant = (id: string, options: string[], priceMinor: number, stockStatus: string) => ({
+  id: `0b6c0000-0000-4000-8000-00000000${id}`,
+  options,
+  sku: null,
+  priceMinor,
+  stockStatus,
+  imageId: null,
+});
+const dressVariants = [
+  variant('0001', ['Navy', 'M'], 100_000, 'out_of_stock'),
+  variant('0002', ['Navy', 'L'], 110_000, 'in_stock'),
+  variant('0003', ['Black', 'M'], 120_000, 'in_stock'),
+  variant('0004', ['Black', 'L'], 130_000, 'discontinued'),
+];
+describe('the product screen’s variants (TASK-294)', () => {
+  const dress = (variants = dressVariants) =>
+    view({ priceMinor: 100_000, variantAxes: axes, variants });
+
+  it('opens on the first combination that can be bought, at its own price', async () => {
+    mockDiscovery.product.mockResolvedValue(dress());
+    await draw();
+    expect(screen.getByTestId('product-variants')).toBeOnTheScreen();
+    expect(screen.getByText('Color Family: Navy')).toBeOnTheScreen();
+    expect(screen.getByText('Size: L')).toBeOnTheScreen();
+    expect(screen.getByText(/1,100\.00/u)).toBeOnTheScreen();
+  });
+
+  it('moves to a combination that can be bought when a press lands on a sold-out one', async () => {
+    mockDiscovery.product.mockResolvedValue(dress());
+    await draw();
+    // Black / L is discontinued, so Black lands on Black / M.
+    await fireEvent.press(screen.getByTestId('variant-option-0-Black'));
+    expect(screen.getByText('Size: M')).toBeOnTheScreen();
+    expect(screen.getByText(/1,200\.00/u)).toBeOnTheScreen();
+  });
+
+  it('wishes the chosen combination', async () => {
+    mockDiscovery.product.mockResolvedValue(dress());
+    mockFeed.setProductWishlist.mockResolvedValue({ wished: true, wishlistCount: 1 });
+    await draw();
+    await fireEvent.press(screen.getByTestId('product-wishlist'));
+    expect(mockFeed.setProductWishlist).toHaveBeenCalledWith(
+      PRODUCT,
+      true,
+      '0b6c0000-0000-4000-8000-000000000002',
+    );
+  });
+
+  it('says "from" when nothing can be bought', async () => {
+    mockDiscovery.product.mockResolvedValue(
+      dress([
+        variant('0001', ['Navy', 'M'], 100_000, 'out_of_stock'),
+        variant('0002', ['Navy', 'L'], 110_000, 'out_of_stock'),
+      ]),
+    );
+    await draw();
+    expect(screen.getByText(/^from /u)).toBeOnTheScreen();
+    expect(screen.getByText('No option is available right now.')).toBeOnTheScreen();
+  });
+});

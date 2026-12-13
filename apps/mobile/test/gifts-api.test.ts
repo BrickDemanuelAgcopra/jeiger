@@ -43,4 +43,12 @@ describe('gifts', () => {
     expect(url.pathname).toBe('/gifts/new');
     expect(url.searchParams.get('productId')).toBe(PRODUCT);
   });
+
+  it('carries the combination chosen on the product screen (TASK-294)', () => {
+    const variant = '9a111111-0000-4000-8000-000000000294';
+    const url = new URL(giftCheckoutUrl(PRODUCT, null, variant));
+    expect(url.searchParams.get('productId')).toBe(PRODUCT);
+    expect(url.searchParams.get('variantId')).toBe(variant);
+    expect(new URL(giftCheckoutUrl(PRODUCT)).searchParams.has('variantId')).toBe(false);
+  });
 });

@@ -143,6 +143,11 @@ export type GiftRecipientInput = z.infer<typeof GiftRecipientInputSchema>;
 export const GiftCreateRequestSchema = z
   .object({
     productId: IdSchema,
+    /**
+     * TASK-294: the combination gifted. Required when the product has active
+     * variants (`variant_required`); its price is read on the server.
+     */
+    variantId: IdSchema.nullish(),
     recipient: GiftRecipientInputSchema,
     /** A saved method (charged at once); absent, the answer carries a client secret. */
     paymentMethodId: IdSchema.nullish(),
@@ -343,6 +348,9 @@ export const GiftQuoteSchema = z
   .object({
     productId: IdSchema,
     productName: z.string(),
+    /** TASK-294: the combination priced, and its label ("Navy / M"); absent without variants. */
+    variantId: IdSchema.nullable().optional(),
+    variantLabel: z.string().nullable().optional(),
     businessId: IdSchema,
     businessName: z.string(),
     currency: CurrencyCodeSchema,
@@ -395,7 +403,22 @@ const giftCommon = {
   expiresAt: IsoDateTimeSchema.nullable(),
   redeemedAt: IsoDateTimeSchema.nullable(),
   createdAt: IsoDateTimeSchema,
+  /** TASK-294: the combination bought ("Navy / M"); absent for a product without variants. */
+  variantLabel: z.string().optional(),
 } as const;
+
+/**
+ * TASK-294 · what a gift list calls the thing bought: the product, and the
+ * combination when there is one — "Haltered maxi dress · Navy / M".
+ */
+export function giftItemName(gift: {
+  readonly productName: string;
+  readonly variantLabel?: string | undefined;
+}): string {
+  return gift.variantLabel === undefined || gift.variantLabel === ''
+    ? gift.productName
+    : `${gift.productName} · ${gift.variantLabel}`;
+}
 
 /** `GET /me/gifts/sent` — one row. */
 export const SentGiftSchema = z

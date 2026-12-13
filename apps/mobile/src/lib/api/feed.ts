@@ -339,9 +339,12 @@ export async function setProductLike(productId: string, on: boolean): Promise<Pr
 export async function setProductWishlist(
   productId: string,
   on: boolean,
+  /** TASK-294: the combination wished for ("Navy / M"), when the product has variants. */
+  variantId?: string,
 ): Promise<ProductWishlistResult> {
+  const named = on && variantId !== undefined ? `?variantId=${encodeURIComponent(variantId)}` : '';
   return api(
-    { method: on ? 'PUT' : 'DELETE', path: `/products/${productId}/wishlist` },
+    { method: on ? 'PUT' : 'DELETE', path: `/products/${productId}/wishlist${named}` },
     ProductWishlistResultSchema,
   );
 }

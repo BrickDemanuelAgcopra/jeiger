@@ -72,6 +72,7 @@ function harness(found: Record<string, unknown> | null = eventRow()) {
     ]),
     themesFor: vi.fn(async () => ['product-1']),
     themeQuantitiesFor: vi.fn(async () => new Map([['product-1', 1]])),
+    themeVariantsFor: vi.fn(async () => new Map()),
     negotiationPage: vi.fn(
       async (): Promise<{
         items: Record<string, unknown>[];

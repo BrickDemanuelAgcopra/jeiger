@@ -116,6 +116,12 @@ export async function CollectionEntries({
             {entry.subtitle === undefined ? null : (
               <p className="truncate text-sm text-foreground-muted">{entry.subtitle}</p>
             )}
+            {/* TASK-294: the combination wished for ("Navy / M"). */}
+            {entry.item.variantLabel == null ? null : (
+              <p className="truncate text-sm text-foreground-muted" data-slot="wishlist-variant">
+                {entry.item.variantLabel}
+              </p>
+            )}
             {entry.item.note === null ? null : (
               <p className="mt-1 text-sm text-foreground-muted italic">{entry.item.note}</p>
             )}
@@ -125,7 +131,11 @@ export async function CollectionEntries({
           wishlistRowGiftable(list, entry.item) &&
           entry.href !== undefined ? (
             <Link
-              href={giftCheckoutPath(entry.item.entityId, { collectionId, itemId: entry.item.id })}
+              href={giftCheckoutPath(
+                entry.item.entityId,
+                { collectionId, itemId: entry.item.id },
+                entry.item.variantId ?? null,
+              )}
               className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'shrink-0')}
               aria-label={t('giftThis', { name: entry.title })}
               data-testid="wishlist-gift"

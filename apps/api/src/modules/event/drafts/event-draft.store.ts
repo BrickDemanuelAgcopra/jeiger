@@ -83,6 +83,36 @@ export class EventDraftStore {
     );
   }
 
+  /*
+   * TASK-294 · the combination a Create Event press named. Raw SQL by column
+   * name: `EventDraftRow` maps neither column, so the suites that load it keep
+   * their schema.
+   */
+
+  async setFromVariant(
+    draftId: string,
+    variant: { readonly id: string; readonly label: string },
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.manager(manager).query(
+      `UPDATE event_drafts SET from_variant_id = $2, from_variant_label = $3 WHERE id = $1`,
+      [draftId, variant.id, variant.label],
+    );
+  }
+
+  async fromVariantOf(
+    draftId: string,
+    manager?: EntityManager,
+  ): Promise<{ id: string; label: string } | null> {
+    const rows = (await this.manager(manager).query(
+      `SELECT from_variant_id, from_variant_label FROM event_drafts
+        WHERE id = $1 AND from_variant_id IS NOT NULL`,
+      [draftId],
+    )) as { from_variant_id: string; from_variant_label: string }[];
+    const row = rows[0];
+    return row === undefined ? null : { id: row.from_variant_id, label: row.from_variant_label };
+  }
+
   async insert(draft: NewEventDraft, manager?: EntityManager): Promise<EventDraftRow> {
     const repository = this.manager(manager).getRepository(EventDraftRow);
     return repository.save(

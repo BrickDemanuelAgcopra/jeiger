@@ -10,7 +10,7 @@ import { useCallback } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Link } from 'expo-router';
 import { Badge, Button, Card, formatMoney, useTheme } from '@jeiger/ui-native';
-import type { ReceivedGift } from '@jeiger/contracts';
+import { giftItemName, type ReceivedGift } from '@jeiger/contracts';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { receivedGifts } from '@/lib/api/gifts';
@@ -60,7 +60,7 @@ function ReceivedRow({ gift }: { readonly gift: ReceivedGift }): React.JSX.Eleme
     <Card variant="glass" testID={`received-gift-${gift.id}`}>
       <View style={{ gap: theme.space[2] }}>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
-          {gift.productName}
+          {giftItemName(gift)}
         </Text>
         <Text style={caption}>
           {`From ${gift.senderName ?? 'someone'} · redeem at ${gift.businessName}`}

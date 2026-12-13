@@ -17,6 +17,8 @@ interface Fixture {
   memberships?: Record<string, string>;
   items?: Record<string, { collectionId: string; entityType: string; entityId: string }>;
   itemsByCollection?: Record<string, { entityType: string; entityId: string }[]>;
+  /** TASK-294: the combination an item names. */
+  variants?: Record<string, { variantId: string; variantLabel: string }>;
 }
 
 function service(fixture: Fixture = {}) {
@@ -29,6 +31,15 @@ function service(fixture: Fixture = {}) {
     itemById: vi.fn(async (id: string) => fixture.items?.[id] ?? null),
     listOwned: vi.fn(async () => Object.values(fixture.collections ?? {})),
     listItems: vi.fn(async (id: string) => fixture.itemsByCollection?.[id] ?? []),
+    itemVariants: vi.fn(
+      async (ids: readonly string[]) =>
+        new Map(
+          ids.flatMap((id) => {
+            const variant = fixture.variants?.[id];
+            return variant === undefined ? [] : [[id, variant] as const];
+          }),
+        ),
+    ),
   };
   return { store, gifts: new WishlistGiftsService(store as never) };
 }
@@ -41,12 +52,29 @@ const wishlist = (visibility: string, id = 'w') => ({
 });
 
 describe('giftTarget', () => {
+  it('answers the combination the owner wished for (TASK-294)', async () => {
+    const h = service({
+      collections: { w: wishlist('public') },
+      items: { i: { collectionId: 'w', entityType: 'product', entityId: 'p' } },
+      variants: { i: { variantId: 'navy-m', variantLabel: 'Navy / M' } },
+    });
+    expect(await h.gifts.giftTarget(sender, 'w', 'i')).toEqual({
+      ownerId: OWNER,
+      productId: 'p',
+      variantId: 'navy-m',
+    });
+  });
+
   it('answers the owner and product for a shared wishlist item', async () => {
     const h = service({
       collections: { w: wishlist('public') },
       items: { i: { collectionId: 'w', entityType: 'product', entityId: 'p' } },
     });
-    expect(await h.gifts.giftTarget(sender, 'w', 'i')).toEqual({ ownerId: OWNER, productId: 'p' });
+    expect(await h.gifts.giftTarget(sender, 'w', 'i')).toEqual({
+      ownerId: OWNER,
+      productId: 'p',
+      variantId: null,
+    });
     expect(h.store.findCollaborator).not.toHaveBeenCalled();
   });
 
@@ -86,7 +114,11 @@ describe('giftTarget', () => {
         memberships: { w: 'accepted' },
         items: item,
       }).gifts.giftTarget(sender, 'w', 'i'),
-    ).toEqual({ ownerId: OWNER, productId: 'p' });
+    ).toEqual({
+      ownerId: OWNER,
+      productId: 'p',
+      variantId: null,
+    });
   });
 
   it('refuses an item that is missing, elsewhere, or not a product', async () => {

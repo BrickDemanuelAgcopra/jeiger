@@ -47,6 +47,7 @@ export class QuickActionsService implements ContentQuickActions {
     principal: Principal,
     entityType: CollectionEntityType,
     entityId: string,
+    variant?: { readonly id: string; readonly label: string },
   ): Promise<boolean> {
     await this.collections.ensureDefaults(principal.id);
 
@@ -65,6 +66,11 @@ export class QuickActionsService implements ContentQuickActions {
     // (`ON CONFLICT DO NOTHING`), and the cost is one extra log row.
     const held = await this.collectionStore.findItem(wishlist.id, entityType, entityId);
     await this.collections.addItem(wishlist.id, principal, { entityType, entityId });
+    // TASK-294: the combination wished for, on the entry just added or held.
+    if (variant !== undefined) {
+      const item = held ?? (await this.collectionStore.findItem(wishlist.id, entityType, entityId));
+      if (item !== null) await this.collectionStore.setItemVariant(item.id, variant);
+    }
     return held === null;
   }
 

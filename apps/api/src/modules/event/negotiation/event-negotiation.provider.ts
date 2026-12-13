@@ -178,10 +178,11 @@ export class EventNegotiationProvider implements EventNegotiationPort {
   }
 
   private async build(row: EventRow, manager?: EntityManager): Promise<NegotiationSnapshot> {
-    const [participants, themeProductIds, themeQuantities] = await Promise.all([
+    const [participants, themeProductIds, themeQuantities, themeVariants] = await Promise.all([
       this.store.participantsFor(row.id, manager),
       this.store.themesFor(row.id, manager),
       this.store.themeQuantitiesFor(row.id, manager),
+      this.store.themeVariantsFor(row.id, manager),
     ]);
     return {
       eventId: row.id,
@@ -209,6 +210,9 @@ export class EventNegotiationProvider implements EventNegotiationPort {
       })),
       themeProductIds,
       themeQuantities,
+      themeVariants: new Map(
+        [...themeVariants].map(([productId, variant]) => [productId, variant.id]),
+      ),
     };
   }
 }

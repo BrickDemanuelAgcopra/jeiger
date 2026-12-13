@@ -223,7 +223,7 @@ export const PRODUCT_TYPE_SEED: readonly SeedType[] = [
     label: 'Fresh Meat',
     path: 'Groceries › Meat & Seafood › Fresh Meat',
     kind: 'goods',
-    suggestedAxes: [],
+    suggestedAxes: ['Size'],
     categories: [
       ['food-drink', 'butcher'],
       ['food-drink', 'meats'],
@@ -280,7 +280,7 @@ export const PRODUCT_TYPE_SEED: readonly SeedType[] = [
     label: 'Prepared Food',
     path: null,
     kind: 'goods',
-    suggestedAxes: [],
+    suggestedAxes: ['Size'],
     categories: [
       ['restaurants', null],
       ['food-drink', 'restaurants'],
@@ -321,7 +321,7 @@ export const PRODUCT_TYPE_SEED: readonly SeedType[] = [
     label: 'Passenger Car Tires',
     path: 'Automotive › Cars › Tires & Wheels › Tires › Passenger Car',
     kind: 'goods',
-    suggestedAxes: ['Tire size'],
+    suggestedAxes: ['Tire Size'],
     categories: [
       ['automotive', 'tires'],
       ['automotive', 'autopartssupplies'],
@@ -372,7 +372,7 @@ export const PRODUCT_TYPE_SEED: readonly SeedType[] = [
     label: 'Dresses',
     path: "Women's Clothing › Dresses",
     kind: 'goods',
-    suggestedAxes: ['Color', 'Size'],
+    suggestedAxes: ['Color Family', 'Size'],
     categories: [
       ['fashion-accessories', 'womenscloth'],
       ['fashion-accessories', 'formalwear'],
@@ -507,7 +507,7 @@ export const PRODUCT_TYPE_SEED: readonly SeedType[] = [
     label: 'Smartphones',
     path: 'Mobiles & Tablets › Smartphones',
     kind: 'goods',
-    suggestedAxes: ['Color', 'Storage'],
+    suggestedAxes: ['Color Family', 'Storage Capacity'],
     categories: [
       ['shopping', 'mobilephones'],
       ['shopping', 'electronics'],
@@ -589,7 +589,7 @@ export const PRODUCT_TYPE_SEED: readonly SeedType[] = [
     label: 'Hair Care',
     path: 'Beauty › Personal Care › Hair Care',
     kind: 'goods',
-    suggestedAxes: [],
+    suggestedAxes: ['Variant'],
     categories: [
       ['beauty-spas', 'cosmetics'],
       ['beauty-spas', 'hair'],

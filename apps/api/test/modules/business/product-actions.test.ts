@@ -57,6 +57,16 @@ class FakeProducts {
     return row;
   }
 
+  /** TASK-294: the active combinations by product, whatever their stock. */
+  readonly variants = new Map<string, { id: string; label: string; priceMinor: number }[]>();
+
+  async activeVariant(productId: string, variantId: string) {
+    const variant = this.variants.get(productId)?.find((entry) => entry.id === variantId);
+    return variant === undefined
+      ? undefined
+      : { kind: 'variant' as const, stockStatus: 'out_of_stock' as const, ...variant };
+  }
+
   /** Any status: a gift counted after its product was archived still happened (P76). */
   async get(id: string) {
     const row = await this.store.findById(id);
@@ -82,17 +92,18 @@ function build(configOverrides: Record<string, unknown> = {}) {
   const businesses = new FakeBusinesses();
   const content = new FakeQuickActions();
   const likes = new FakeLikeStore();
+  const products = new FakeProducts(store);
   const actions = new ProductActionService(
     cassandra as never,
     queue as never,
     redis as never,
     fakeConfig(configOverrides),
-    new FakeProducts(store) as never,
+    products as never,
     businesses as never,
     content as never,
     likes as never,
   );
-  return { store, cassandra, queue, redis, businesses, actions, content, likes };
+  return { store, cassandra, queue, redis, businesses, actions, content, likes, products };
 }
 
 /** The roll-up worker, with a `QueueService` narrowed to the dead-letter call. */
@@ -814,5 +825,40 @@ describe('the aggregate job', () => {
     await expect(worker.process(job({ productId: 'p1', day: 'yesterday' }))).rejects.toThrow(
       /YYYY-MM-DD/u,
     );
+  });
+});
+
+describe('a wish names the combination (TASK-294)', () => {
+  const NAVY_M = '29429429-4aaa-4aaa-8aaa-294294294001';
+
+  it('stores the combination wished for — sold out or not — on the Wishlist entry', async () => {
+    const { actions, store, content, products } = build();
+    const product = liveProduct(store);
+    products.variants.set(product.id, [{ id: NAVY_M, label: 'Navy / M', priceMinor: 125_000 }]);
+
+    await actions.setWishlist(product.id, ACTOR_PRINCIPAL, 'GB', true, NAVY_M);
+
+    expect(content.wishedVariants.get(`${ACTOR}:${product.id}`)).toEqual({
+      id: NAVY_M,
+      label: 'Navy / M',
+    });
+  });
+
+  it('refuses an option that is not one of the product’s, as a 422, and saves nothing', async () => {
+    const { actions, store, content } = build();
+    const product = liveProduct(store);
+
+    await expect(
+      actions.setWishlist(product.id, ACTOR_PRINCIPAL, 'GB', true, NAVY_M),
+    ).rejects.toMatchObject({ response: { reason: 'variant_unavailable' }, status: 422 });
+    expect(content.saved).toHaveLength(0);
+  });
+
+  it('wishes a product with no combination named as before', async () => {
+    const { actions, store, content } = build();
+    const product = liveProduct(store);
+    await actions.setWishlist(product.id, ACTOR_PRINCIPAL, 'GB', true);
+    expect(content.wishedVariants.size).toBe(0);
+    expect(content.saved).toHaveLength(1);
   });
 });

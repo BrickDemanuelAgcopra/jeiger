@@ -202,7 +202,8 @@ export class CollectionsController {
   ): Promise<CollectionItemListResponse> {
     return translate(async () => {
       const items = await this.collections.itemsByShareSlug(params.shareSlug, viewer(request));
-      return { items: items.map(toItemResponse) };
+      const variants = await this.collections.itemVariants(items);
+      return { items: items.map((item) => toItemResponse(item, variants.get(item.id))) };
     });
   }
 
@@ -256,7 +257,8 @@ export class CollectionsController {
   ): Promise<CollectionItemListResponse> {
     return translate(async () => {
       const items = await this.collections.items(params.collectionId, viewer(request));
-      return { items: items.map(toItemResponse) };
+      const variants = await this.collections.itemVariants(items);
+      return { items: items.map((item) => toItemResponse(item, variants.get(item.id))) };
     });
   }
 
@@ -544,8 +546,19 @@ export function toCollectionResponse(view: CollectionView): CollectionResponse {
   };
 }
 
-export function toItemResponse(item: CollectionItemRow): CollectionItemResponse {
+/**
+ * One entry as the wire shape; `variant` (TASK-294) is the combination a
+ * product entry names, read beside the row (`CollectionItemRow` maps no column
+ * for it), present on the lists only.
+ */
+export function toItemResponse(
+  item: CollectionItemRow,
+  variant?: { readonly variantId: string; readonly variantLabel: string },
+): CollectionItemResponse {
   return {
+    ...(variant === undefined
+      ? {}
+      : { variantId: variant.variantId, variantLabel: variant.variantLabel }),
     id: item.id,
     collectionId: item.collectionId,
     entityType: item.entityType,

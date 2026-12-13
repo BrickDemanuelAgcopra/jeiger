@@ -135,6 +135,7 @@ export default async function ProductPage({
             product={row.data}
             categories={categories.data}
             {...(types.ok ? { productTypes: types.data } : {})}
+            variantPhotos={photosOf(row.data.images, gallery.ok ? gallery.data : [])}
             csrfField={<CsrfField />}
           />
         ) : (

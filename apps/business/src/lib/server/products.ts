@@ -15,6 +15,8 @@ import {
   type ProductStatus,
   type ProductType,
   type ProductUnitPricing,
+  type ProductVariant,
+  type ProductVariantAxes,
   type StockStatus,
 } from '@jeiger/contracts';
 
@@ -44,6 +46,9 @@ export interface ProductView {
   readonly specs?: readonly ProductSpec[];
   /** TASK-293: "Contains" and "Price per"; on a single product's read only. */
   readonly unitPricing?: ProductUnitPricing | null;
+  /** TASK-294: the variant axes and active combinations; on a single product's read only. */
+  readonly variantAxes?: ProductVariantAxes;
+  readonly variants?: readonly ProductVariant[];
 }
 
 export interface ProductPage {

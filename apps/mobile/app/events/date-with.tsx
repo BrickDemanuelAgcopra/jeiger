@@ -24,7 +24,11 @@ import { createEventDraft, dateInvitees, type DateInvitee } from '@/lib/api/feed
 
 export default function DateWithScreen() {
   const theme = useTheme();
-  const { productId } = useLocalSearchParams<{ productId?: string }>();
+  // TASK-294: `variantId` is the combination chosen on the product screen.
+  const { productId, variantId } = useLocalSearchParams<{
+    productId?: string;
+    variantId?: string;
+  }>();
   const [invitees, setInvitees] = useState<readonly DateInvitee[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -42,6 +46,7 @@ export default function DateWithScreen() {
           fromProductId: productId,
           type: 'date',
           ...(matchId === undefined ? {} : { matchId }),
+          ...(variantId === undefined ? {} : { variantId }),
         });
         router.replace({ pathname: '/events/new', params: { draftId: draft.id } });
       } catch (caught) {
@@ -51,7 +56,7 @@ export default function DateWithScreen() {
         setBusy(false);
       }
     },
-    [productId],
+    [productId, variantId],
   );
 
   useEffect(() => {

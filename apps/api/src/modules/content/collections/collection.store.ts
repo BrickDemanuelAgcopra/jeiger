@@ -224,6 +224,41 @@ export class CollectionStore {
     return this.repository(CollectionItemRow, manager).findOne({ where: { id: itemId } });
   }
 
+  /*
+   * TASK-294 · the combination a Wishlist entry names. Raw SQL by column name:
+   * `CollectionItemRow` maps neither column, so the suites that hand-list the
+   * collection migrations keep loading it unchanged.
+   */
+
+  /** Set (or clear) the combination an entry names. */
+  async setItemVariant(
+    itemId: string,
+    variant: { readonly id: string; readonly label: string } | null,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await (manager ?? this.dataSource.manager).query(
+      `UPDATE collection_items SET variant_id = $2, variant_label = $3, updated_at = now()
+        WHERE id = $1`,
+      [itemId, variant?.id ?? null, variant?.label ?? null],
+    );
+  }
+
+  /** The combinations a page of entries name, by item id; entries naming none are absent. */
+  async itemVariants(
+    itemIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, { variantId: string; variantLabel: string }>> {
+    if (itemIds.length === 0) return new Map();
+    const rows = (await (manager ?? this.dataSource.manager).query(
+      `SELECT id, variant_id, variant_label FROM collection_items
+        WHERE id = ANY($1::uuid[]) AND variant_id IS NOT NULL`,
+      [itemIds],
+    )) as { id: string; variant_id: string; variant_label: string }[];
+    return new Map(
+      rows.map((row) => [row.id, { variantId: row.variant_id, variantLabel: row.variant_label }]),
+    );
+  }
+
   async countItems(collectionId: string, manager?: EntityManager): Promise<number> {
     return this.repository(CollectionItemRow, manager).countBy({ collectionId });
   }

@@ -116,8 +116,11 @@ export async function sendGift(
   const key = IdempotencyKeySchema.safeParse(field(form, 'idempotencyKey'));
   if (!key.success) return failure('This gift could not be sent. Reload the page and try again.');
 
+  const variantId = field(form, 'variantId');
   const parsed = GiftCreateRequestSchema.safeParse({
     productId: field(form, 'productId'),
+    // TASK-294: the combination the quote priced; the API reads its price again.
+    ...(variantId === undefined ? {} : { variantId }),
     recipient: recipientOf(form),
   });
   if (!parsed.success) return fromZod(parsed.error, 'Check who the gift is for.');

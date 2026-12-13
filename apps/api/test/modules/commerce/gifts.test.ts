@@ -98,6 +98,8 @@ function wishlistService(
     findById: async () => collection,
     itemById: async () => item,
     findCollaborator: async () => collaborator,
+    // TASK-294: no entry names a combination here.
+    itemVariants: async () => new Map(),
   } as never);
 }
 
@@ -400,6 +402,7 @@ describe('WishlistGiftsService', () => {
     expect(await wishlistService(wishlist, product).giftTarget(viewer, LIST, ITEM)).toEqual({
       ownerId: FRIEND,
       productId: PRODUCT,
+      variantId: null,
     });
   });
 
@@ -408,7 +411,7 @@ describe('WishlistGiftsService', () => {
       await wishlistService({ ...wishlist, visibility: 'private' }, product, {
         status: 'accepted',
       }).giftTarget(viewer, LIST, ITEM),
-    ).toEqual({ ownerId: FRIEND, productId: PRODUCT });
+    ).toEqual({ ownerId: FRIEND, productId: PRODUCT, variantId: null });
   });
 
   it.each([

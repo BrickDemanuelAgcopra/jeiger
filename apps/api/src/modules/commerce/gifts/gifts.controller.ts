@@ -37,6 +37,7 @@ import {
   Query,
   Req,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -49,6 +50,7 @@ import {
   ApiOperation,
   ApiServiceUnavailableResponse,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { GiftCreateRequestSchema } from '@jeiger/contracts';
 
@@ -90,7 +92,7 @@ import {
   SentGiftListResponse,
 } from './gift.dto.js';
 import { GiftRejectedError, GiftService } from './gift.service.js';
-import { GiftViewsService, toAdminGift, toBusinessGift } from './gift-views.service.js';
+import { GiftViewsService, toAdminGift } from './gift-views.service.js';
 
 type GiftRequest = CommerceRequestContext & RequestWithPrincipal;
 
@@ -111,6 +113,9 @@ export function mapGiftError(error: unknown): unknown {
       return new GoneException(body);
     case 'limit_reached':
       return new HttpException(body, HttpStatus.TOO_MANY_REQUESTS);
+    case 'variant_required':
+    case 'variant_unavailable':
+      return new UnprocessableEntityException(body);
     default:
       return new ConflictException(body);
   }
@@ -207,11 +212,16 @@ export class GiftsController {
   @ApiOkResponse({ type: GiftQuoteResponse })
   @ApiNotFoundResponse({ description: 'No such live product.' })
   @ApiConflictResponse({ description: '`not_priced`, `out_of_stock` or `fee_currency_mismatch`.' })
+  @ApiUnprocessableEntityResponse({
+    description: 'TASK-294: `variant_required` or `variant_unavailable`.',
+  })
   async quote(
     @Query() query: GiftQuoteQueryDto,
     @Req() request: GiftRequest,
   ): Promise<GiftQuoteResponse> {
-    return answer(() => this.checkout.quote(query.productId, regionOf(request)));
+    return answer(() =>
+      this.checkout.quote(query.productId, regionOf(request), query.variantId ?? null),
+    );
   }
 
   /**
@@ -257,6 +267,10 @@ export class GiftsController {
   @ApiNotFoundResponse({ description: 'No such product, recipient or wishlist item.' })
   @ApiConflictResponse({
     description: '`not_priced`, `out_of_stock`, `business_not_payable` or `fee_currency_mismatch`.',
+  })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'TASK-294: `variant_required` (the product is sold in variants) or `variant_unavailable`.',
   })
   @ApiServiceUnavailableResponse({
     description:
@@ -418,8 +432,9 @@ export class BusinessGiftsController {
     @CurrentUser() principal: Principal,
     @Body() body: GiftRedeemDto,
   ): Promise<BusinessGiftResponse> {
+    // TASK-294: the business reads which combination to hand over ("Navy / M").
     return answer(async () =>
-      toBusinessGift(
+      this.views.businessView(
         await this.gifts.redeem({ businessId, code: body.code, actorId: principal.id }),
       ),
     );

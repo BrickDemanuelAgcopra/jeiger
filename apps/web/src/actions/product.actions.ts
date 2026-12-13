@@ -185,12 +185,15 @@ export async function setProductToggle(
   const kind = field(form, 'kind');
   if (kind !== 'like' && kind !== 'wishlist') return failure('That action is not one of these.');
   const on = field(form, 'on') === 'true';
+  // TASK-294: a wish names the combination chosen on the page ("Navy / M").
+  const variantId = kind === 'wishlist' && on ? field(form, 'variantId') : undefined;
+  const query = variantId === undefined ? '' : `?variantId=${encodeURIComponent(variantId)}`;
 
   try {
     const payload = await apiFetch<unknown>({
       forward: await forwardedFromHeaders(),
       method: on ? 'PUT' : 'DELETE',
-      path: `/products/${encodeURIComponent(productId)}/${kind}`,
+      path: `/products/${encodeURIComponent(productId)}/${kind}${query}`,
       accessToken: guarded.token,
     });
     if (kind === 'like') {
@@ -276,11 +279,14 @@ export async function createEventDraft(
   if (isFailure(guarded)) return guarded;
 
   const matchId = field(form, 'matchId');
+  // TASK-294: the combination chosen on the product page; the API checks it.
+  const variantId = field(form, 'variantId');
   const parsed = EventDraftWriteSchema.safeParse({
     fromProductId: field(form, 'productId'),
     type: field(form, 'type'),
     // PRD §12 q450: the card's Date Event names the invitee by their match.
     ...(matchId === undefined ? {} : { matchId }),
+    ...(variantId === undefined ? {} : { variantId }),
   });
   if (!parsed.success) return fromZod(parsed.error, 'That event could not be started.');
 

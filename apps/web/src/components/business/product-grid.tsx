@@ -125,7 +125,12 @@ export async function ProductGrid({
                       currency's own exponent — never a `/ 100` at a call site. */}
                   {product.priceMinor === null
                     ? t('noPrice')
-                    : formatMoney(product.priceMinor, product.currency, locale)}
+                    : product.hasVariants === true
+                      ? // TASK-294: the lowest combination's price, "from ₱1,250.00".
+                        t('fromPrice', {
+                          price: formatMoney(product.priceMinor, product.currency, locale),
+                        })
+                      : formatMoney(product.priceMinor, product.currency, locale)}
                 </p>
                 {/* TASK-293 (`BIZ-12` B): the unit price beside the price, "₱24.19 / 100 g". */}
                 {product.unitPricing === undefined || product.priceMinor === null ? null : (

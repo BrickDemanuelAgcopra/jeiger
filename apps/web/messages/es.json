@@ -866,6 +866,7 @@
       "heading": "{count, plural, =0 {Productos} one {# producto} other {# productos}}",
       "none": "Todavía no hay productos.",
       "noPrice": "Precio a consultar",
+      "fromPrice": "desde {price}",
       "featured": "Destacado",
       "stock": {
         "inStock": "En stock",
@@ -4351,6 +4352,7 @@
   },
   "gifts": {
     "checkout": {
+      "chooseVariant": "Elige cuál regalar",
       "title": "Regalar",
       "notFound": "Ese producto no se puede regalar; puede que ya no esté a la venta.",
       "yourGifts": "Tus regalos",
@@ -4372,6 +4374,8 @@
         "limit_reached": "Has alcanzado el límite de regalos de hoy.",
         "business_not_payable": "Este negocio aún no puede recibir regalos.",
         "not_priced": "Este producto no tiene precio, así que no se puede regalar.",
+        "variant_required": "Este producto tiene más de una opción. Elige cuál regalar.",
+        "variant_unavailable": "Esa opción no está disponible ahora. Elige otra.",
         "out_of_stock": "Este producto no está disponible ahora.",
         "fee_currency_mismatch": "Aún no se puede regalar en la moneda de este producto aquí.",
         "recipient_not_found": "No se puede enviar un regalo a esa persona.",
@@ -6007,6 +6011,14 @@
   "products": {
     "morePhotos": "Más fotos",
     "priceOnRequest": "Precio a consultar",
+    "fromPrice": "desde {price}",
+    "variants": {
+      "label": "Opciones",
+      "unavailable": "{option}: no disponible",
+      "chosen": "{axis}: {option}",
+      "noneAvailable": "Ahora mismo no hay ninguna opción disponible.",
+      "giftUnavailable": "Esta opción no se puede regalar ahora. Elige otra."
+    },
     "stock": {
       "inStock": "Disponible",
       "outOfStock": "Agotado",

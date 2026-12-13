@@ -10,6 +10,7 @@
  */
 
 import type { Metadata } from 'next';
+import { giftItemName } from '@jeiger/contracts';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
@@ -63,7 +64,7 @@ export default async function SentGiftsPage({
           {gifts.map((gift) => (
             <li key={gift.id} className={glassPanel('flex flex-col gap-2 p-4')}>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-semibold">{gift.productName}</p>
+                <p className="font-semibold">{giftItemName(gift)}</p>
                 <Badge>{tStatus(gift.status)}</Badge>
               </div>
               <p className="type-body-sm text-foreground-muted">

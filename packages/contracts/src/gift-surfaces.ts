@@ -35,13 +35,19 @@ export interface WishlistGiftRef {
  * The checkout for a product, optionally addressed to the owner of the
  * Wishlist it was chosen from. A relative path; the phone prefixes the site.
  */
-export function giftCheckoutPath(productId: string, wishlist?: WishlistGiftRef | null): string {
+export function giftCheckoutPath(
+  productId: string,
+  wishlist?: WishlistGiftRef | null,
+  /** TASK-294: the combination chosen on the product screen; the API prices it. */
+  variantId?: string | null,
+): string {
   const query = new URLSearchParams({ productId });
   if (wishlist !== undefined && wishlist !== null) {
     query.set('collectionId', wishlist.collectionId);
     query.set('itemId', wishlist.itemId);
   }
-  return `${GIFT_CHECKOUT_PATH}?${query.toString()}`;
+  const variant = variantId == null ? '' : `&variantId=${encodeURIComponent(variantId)}`;
+  return `${GIFT_CHECKOUT_PATH}?${query.toString()}${variant}`;
 }
 
 /** `/gifts/received/:giftId` — the path every gift push and inbox row links to. */

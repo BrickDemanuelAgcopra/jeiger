@@ -114,6 +114,15 @@ export function CollectionItems({ list, items, gift, onRemove }: CollectionItems
               />
               <View style={{ flex: 1 }}>
                 <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>{title}</Text>
+                {/* TASK-294: the combination wished for ("Navy / M"). */}
+                {item.variantLabel == null ? null : (
+                  <Text
+                    style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+                    testID={`collection-variant-${item.id}`}
+                  >
+                    {item.variantLabel}
+                  </Text>
+                )}
                 {item.note === null ? null : (
                   <Text style={{ ...theme.type.caption, color: theme.colors.foregroundSubtle }}>
                     {item.note}
@@ -133,7 +142,11 @@ export function CollectionItems({ list, items, gift, onRemove }: CollectionItems
                   accessibilityLabel={`Gift ${name}`}
                   onPress={() =>
                     void WebBrowser.openBrowserAsync(
-                      giftCheckoutUrl(item.entityId, { collectionId: list.id, itemId: item.id }),
+                      giftCheckoutUrl(
+                        item.entityId,
+                        { collectionId: list.id, itemId: item.id },
+                        item.variantId ?? null,
+                      ),
                     )
                   }
                   testID={`wishlist-gift-${item.id}`}

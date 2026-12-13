@@ -65,6 +65,12 @@ export interface NegotiationSnapshot {
   readonly themeProductIds: readonly string[];
   /** TASK-230: each Theme product's quantity, by product id (absent counts once). */
   readonly themeQuantities: ReadonlyMap<string, number>;
+  /**
+   * TASK-294: the combination a Theme product names, by product id; the
+   * estimate prices it rather than the product's "from" price. Optional so a
+   * hand-built snapshot keeps compiling.
+   */
+  readonly themeVariants?: ReadonlyMap<string, string>;
 }
 
 /**

@@ -15,7 +15,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Link } from 'expo-router';
 import { Badge, Button, Card, formatMoney, useTheme } from '@jeiger/ui-native';
-import type { SentGift } from '@jeiger/contracts';
+import { giftItemName, type SentGift } from '@jeiger/contracts';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
@@ -106,7 +106,7 @@ function SentRow({
     <Card variant="glass" testID={`sent-gift-${gift.id}`}>
       <View style={{ gap: theme.space[2] }}>
         <Text style={{ ...theme.type.body, color: theme.colors.foreground }}>
-          {gift.productName}
+          {giftItemName(gift)}
         </Text>
         <Text style={caption}>
           {`${gift.businessName} · to ${gift.recipientLabel} · ${formatMoney(gift.total, gift.currency)}`}

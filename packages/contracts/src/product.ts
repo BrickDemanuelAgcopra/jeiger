@@ -45,6 +45,7 @@ import { VenueKindSchema } from './event-occasions.js';
 import { MAX_PAGE_SIZE } from './pagination.js';
 import { ProductSpecSchema, ProductSpecValuesSchema } from './product-specs.js';
 import { ProductUnitPricingSchema } from './product-unit-price.js';
+import { ProductVariantAxesSchema, ProductVariantAxisSchema } from './product-variant-axes.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import { RatingSchema } from './reviews.js';
 
@@ -334,6 +335,44 @@ export function isProductUrlAllowed(url: string, policy: ProductUrlPolicy): bool
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * One combination of a product's variant axes, as a read carries it — TASK-294
+ * (`BIZ-12` C, PDD §8.15 C). Only `active` combinations are read; an archived
+ * one (its option left an axis) stays in the table for the gifts that name it.
+ */
+export const ProductVariantSchema = z
+  .object({
+    id: IdSchema,
+    /** One value per axis, in axis order. */
+    options: z.array(z.string()),
+    sku: z.string().nullable(),
+    /** Integer minor units; null while the business has not priced it. */
+    priceMinor: MinorUnitsSchema.nullable(),
+    stockStatus: StockStatusSchema,
+    imageId: IdSchema.nullable(),
+  })
+  .strict();
+export type ProductVariant = z.infer<typeof ProductVariantSchema>;
+
+/** A SKU's length: Lazada's seller SKU and Shopee's `model_sku` both stay well inside it. */
+export const VARIANT_SKU_MAX = 64;
+
+/**
+ * One combination as the dashboard writes it (TASK-294). `options` names the
+ * combination; a combination the axes generate but the write leaves out keeps
+ * what it had (or starts unpriced), so a write may send only the rows it changes.
+ */
+export const ProductVariantWriteSchema = z
+  .object({
+    options: z.array(z.string().trim().min(1)).min(1),
+    sku: z.string().trim().max(VARIANT_SKU_MAX).nullish(),
+    priceMinor: MinorUnitsSchema.nonnegative().nullish(),
+    stockStatus: StockStatusSchema.optional(),
+    imageId: IdSchema.nullish(),
+  })
+  .strict();
+export type ProductVariantWrite = z.infer<typeof ProductVariantWriteSchema>;
+
 /** A product as an API response renders it. */
 export const ProductSchema = z
   .object({
@@ -365,6 +404,13 @@ export const ProductSchema = z
     specs: z.array(ProductSpecSchema).optional(),
     /** TASK-293: how much one item holds and the amount priced per; null when not given. */
     unitPricing: ProductUnitPricingSchema.nullable().optional(),
+    /**
+     * TASK-294: the variant axes (at most two) and the active combinations. With
+     * variants, `priceMinor` is the lowest active variant's ("from ₱X") and
+     * `stockStatus` is available while any combination is. Single reads only.
+     */
+    variantAxes: ProductVariantAxesSchema.optional(),
+    variants: z.array(ProductVariantSchema).optional(),
   })
   .strict();
 export type Product = z.infer<typeof ProductSchema>;
@@ -400,6 +446,14 @@ export const ProductWriteSchema = z
     specs: ProductSpecValuesSchema.optional(),
     /** TASK-293: "Contains" and "Price per"; null removes the unit price. */
     unitPricing: ProductUnitPricingSchema.nullish(),
+    /**
+     * TASK-294: the variant axes; `[]` or null removes the variants. Not capped
+     * here: a third axis is the API's 422 `too_many_variant_axes`, a rule a
+     * person reads, rather than a shape error.
+     */
+    variantAxes: z.array(ProductVariantAxisSchema).nullish(),
+    /** TASK-294: the combinations' price, stock, SKU and photo. */
+    variants: z.array(ProductVariantWriteSchema).optional(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
@@ -428,6 +482,11 @@ export const ProductSummarySchema = z
     featured: z.boolean(),
     /** TASK-293: present when the product states a unit price (catalogue grid). */
     unitPricing: ProductUnitPricingSchema.nullable().optional(),
+    /**
+     * TASK-294: true when the product is sold in variants; `priceMinor` is then
+     * the lowest active variant's, which a card shows as "from ₱X".
+     */
+    hasVariants: z.boolean().optional(),
   })
   .strict();
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;

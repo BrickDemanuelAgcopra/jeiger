@@ -374,6 +374,13 @@ export class EventService {
         manager,
         quantitiesOf(themeProductIds, input.themeQuantities),
       );
+      // TASK-294: the combination the Create Event press named rides onto its Theme row.
+      if (draft?.fromProductId != null && themeProductIds.includes(draft.fromProductId)) {
+        const variant = await this.draftStore.fromVariantOf(draft.id, manager);
+        if (variant !== null) {
+          await this.store.setThemeVariant(row.id, draft.fromProductId, variant, manager);
+        }
+      }
       await this.store.replaceHosts(row.id, hosts.map(toNewHost), manager);
 
       if (seeded !== null) {

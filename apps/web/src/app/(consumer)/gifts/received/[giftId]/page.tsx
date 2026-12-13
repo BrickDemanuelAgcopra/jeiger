@@ -9,6 +9,7 @@
  */
 
 import type { Metadata } from 'next';
+import { giftItemName } from '@jeiger/contracts';
 import Link from 'next/link';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
@@ -55,7 +56,7 @@ export default async function ReceivedGiftPage({
   return (
     <div className="flex max-w-xl flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="type-h1">{gift.productName}</h1>
+        <h1 className="type-h1">{giftItemName(gift)}</h1>
         <p className="type-body-sm text-foreground-muted">
           {t('from', { sender: gift.senderName ?? t('someone'), business: gift.businessName })}
         </p>

@@ -334,10 +334,12 @@ export class EventSeriesService {
       });
 
       const existing = new Set(occurrences.map((row) => row.occurrenceStartsAt?.getTime()));
-      const [themes, quantities, hosts] = await Promise.all([
+      const [themes, quantities, hosts, themeVariants] = await Promise.all([
         this.store.themesFor(source.id, manager),
         this.store.themeQuantitiesFor(source.id, manager),
         this.store.hostsFor(source.id, manager),
+        // TASK-294: each occurrence names the same combinations as its source.
+        this.store.themeVariantsFor(source.id, manager),
       ]);
 
       for (const occurrence of expansion.occurrences) {
@@ -352,6 +354,10 @@ export class EventSeriesService {
         );
         // oxlint-disable-next-line no-await-in-loop
         await this.store.replaceThemes(row.id, themes, manager, quantities);
+        for (const [productId, variant] of themeVariants) {
+          // oxlint-disable-next-line no-await-in-loop -- one transaction, one connection
+          await this.store.setThemeVariant(row.id, productId, variant, manager);
+        }
         // oxlint-disable-next-line no-await-in-loop
         await this.store.replaceHosts(
           row.id,

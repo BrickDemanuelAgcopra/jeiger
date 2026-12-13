@@ -39,6 +39,7 @@ import {
   productCardActionDecision,
   REVIEW_SORTS,
   stockAvailabilityOf,
+  variantSelectable,
   withAdUnit,
   withTrafficSource,
   type Decision,
@@ -54,6 +55,7 @@ import { AnalyticsViewBeacon } from '@/components/analytics/analytics-beacon';
 import { SensitivePhoto } from '@/components/media/sensitive-photo';
 import { ProductActions } from '@/components/products/product-actions';
 import { ProductComments } from '@/components/products/product-comments';
+import { ProductVariantPicker } from '@/components/products/product-variant-picker';
 import { ReviewComposer } from '@/components/reviews/review-composer';
 import { ReviewList } from '@/components/reviews/review-list';
 import { business } from '@/lib/server/business';
@@ -74,6 +76,12 @@ import {
 import { giftPayable } from '@/lib/server/gifts';
 import { cachedImages } from '@/lib/server/media';
 import { productById, productCommentReplies, productComments } from '@/lib/server/product-page';
+import {
+  productVariantView,
+  VARIANT_PARAM,
+  variantParamOf,
+  variantPhotoOf,
+} from '@/lib/product-variant-view';
 import { hasSessionCookie } from '@/lib/server/session';
 import { publicSiteUrl } from '@/lib/server/site';
 
@@ -113,6 +121,21 @@ export default async function ProductPage({
   const unit = adUnitParamOf(query[AD_UNIT_PARAM]);
   // q1254: back from sign-in to the create flow a card's child started.
   const resume = resumeOf(query[CREATE_PARAM]) ?? occasionResumeOf(query[CREATE_PARAM]);
+  // TASK-294 (`BIZ-12` C): the chosen combination is the address, `?variant=`.
+  const variantView = productVariantView(
+    product.variantAxes,
+    product.variants,
+    variantParamOf(query[VARIANT_PARAM]),
+  );
+  const chosen = variantView?.selected;
+  const variantPhotoIds = [
+    ...new Set(
+      (product.variantAxes ?? [])
+        .flatMap((axis) => axis.options.map((option) => option.imageId))
+        .concat((product.variants ?? []).map((variant) => variant.imageId))
+        .filter((id): id is string => id !== null && !product.images.includes(id)),
+    ),
+  ];
 
   const [t, locale, signedIn, csrf, shop, summary, page, comments, images] = await Promise.all([
     getTranslations('products'),
@@ -123,7 +146,7 @@ export default async function ProductPage({
     reviewSummary('product', product.id),
     reviews({ entityType: 'product', entityId: product.id, sort, limit: REVIEW_PAGE_SIZE, offset }),
     productComments(product.id),
-    cachedImages(product.images),
+    cachedImages([...product.images, ...variantPhotoIds]),
   ]);
   // A product whose listing is gone or hidden has nowhere to be bought.
   if (shop === null) notFound();
@@ -141,10 +164,25 @@ export default async function ProductPage({
       getTranslations('feed'),
     ]);
 
-  const photos = product.images
+  // TASK-294: the chosen combination's photo leads, then the product's own.
+  const variantPhoto = variantPhotoOf(product.variantAxes ?? [], chosen);
+  const photos = [
+    ...(variantPhoto === null ? [] : [variantPhoto]),
+    ...product.images.filter((id) => id !== variantPhoto),
+  ]
     .map((id) => images.get(id))
     .filter((image): image is NonNullable<typeof image> => image !== undefined);
   const [cover, ...rest] = photos;
+  // With variants, the price and stock shown are the chosen combination's; with
+  // none that can be bought, the product's own (its "from" price).
+  const priceMinor = chosen === undefined ? product.priceMinor : chosen.priceMinor;
+  const stockStatus = chosen?.stockStatus ?? product.stockStatus;
+  const fromPrice = variantView !== null && chosen === undefined;
+  const swatches = new Map(
+    [...images].flatMap(([id, image]) =>
+      image.sensitive ? [] : [[id, image.previewUrl] as const],
+    ),
+  );
   const signInHref = `/login?next=${encodeURIComponent(path)}`;
   const shopHref = withAdUnit(`/biz/${encodeURIComponent(shop.slug)}`, unit);
   const shareUrl = `${publicSiteUrl()}${withTrafficSource(path, 'share')}`;
@@ -211,27 +249,22 @@ export default async function ProductPage({
             <h1 className="type-h1 text-pretty">{product.name}</h1>
             <div className="flex flex-wrap items-center gap-3">
               <span className="type-price text-2xl" data-slot="product-price">
-                {product.priceMinor === null
+                {priceMinor === null
                   ? t('priceOnRequest')
-                  : formatMoney(product.priceMinor, product.currency)}
+                  : fromPrice
+                    ? t('fromPrice', { price: formatMoney(priceMinor, product.currency) })
+                    : formatMoney(priceMinor, product.currency)}
               </span>
               {/* TASK-293 (`BIZ-12` B): "₱24.19 / 100 g", computed, never stored. */}
-              {product.unitPricing == null || product.priceMinor === null ? null : (
+              {product.unitPricing == null || priceMinor === null ? null : (
                 <span className="text-sm text-foreground-muted" data-slot="product-unit-price">
-                  {formatUnitPrice(
-                    product.priceMinor,
-                    product.currency,
-                    product.unitPricing,
-                    locale,
-                  )}
+                  {formatUnitPrice(priceMinor, product.currency, product.unitPricing, locale)}
                 </span>
               )}
               <Badge
-                tone={
-                  stockAvailabilityOf(product.stockStatus) === 'available' ? 'success' : 'neutral'
-                }
+                tone={stockAvailabilityOf(stockStatus) === 'available' ? 'success' : 'neutral'}
               >
-                {t(`stock.${STOCK_KEYS[product.stockStatus]}`)}
+                {t(`stock.${STOCK_KEYS[stockStatus]}`)}
               </Badge>
               {summary.aggregate.displayed && summary.aggregate.rating !== null ? (
                 <a href="#reviews" className="text-sm underline underline-offset-4">
@@ -243,6 +276,16 @@ export default async function ProductPage({
               ) : null}
             </div>
           </div>
+
+          {variantView === null ? null : (
+            <ProductVariantPicker
+              view={variantView}
+              hrefOf={(variantId) =>
+                withAdUnit(`${path}?${VARIANT_PARAM}=${encodeURIComponent(variantId)}`, unit)
+              }
+              swatches={swatches}
+            />
+          )}
 
           <ProductActions
             csrf={csrf}
@@ -258,7 +301,12 @@ export default async function ProductPage({
             share={{ url: shareUrl, appUrl: shareUrl }}
             visitUrl={visitUrl}
             signInHref={signInHref}
-            {...(payable ? {} : { giftUnavailable: tFeed('giftUnavailable') })}
+            {...(chosen === undefined ? {} : { variantId: chosen.id })}
+            {...(!payable
+              ? { giftUnavailable: tFeed('giftUnavailable') }
+              : variantView !== null && (chosen === undefined || !variantSelectable(chosen))
+                ? { giftUnavailable: t('variants.giftUnavailable') }
+                : {})}
             initialLiked={product.liked ?? false}
             initialWished={product.wished ?? false}
             likeCount={product.likeCount ?? null}

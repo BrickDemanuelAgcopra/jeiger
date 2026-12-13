@@ -55,6 +55,13 @@ export interface ProductActionsProps {
    */
   readonly giftUnavailable?: string;
   /**
+   * TASK-294 (`BIZ-12` C): the combination chosen on the page. Gift this
+   * carries it to the checkout, whose quote reads that combination's price on
+   * the server; Wishlist stores it on the entry; Create Event makes the event
+   * from it, and the estimate prices it.
+   */
+  readonly variantId?: string;
+  /**
    * TASK-200 (PRD §12 q1254): why `can()` refused a Create Event child for a
    * reason no upgrade reaches. Given, the child is drawn disabled with it.
    */
@@ -93,6 +100,7 @@ export function ProductActions({
   visitUrl,
   signInHref,
   giftUnavailable,
+  variantId,
   createUnavailable = NONE_REFUSED,
   resume,
   venueKind,
@@ -157,6 +165,8 @@ export function ProductActions({
     form.set('productId', productId);
     form.set('kind', type);
     form.set('on', String(!was));
+    // TASK-294: the wish names the combination chosen on the page.
+    if (type === 'wishlist' && variantId !== undefined) form.set('variantId', variantId);
     startTransition(async () => {
       const outcome = await setProductToggle(undefined, form);
       if (outcome.ok) {
@@ -197,6 +207,8 @@ export function ProductActions({
   ): void => {
     const form = formFor(type);
     if (matchId !== undefined) form.set('matchId', matchId);
+    // TASK-294: the event is made from the combination chosen on the page.
+    if (variantId !== undefined) form.set('variantId', variantId);
     startTransition(async () => {
       const outcome = await createEventDraft(undefined, form);
       setChoosing(null);
@@ -390,7 +402,11 @@ export function ProductActions({
             size="sm"
             onClick={() => {
               if (blocked('gift')) return;
-              router.push(`/gifts/new?productId=${encodeURIComponent(productId)}`);
+              router.push(
+                `/gifts/new?productId=${encodeURIComponent(productId)}${
+                  variantId === undefined ? '' : `&variantId=${encodeURIComponent(variantId)}`
+                }`,
+              );
             }}
           >
             <Icon name="gift" />

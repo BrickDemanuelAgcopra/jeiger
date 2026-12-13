@@ -72,6 +72,11 @@ export async function cancelGift(giftId: string): Promise<GiftStatus> {
  * re-implementing (q474, q688). From somebody's Wishlist it carries the list
  * and the row, spelt by the contracts helper the web's own rows link with.
  */
-export function giftCheckoutUrl(productId: string, wishlist?: WishlistGiftRef | null): string {
-  return `${siteBaseUrl().replace(/\/+$/u, '')}${giftCheckoutPath(productId, wishlist)}`;
+export function giftCheckoutUrl(
+  productId: string,
+  wishlist?: WishlistGiftRef | null,
+  /** TASK-294: the combination chosen on the product screen. */
+  variantId?: string | null,
+): string {
+  return `${siteBaseUrl().replace(/\/+$/u, '')}${giftCheckoutPath(productId, wishlist, variantId)}`;
 }

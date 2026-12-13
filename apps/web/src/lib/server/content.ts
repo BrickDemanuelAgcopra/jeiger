@@ -77,6 +77,9 @@ export interface ApiCollectionItem {
   readonly addedBy: string;
   readonly position: number;
   readonly createdAt: string;
+  /** TASK-294: the combination a product entry names ("Navy / M"). */
+  readonly variantId?: string | null;
+  readonly variantLabel?: string | null;
 }
 
 export interface ApiCollaborator {

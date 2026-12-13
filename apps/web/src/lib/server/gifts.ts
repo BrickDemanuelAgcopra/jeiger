@@ -95,12 +95,14 @@ export async function giftPayable(businessId: string): Promise<boolean> {
 }
 
 /** What gifting this product costs where the viewer is. */
-export async function giftQuote(productId: string): Promise<GiftRead<GiftQuote>> {
-  return read(
-    'GET /gifts/quote',
-    `/gifts/quote?${new URLSearchParams({ productId }).toString()}`,
-    GiftQuoteSchema,
-  );
+export async function giftQuote(
+  productId: string,
+  variantId?: string,
+): Promise<GiftRead<GiftQuote>> {
+  // TASK-294: a product sold in variants is quoted as the chosen one.
+  const query = new URLSearchParams({ productId });
+  if (variantId !== undefined) query.set('variantId', variantId);
+  return read('GET /gifts/quote', `/gifts/quote?${query.toString()}`, GiftQuoteSchema);
 }
 
 export async function sentGifts(): Promise<readonly SentGift[]> {

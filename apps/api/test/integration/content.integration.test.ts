@@ -49,6 +49,7 @@ import { CreateBusinessTables1789001200000 } from '../../src/migrations/17890012
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
 import { CreateSearchTables1789001400000 } from '../../src/migrations/1789001400000-CreateSearchTables.js';
 import { CreateCollectionsAndReviews1789001500000 } from '../../src/migrations/1789001500000-CreateCollectionsAndReviews.js';
+import { CollectionItemVariant1789018230000 } from '../../src/migrations/1789018230000-CollectionItemVariant.js';
 import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { CreateReviewRecognition1789006900000 } from '../../src/migrations/1789006900000-CreateReviewRecognition.js';
 import { CollectionStore } from '../../src/modules/content/collections/collection.store.js';
@@ -124,6 +125,7 @@ describe('collections and reviews', () => {
       await new CreateProductTables1789001300000().up(runner);
       await new CreateSearchTables1789001400000().up(runner);
       await new CreateCollectionsAndReviews1789001500000().up(runner);
+      await new CollectionItemVariant1789018230000().up(runner);
       // P85c · `REV-2`, `REV-3`: the four `recommendation_*` columns the
       // `ReviewRow` entity now declares and the `review_of_the_day` table — a
       // suite that maps the entity needs the columns whether or not it reads

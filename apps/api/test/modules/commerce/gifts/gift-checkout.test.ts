@@ -8,6 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import type { GiftCreateRequest } from '@jeiger/contracts';
 
+import { ProductVariantService } from '../../../../src/modules/business/products/product-variant.service.js';
+import type { StoredVariant } from '../../../../src/modules/business/products/product-variant.store.js';
 import { GiftCheckoutService } from '../../../../src/modules/commerce/gifts/gift-checkout.service.js';
 import type { GatewayPaymentIntent } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import type { Principal } from '../../../../src/modules/identity/identity.types.js';
@@ -49,11 +51,21 @@ function harness() {
     currency: 'GBP',
     stockStatus: 'in_stock',
   };
+  // TASK-294: the real variant rules over an in-memory store; none by default.
+  const variants: StoredVariant[] = [];
+  const variantService = new ProductVariantService({
+    variantsOf: async (_productId: string, options: { activeOnly?: boolean } = {}) =>
+      options.activeOnly === true
+        ? variants.filter((variant) => variant.status === 'active')
+        : variants,
+  } as never);
   const products = {
     getPublic: async () => {
       if (product === null) throw new Error('not found');
       return product;
     },
+    saleVariant: (productId: string, variantId: string | null | undefined) =>
+      variantService.saleVariant(productId, variantId),
   };
   const businesses = { get: async (id: string) => ({ id, name: 'The Bakery' }) };
   const billing = {
@@ -99,9 +111,10 @@ function harness() {
     seal: (field: string, value: string) => ({ envelope: Buffer.from(value), index: field }),
   };
   const wishlists = {
-    target: { ownerId: FRIEND, productId: PRODUCT } as {
+    target: { ownerId: FRIEND, productId: PRODUCT, variantId: null } as {
       ownerId: string;
       productId: string;
+      variantId: string | null;
     } | null,
     giftTarget: async () => wishlists.target,
   };
@@ -133,6 +146,7 @@ function harness() {
       product = next;
     },
     product: () => product,
+    variants,
     billing,
     ledger,
     connect,
@@ -266,7 +280,7 @@ describe('GiftCheckoutService.purchase — refusals', () => {
     await expect(h.service.purchase({ principal, request })).rejects.toMatchObject({
       reason: 'not_found',
     });
-    h.wishlists.target = { ownerId: FRIEND, productId: 'another' };
+    h.wishlists.target = { ownerId: FRIEND, productId: 'another', variantId: null };
     await expect(h.service.purchase({ principal, request })).rejects.toMatchObject({
       reason: 'not_found',
     });
@@ -461,5 +475,121 @@ describe('GiftCheckoutService.purchase — the charge', () => {
     );
     expect(h.gifts.abandoned).toEqual([GIFT]);
     expect(h.stripe.countOf('createPaymentIntent')).toBe(0);
+  });
+});
+
+/** TASK-294 (`BIZ-12` C): a dress in Navy / M at ₱1,250 and Navy / L, sold out. */
+const NAVY_M = '29429429-4aaa-4aaa-8aaa-294294294001';
+const NAVY_L = '29429429-4aaa-4aaa-8aaa-294294294002';
+const RED_M = '29429429-4aaa-4aaa-8aaa-294294294003';
+
+function dressVariants(h: ReturnType<typeof harness>): void {
+  const base = { productId: PRODUCT, sku: null, imageId: null };
+  h.variants.push(
+    {
+      ...base,
+      id: NAVY_M,
+      options: ['Navy', 'M'],
+      priceMinor: 125_000,
+      stockStatus: 'in_stock',
+      position: 0,
+      status: 'active',
+    },
+    {
+      ...base,
+      id: NAVY_L,
+      options: ['Navy', 'L'],
+      priceMinor: 99_000,
+      stockStatus: 'out_of_stock',
+      position: 1,
+      status: 'active',
+    },
+    {
+      ...base,
+      id: RED_M,
+      options: ['Red', 'M'],
+      priceMinor: 80_000,
+      stockStatus: 'in_stock',
+      position: 2,
+      status: 'archived',
+    },
+  );
+}
+
+describe('GiftCheckoutService — variants (TASK-294)', () => {
+  it('requires a variant for a product sold in variants', async () => {
+    const h = harness();
+    dressVariants(h);
+    await expect(h.service.quote(PRODUCT, 'GB')).rejects.toMatchObject({
+      reason: 'variant_required',
+    });
+    await expect(h.service.purchase({ principal, request: toFriend() })).rejects.toMatchObject({
+      reason: 'variant_required',
+    });
+    expect(h.store.inserted).toEqual([]);
+  });
+
+  it('charges the variant’s own price, never the product’s, and stores the variant on the gift', async () => {
+    const h = harness();
+    dressVariants(h);
+
+    const quote = await h.service.quote(PRODUCT, 'GB', NAVY_M);
+    expect(quote).toMatchObject({
+      price: 125_000,
+      giftFee: 150,
+      total: 125_150,
+      variantId: NAVY_M,
+      variantLabel: 'Navy / M',
+    });
+
+    const result = await h.service.purchase({
+      principal,
+      request: toFriend({ variantId: NAVY_M }),
+      region: 'GB',
+      now: AT,
+    });
+    expect(result.quote.price).toBe(125_000);
+    expect(h.store.inserted[0]).toMatchObject({
+      price: 125_000,
+      variantId: NAVY_M,
+      variantLabel: 'Navy / M',
+    });
+    expect(h.ledger.recorded[0]).toMatchObject({ amount: 125_150 });
+  });
+
+  it('gifts a wishlist entry as the combination its owner wished for, unless the sender chose one', async () => {
+    const h = harness();
+    dressVariants(h);
+    h.wishlists.target = { ownerId: FRIEND, productId: PRODUCT, variantId: NAVY_M };
+    const wishlist = { kind: 'wishlist' as const, collectionId: COLLECTION, itemId: ITEM };
+
+    const result = await h.service.purchase({
+      principal,
+      request: toFriend({ recipient: wishlist }),
+    });
+    expect(result.quote).toMatchObject({ variantId: NAVY_M, price: 125_000 });
+
+    // An entry wished before variants existed: the sender's choice, or `variant_required`.
+    h.wishlists.target = { ownerId: FRIEND, productId: PRODUCT, variantId: null };
+    await expect(
+      h.service.purchase({ principal, request: toFriend({ recipient: wishlist }) }),
+    ).rejects.toMatchObject({ reason: 'variant_required' });
+  });
+
+  it('refuses a sold-out, archived or unknown variant, and a variant of a product without any', async () => {
+    const h = harness();
+    dressVariants(h);
+    for (const variantId of [NAVY_L, RED_M, GIFT]) {
+      // oxlint-disable-next-line no-await-in-loop -- sequential cases on one harness.
+      await expect(
+        h.service.purchase({ principal, request: toFriend({ variantId }) }),
+      ).rejects.toMatchObject({ reason: 'variant_unavailable' });
+    }
+
+    const plain = harness();
+    await expect(plain.service.quote(PRODUCT, 'GB', NAVY_M)).rejects.toMatchObject({
+      reason: 'variant_unavailable',
+    });
+    expect(h.store.inserted).toEqual([]);
   });
 });

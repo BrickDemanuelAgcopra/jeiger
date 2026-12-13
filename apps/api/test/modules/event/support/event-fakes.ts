@@ -99,6 +99,8 @@ export class FakeEventStore {
   readonly eventRows = new Map<string, EventRow>();
   readonly themeRows = new Map<string, string[]>();
   readonly themeQuantities = new Map<string, Map<string, number>>();
+  /** TASK-294: the combination each Theme product names, per event. */
+  readonly themeVariants = new Map<string, Map<string, { id: string; label: string }>>();
   readonly hostRows = new Map<string, EventHostRow[]>();
   readonly participantRows = new Map<string, EventParticipantRow[]>();
 
@@ -162,6 +164,22 @@ export class FakeEventStore {
   /** TASK-230: each Theme product's quantity. */
   async themeQuantitiesFor(eventId: string): Promise<Map<string, number>> {
     return new Map(this.themeQuantities.get(eventId) ?? []);
+  }
+
+  /** TASK-294: the combination each Theme product names. */
+  async themeVariantsFor(eventId: string): Promise<Map<string, { id: string; label: string }>> {
+    return new Map(this.themeVariants.get(eventId) ?? []);
+  }
+
+  async setThemeVariant(
+    eventId: string,
+    productId: string,
+    variant: { id: string; label: string },
+  ): Promise<void> {
+    const held =
+      this.themeVariants.get(eventId) ?? new Map<string, { id: string; label: string }>();
+    held.set(productId, { id: variant.id, label: variant.label });
+    this.themeVariants.set(eventId, held);
   }
 
   /** As the store: a product that stays keeps its quantity unless `quantities` names it. */

@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useState } from 'react';
+import { giftItemName } from '@jeiger/contracts';
 import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Badge, Button, useTheme } from '@jeiger/ui-native';
@@ -44,7 +45,9 @@ export default function ReceivedGiftScreen() {
   const gift = read.value;
   return (
     <Screen insetBottom testID="gift-screen">
-      <ScreenHeader title={gift?.productName ?? 'Your gift'} />
+      <ScreenHeader
+        title={gift === null || gift === undefined ? 'Your gift' : giftItemName(gift)}
+      />
       {gift === undefined ? (
         read.error === null ? (
           <Loading />

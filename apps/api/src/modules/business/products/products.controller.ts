@@ -68,6 +68,7 @@ import {
   ApiOperation,
   ApiTags,
   ApiTooManyRequestsResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import { ProductActionSchema } from '@jeiger/contracts';
 
@@ -88,11 +89,13 @@ import {
   ProductViewerStateQueryDto,
   ProductViewResponse,
   ProductWishlistResponse,
+  ProductWishQueryDto,
 } from './dto/product.dto.js';
 import { ProductActionRejectedError, ProductActionService } from './product-action.service.js';
 import { VenueKindService } from '../venue/venue-kind.service.js';
 import { ProductSearchService } from './product-search.service.js';
 import { ProductTypeService } from './product-type.service.js';
+import { ProductVariantService } from './product-variant.service.js';
 import { ProductRejectedError, ProductService } from './product.service.js';
 import { toProductResponse } from './product.presenter.js';
 
@@ -119,6 +122,8 @@ export class ProductsController {
     @Optional() private readonly venueKinds?: VenueKindService,
     /** TASK-292 · the Specifications block's data; absent in a hand-built test. */
     @Optional() private readonly types?: ProductTypeService,
+    /** TASK-294 · the variant pickers' data, and "from ₱X" on a grid; absent in a hand-built test. */
+    @Optional() private readonly variants?: ProductVariantService,
   ) {}
 
   /**
@@ -149,11 +154,16 @@ export class ProductsController {
       ...(query.offset === undefined ? {} : { offset: query.offset }),
     });
     // TASK-293: the catalogue grid shows "₱24.19 / 100 g" beside the price.
-    const pricing = (await this.types?.unitPricingFor(page.items.map((item) => item.id))) ?? null;
-    if (pricing === null || pricing.size === 0) return page;
+    // TASK-294: and "from ₱X" for a product sold in variants.
+    const ids = page.items.map((item) => item.id);
+    const [pricing, withVariants] = await Promise.all([
+      this.types?.unitPricingFor(ids) ?? Promise.resolve(null),
+      this.variants?.withVariants(ids) ?? Promise.resolve(null),
+    ]);
     for (const item of page.items) {
-      const unitPricing = pricing.get(item.id);
+      const unitPricing = pricing?.get(item.id);
       if (unitPricing !== undefined) Object.assign(item, { unitPricing });
+      if (withVariants?.has(item.id) === true) Object.assign(item, { hasVariants: true });
     }
     return page;
   }
@@ -193,13 +203,20 @@ export class ProductsController {
   ): Promise<ProductViewResponse> {
     return translate(async () => {
       const product = toProductResponse(await this.products.getPublic(params.productId));
-      const [view, venueKind, specs] = await Promise.all([
+      const [view, venueKind, specs, variants] = await Promise.all([
         this.actions.viewFor(product.id, request.user ?? null),
         this.venueKinds?.kindOf(product.businessId) ?? Promise.resolve(null),
         this.types?.specsFor(product.id) ?? Promise.resolve({}),
+        this.variants?.variantsFor(product.id) ?? Promise.resolve({}),
       ]);
       // TASK-251b (q1479): a venue's page offers Host a Party / Get a Friendly Game Going.
-      return { ...product, ...specs, ...view, ...(venueKind === null ? {} : { venueKind }) };
+      return {
+        ...product,
+        ...specs,
+        ...variants,
+        ...view,
+        ...(venueKind === null ? {} : { venueKind }),
+      };
     });
   }
 
@@ -314,13 +331,23 @@ export class ProductsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: "Add a product to the viewer's Wishlist. Idempotent." })
   @ApiOkResponse({ type: ProductWishlistResponse })
+  @ApiUnprocessableEntityResponse({
+    description: 'TASK-294: `variant_unavailable` — `variantId` is not an active option of it.',
+  })
   async wish(
     @CurrentUser() principal: Principal,
     @Req() request: GeoAwareRequest,
     @Param() params: ProductParamDto,
+    @Query() query: ProductWishQueryDto,
   ): Promise<ProductWishlistResponse> {
     return translate(async () =>
-      this.actions.setWishlist(params.productId, principal, request.geo?.country ?? null, true),
+      this.actions.setWishlist(
+        params.productId,
+        principal,
+        request.geo?.country ?? null,
+        true,
+        query.variantId,
+      ),
     );
   }
 

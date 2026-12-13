@@ -306,6 +306,12 @@ export const EventDraftWriteSchema = z
      * Only a `date` draft may carry one.
      */
     matchId: IdSchema.optional(),
+    /**
+     * TASK-294 (`BIZ-12` C). The combination of `fromProductId` the event is
+     * made from ("Navy / M"); checked by the API (`variant_unavailable`) and
+     * priced by the estimate. Only with `fromProductId`.
+     */
+    variantId: IdSchema.optional(),
   })
   .strict()
   .superRefine((value, context) => {

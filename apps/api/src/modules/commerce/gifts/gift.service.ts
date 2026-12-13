@@ -73,6 +73,10 @@ export type GiftRefusal =
   | 'not_found'
   | 'not_priced'
   | 'out_of_stock'
+  /** TASK-294: a product sold in variants needs one named. */
+  | 'variant_required'
+  /** TASK-294: the named variant is not this product's, archived, or not available. */
+  | 'variant_unavailable'
   | 'business_not_payable'
   | 'recipient_not_found'
   | 'self_gift'

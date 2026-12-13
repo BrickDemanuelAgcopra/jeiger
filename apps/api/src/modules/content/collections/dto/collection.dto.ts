@@ -311,6 +311,11 @@ export class CollectionItemResponse {
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   /** `CollectionItemSchema` requires it; omitted until P94d, so every phone parse failed. */
   @ApiProperty({ format: 'date-time' }) updatedAt!: string;
+  /** TASK-294: the combination a product entry names, on the lists. */
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, type: String })
+  variantId?: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String, example: 'Navy / M' })
+  variantLabel?: string | null;
 }
 
 export class CollectionItemListResponse {

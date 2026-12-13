@@ -12,17 +12,19 @@
  * that is not a uuid is a missing product, not a request.
  */
 
-import type { Metadata } from 'next';
+import type { Metadata, Route } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { IdSchema } from '@jeiger/contracts';
+import { giftCheckoutPath, IdSchema, variantLabelOf, variantSelectable } from '@jeiger/contracts';
+import { chipVariants, formatMoney } from '@jeiger/ui';
 
 import { GiftCheckout } from '@/components/gifts/gift-checkout';
 import { can } from '@/lib/server/can';
 import { csrfToken } from '@/lib/server/csrf';
 import { stripePublishableKey } from '@/lib/server/env';
 import { giftQuote, isGiftRefused } from '@/lib/server/gifts';
+import { productById } from '@/lib/server/product-page';
 import { hasSessionCookie } from '@/lib/server/session';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -47,6 +49,8 @@ export default async function NewGiftPage({
   ]);
 
   const productId = IdSchema.safeParse(first(query['productId']));
+  // TASK-294: the combination chosen on the product page; its price is the API's.
+  const variantId = IdSchema.safeParse(first(query['variantId']));
   const collectionId = IdSchema.safeParse(first(query['collectionId']));
   const itemId = IdSchema.safeParse(first(query['itemId']));
   const wishlist =
@@ -57,6 +61,7 @@ export default async function NewGiftPage({
   if (!signedIn) {
     const back = new URLSearchParams();
     if (productId.success) back.set('productId', productId.data);
+    if (variantId.success) back.set('variantId', variantId.data);
     if (wishlist !== null) {
       back.set('collectionId', wishlist.collectionId);
       back.set('itemId', wishlist.itemId);
@@ -69,7 +74,9 @@ export default async function NewGiftPage({
   // the API would refuse (`can()`'s step, the same answer `POST /gifts` gives).
   const [decision, quote, csrf] = await Promise.all([
     can('gift.send'),
-    productId.success ? giftQuote(productId.data) : Promise.resolve(null),
+    productId.success
+      ? giftQuote(productId.data, variantId.success ? variantId.data : undefined)
+      : Promise.resolve(null),
     csrfToken(),
   ]);
 
@@ -83,9 +90,21 @@ export default async function NewGiftPage({
       ) : quote === null ? (
         <output className="block type-body-sm text-foreground-muted">{t('notFound')}</output>
       ) : isGiftRefused(quote) ? (
-        <output className="block type-body-sm text-foreground-muted" data-testid="gift-refused">
-          {refusedCopy(t, quote.reason, quote.message)}
-        </output>
+        <>
+          <output className="block type-body-sm text-foreground-muted" data-testid="gift-refused">
+            {refusedCopy(t, quote.reason, quote.message)}
+          </output>
+          {/* TASK-294: a product sold in variants is gifted as one — choose it here,
+              including for a Wishlist entry wished before variants existed. */}
+          {productId.success &&
+          (quote.reason === 'variant_required' || quote.reason === 'variant_unavailable') ? (
+            <VariantChoice
+              productId={productId.data}
+              wishlist={wishlist}
+              label={t('chooseVariant')}
+            />
+          ) : null}
+        </>
       ) : (
         <GiftCheckout
           csrf={csrf}
@@ -105,11 +124,57 @@ export default async function NewGiftPage({
   );
 }
 
+/**
+ * TASK-294 · the combinations that can be bought, each a link back to this
+ * checkout naming it; the quote then prices it on the server.
+ */
+async function VariantChoice({
+  productId,
+  wishlist,
+  label,
+}: {
+  readonly productId: string;
+  readonly wishlist: { readonly collectionId: string; readonly itemId: string } | null;
+  readonly label: string;
+}): Promise<React.JSX.Element | null> {
+  const product = await productById(productId);
+  const choices = (product?.variants ?? []).filter(variantSelectable);
+  if (product === null || choices.length === 0) return null;
+  return (
+    <nav aria-label={label} className="flex flex-col gap-2" data-testid="gift-variant-choice">
+      <p className="type-label">{label}</p>
+      <ul className="flex flex-wrap gap-2">
+        {choices.map((variant) => (
+          <li key={variant.id}>
+            <Link
+              href={giftCheckoutPath(productId, wishlist, variant.id) as Route}
+              className={chipVariants({ size: 'md', selected: false })}
+            >
+              {variant.priceMinor === null
+                ? variantLabelOf(variant.options)
+                : `${variantLabelOf(variant.options)} · ${formatMoney(variant.priceMinor, product.currency)}`}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 function refusedCopy(
   t: Awaited<ReturnType<typeof getTranslations>>,
   reason: string | undefined,
   fallback: string,
 ): string {
-  const known = ['not_priced', 'out_of_stock', 'fee_currency_mismatch', 'plan', 'flag', 'geo'];
+  const known = [
+    'not_priced',
+    'out_of_stock',
+    'fee_currency_mismatch',
+    'variant_required',
+    'variant_unavailable',
+    'plan',
+    'flag',
+    'geo',
+  ];
   return reason !== undefined && known.includes(reason) ? t(`refused.${reason}`) : fallback;
 }

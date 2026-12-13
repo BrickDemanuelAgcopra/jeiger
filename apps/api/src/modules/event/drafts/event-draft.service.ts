@@ -67,7 +67,13 @@ import type { EventDraftRow } from '../entities/event-draft.entity.js';
 /** A refusal the caller can act on. Mapped to a status by the controller. */
 export class EventDraftRejectedError extends Error {
   constructor(
-    readonly reason: 'not_found' | 'not_supported' | 'venue_ineligible' | 'flag',
+    readonly reason:
+      | 'not_found'
+      | 'not_supported'
+      | 'venue_ineligible'
+      | 'flag'
+      /** TASK-294: the product's option named cannot be bought. */
+      | 'variant_unavailable',
     message: string,
   ) {
     super(message);
@@ -87,6 +93,8 @@ export interface DraftInput {
   readonly fromProductId?: string | undefined;
   readonly venueBusinessId?: string | undefined;
   readonly matchId?: string | undefined;
+  /** TASK-294: the combination of `fromProductId` the event is made from. */
+  readonly variantId?: string | undefined;
 }
 
 /** PostgreSQL's unique-violation code. */
@@ -157,6 +165,7 @@ export class EventDraftService {
     const inviteeUserId =
       input.matchId === undefined ? null : await this.counterpart(actor, input.matchId);
     const seed = await this.seed(actor, input.fromProductId);
+    const variant = await this.variantOf(input.fromProductId, input.variantId);
 
     /*
      * P43. A preselected venue (*Create Event here* from a business page) is
@@ -174,6 +183,10 @@ export class EventDraftService {
 
     const source = { fromProductId: seed.fromProductId, matchId: input.matchId ?? null };
     const existing = await this.store.findOpen(userId, source, input.type);
+    // TASK-294: the open draft takes the combination this press named.
+    if (existing !== undefined && variant !== null) {
+      await this.store.setFromVariant(existing.id, variant);
+    }
     if (existing !== undefined) {
       if (preselected !== undefined && existing.venueBusinessId !== preselected) {
         await this.store.setVenue(existing.id, preselected);
@@ -189,19 +202,19 @@ export class EventDraftService {
         : null);
 
     try {
-      return await this.present(
-        await this.store.insert({
-          createdBy: userId,
-          type: input.type,
-          fromProductId: seed.fromProductId,
-          themeProductIds: seed.themeProductIds,
-          venueBusinessId,
-          categoryId: seed.categoryId,
-          currency: seed.currency,
-          matchId: input.matchId ?? null,
-          inviteeUserId,
-        }),
-      );
+      const inserted = await this.store.insert({
+        createdBy: userId,
+        type: input.type,
+        fromProductId: seed.fromProductId,
+        themeProductIds: seed.themeProductIds,
+        venueBusinessId,
+        categoryId: seed.categoryId,
+        currency: seed.currency,
+        matchId: input.matchId ?? null,
+        inviteeUserId,
+      });
+      if (variant !== null) await this.store.setFromVariant(inserted.id, variant);
+      return await this.present(inserted);
     } catch (error) {
       /*
        * Two taps raced. The index is the authority — the `findOpen` above is an
@@ -212,6 +225,7 @@ export class EventDraftService {
 
       const won = await this.store.findOpen(userId, source, input.type);
       if (won === undefined) throw error;
+      if (variant !== null) await this.store.setFromVariant(won.id, variant);
 
       this.logger.debug?.(`event draft race for ${userId}; reusing ${won.id}`);
       return this.present(won);
@@ -282,6 +296,26 @@ export class EventDraftService {
       // Every flag failure resolves off (CLAUDE.md, flags).
       return false;
     }
+  }
+
+  /**
+   * TASK-294 · the combination a Create Event press named, read through the
+   * product port: one that cannot be bought is refused (`variant_unavailable`),
+   * none is null, and an id without a product is not supported.
+   */
+  private async variantOf(
+    fromProductId: string | undefined,
+    variantId: string | undefined,
+  ): Promise<{ id: string; label: string } | null> {
+    if (variantId === undefined) return null;
+    if (fromProductId === undefined) {
+      throw new EventDraftRejectedError('not_supported', 'An option needs the product it is of.');
+    }
+    const answer = await this.products.saleVariant(fromProductId, variantId);
+    if (answer.kind !== 'variant') {
+      throw new EventDraftRejectedError('variant_unavailable', 'That option is not available.');
+    }
+    return { id: answer.id, label: answer.label };
   }
 
   /** What the draft's derived fields are: the product's, or a match-only draft's. */

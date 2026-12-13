@@ -30,6 +30,7 @@ import { CreateBusinessTables1789001200000 } from '../../src/migrations/17890012
 import { CreateProductTables1789001300000 } from '../../src/migrations/1789001300000-CreateProductTables.js';
 import { CreateSearchTables1789001400000 } from '../../src/migrations/1789001400000-CreateSearchTables.js';
 import { CreateCollectionsAndReviews1789001500000 } from '../../src/migrations/1789001500000-CreateCollectionsAndReviews.js';
+import { CollectionItemVariant1789018230000 } from '../../src/migrations/1789018230000-CollectionItemVariant.js';
 import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { CreateReviewRecognition1789006900000 } from '../../src/migrations/1789006900000-CreateReviewRecognition.js';
 import { CreateProductLikes1789012600000 } from '../../src/migrations/1789012600000-CreateProductLikes.js';
@@ -105,6 +106,7 @@ describe('Like, Wishlist and Rate as state, on PostgreSQL and Redis (TASK-181)',
       await new CreateProductTables1789001300000().up(runner);
       await new CreateSearchTables1789001400000().up(runner);
       await new CreateCollectionsAndReviews1789001500000().up(runner);
+      await new CollectionItemVariant1789018230000().up(runner);
       // `ReviewRow` declares the `recommendation_*` columns (the P69 rule).
       await new CreateReviewRecognition1789006900000().up(runner);
       await new CreateProductLikes1789012600000().up(runner);

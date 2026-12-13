@@ -151,7 +151,11 @@ function build(store: FakeEventStore, options: Options = {}) {
       return options.draft;
     }),
   };
-  const draftStore = { markConverted: vi.fn(async () => options.markConverted ?? true) };
+  const draftStore = {
+    markConverted: vi.fn(async () => options.markConverted ?? true),
+    // TASK-294: no Create Event press here named a combination.
+    fromVariantOf: vi.fn(async () => null),
+  };
   const products = {
     getPublic: vi.fn(async (id: string) => {
       if (options.unavailableProducts?.includes(id)) {

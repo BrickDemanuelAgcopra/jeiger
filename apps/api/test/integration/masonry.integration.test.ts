@@ -47,6 +47,7 @@ import { CreateEventDrafts1789001600000 } from '../../src/migrations/17890016000
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { EventVisibility1789016900000 } from '../../src/migrations/1789016900000-EventVisibility.js';
 import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
+import { EventThemeVariant1789018240000 } from '../../src/migrations/1789018240000-EventThemeVariant.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
@@ -127,6 +128,7 @@ describe('the masonry feed', () => {
       await new CreateEventTables1789002500000().up(runner);
       await new EventVisibility1789016900000().up(runner);
       await new EventThemeQuantity1789012860000().up(runner);
+      await new EventThemeVariant1789018240000().up(runner);
       // P100b: `events.network_id` / `network_group_ids`, which the entity maps.
       await new NetworkEvents1789009500000().up(runner);
       await new SuggestADate1789004600000().up(runner);

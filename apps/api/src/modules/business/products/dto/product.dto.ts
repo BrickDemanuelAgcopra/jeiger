@@ -56,6 +56,10 @@ import {
   RATING_CEILING,
   RATING_FLOOR,
   STOCK_STATUSES,
+  VARIANT_AXIS_NAME_MAX,
+  VARIANT_COMBINATIONS_MAX,
+  VARIANT_OPTION_VALUE_MAX,
+  VARIANT_SKU_MAX,
   VENUE_KINDS,
   type ProductActionType,
   type ProductSpecInput,
@@ -74,6 +78,17 @@ export class ProductParamDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID('4')
   productId!: string;
+}
+
+/** TASK-294 · `PUT /products/:productId/wishlist?variantId=` — the combination wished for. */
+export class ProductWishQueryDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'An active option of the product ("Navy / M"); sold out or not.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  variantId?: string;
 }
 
 export class BusinessProductParamDto {
@@ -141,6 +156,82 @@ export class ProductUnitPricingDto {
   @ValidateNested()
   @Type(() => ProductUnitQuantityDto)
   base!: ProductUnitQuantityDto;
+}
+
+/** TASK-294 · one choice on a variant axis, with an optional photo of this product's. */
+export class ProductVariantOptionDto {
+  @ApiProperty({ maxLength: VARIANT_OPTION_VALUE_MAX, example: 'Navy' })
+  @IsString()
+  @Length(1, VARIANT_OPTION_VALUE_MAX)
+  value!: string;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  imageId?: string | null;
+}
+
+/**
+ * TASK-294 · one variant axis ("Color Family", "Size"). The DTO bounds the
+ * size of a request; the rules a person reads — at most two axes (422
+ * `too_many_variant_axes`), 30 options, no value twice — are
+ * `ProductVariantService`'s (422 `variant_invalid`).
+ */
+export class ProductVariantAxisDto {
+  @ApiProperty({ maxLength: VARIANT_AXIS_NAME_MAX, example: 'Color Family' })
+  @IsString()
+  @Length(1, VARIANT_AXIS_NAME_MAX)
+  name!: string;
+
+  @ApiProperty({ type: [ProductVariantOptionDto] })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => ProductVariantOptionDto)
+  options!: ProductVariantOptionDto[];
+}
+
+/** TASK-294 · one combination's price, stock, SKU and photo, named by its options. */
+export class ProductVariantWriteDto {
+  @ApiProperty({ type: [String], example: ['Navy', 'M'], description: 'One value per axis.' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  options!: string[];
+
+  @ApiPropertyOptional({ maxLength: VARIANT_SKU_MAX, nullable: true, type: String })
+  @IsOptional()
+  @IsString()
+  @Length(0, VARIANT_SKU_MAX)
+  sku?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: Number, description: 'Integer minor units.' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  priceMinor?: number | null;
+
+  @ApiPropertyOptional({ enum: STOCK_STATUSES })
+  @IsOptional()
+  @IsIn(STOCK_STATUSES)
+  stockStatus?: StockStatus;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, type: String })
+  @IsOptional()
+  @IsUUID('4')
+  imageId?: string | null;
+}
+
+/** TASK-294 · a combination on a product read. */
+export class ProductVariantResponse {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ type: [String] }) options!: string[];
+  @ApiProperty({ type: String, nullable: true }) sku!: string | null;
+  @ApiProperty({ type: Number, nullable: true, description: 'Integer minor units.' })
+  priceMinor!: number | null;
+  @ApiProperty({ enum: STOCK_STATUSES }) stockStatus!: StockStatus;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) imageId!: string | null;
 }
 
 export class CreateProductDto {
@@ -246,6 +337,33 @@ export class CreateProductDto {
   @ValidateNested()
   @Type(() => ProductUnitPricingDto)
   unitPricing?: ProductUnitPricingDto | null;
+
+  @ApiPropertyOptional({
+    type: [ProductVariantAxisDto],
+    nullable: true,
+    description:
+      'TASK-294: at most two axes (a third is 422 `too_many_variant_axes`); `[]` or null ' +
+      'removes the variants. A combination whose option leaves an axis is archived.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => ProductVariantAxisDto)
+  variantAxes?: ProductVariantAxisDto[] | null;
+
+  @ApiPropertyOptional({
+    type: [ProductVariantWriteDto],
+    description:
+      'TASK-294: the combinations to price; one left out keeps what it had. With variants the ' +
+      "product's price is the lowest active one's and its stock follows theirs.",
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(VARIANT_COMBINATIONS_MAX)
+  @ValidateNested({ each: true })
+  @Type(() => ProductVariantWriteDto)
+  variants?: ProductVariantWriteDto[];
 }
 
 /** Editing one. Every field optional, because a product is edited a field at a time. */
@@ -559,6 +677,18 @@ export class ProductResponse {
     description: 'TASK-293: the unit price inputs; the unit price is computed from them.',
   })
   unitPricing?: ProductUnitPricingDto | null;
+  @ApiPropertyOptional({
+    type: () => [ProductVariantAxisDto],
+    description: 'TASK-294: the variant axes (at most two). Single reads only.',
+  })
+  variantAxes?: ProductVariantAxisDto[];
+  @ApiPropertyOptional({
+    type: () => [ProductVariantResponse],
+    description:
+      'TASK-294: the active combinations, in picker order. With any, `priceMinor` is the ' +
+      'lowest priced one ("from") and `stockStatus` is available while one is. Single reads only.',
+  })
+  variants?: ProductVariantResponse[];
 }
 
 /**
@@ -625,6 +755,10 @@ export class ProductSummaryResponse {
     description: 'TASK-293: present when the product states a unit price.',
   })
   unitPricing?: ProductUnitPricingDto | null;
+  @ApiPropertyOptional({
+    description: 'TASK-294: sold in variants; `priceMinor` is then the "from" price.',
+  })
+  hasVariants?: boolean;
 }
 
 export class ProductSearchResponse {

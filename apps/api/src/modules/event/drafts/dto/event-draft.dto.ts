@@ -56,6 +56,17 @@ export class CreateEventDraftDto {
   @IsOptional()
   @IsUUID('4')
   matchId?: string;
+
+  @ApiProperty({
+    required: false,
+    format: 'uuid',
+    description:
+      'TASK-294. The option of `fromProductId` the event is made from ("Navy / M"); one that ' +
+      'cannot be bought is 422 `variant_unavailable`. The estimate prices it.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  variantId?: string;
 }
 
 export class EventDraftParamDto {

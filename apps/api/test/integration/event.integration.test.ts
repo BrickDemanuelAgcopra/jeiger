@@ -29,6 +29,7 @@ import { CreateEventDrafts1789001600000 } from '../../src/migrations/17890016000
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { EventVisibility1789016900000 } from '../../src/migrations/1789016900000-EventVisibility.js';
 import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
+import { EventThemeVariant1789018240000 } from '../../src/migrations/1789018240000-EventThemeVariant.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { CreateInvitationsAndProposalRounds1789002800000 } from '../../src/migrations/1789002800000-CreateInvitationsAndProposalRounds.js';
 import { EventRecurrenceOnlineCalendar1789003100000 } from '../../src/migrations/1789003100000-EventRecurrenceOnlineCalendar.js';
@@ -97,6 +98,7 @@ describe('events', () => {
       await new CreateEventTables1789002500000().up(runner);
       await new EventVisibility1789016900000().up(runner);
       await new EventThemeQuantity1789012860000().up(runner);
+      await new EventThemeVariant1789018240000().up(runner);
       // P100b: `events.network_id` / `network_group_ids`, which the entity maps.
       await new NetworkEvents1789009500000().up(runner);
       // P46 added `invite_token_used_at`, which `EventParticipantRow` maps; its
@@ -542,6 +544,7 @@ describe('events', () => {
     it('goes back down and up again', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        await new EventThemeVariant1789018240000().down(runner);
         await new EventRecurrenceOnlineCalendar1789003100000().down(runner);
         await new NetworkEvents1789009500000().down(runner);
         await new CreateInvitationsAndProposalRounds1789002800000().down(runner);
@@ -555,6 +558,7 @@ describe('events', () => {
         await new CreateEventTables1789002500000().up(runner);
         await new EventVisibility1789016900000().up(runner);
         await new EventThemeQuantity1789012860000().up(runner);
+        await new EventThemeVariant1789018240000().up(runner);
         await new CreateInvitationsAndProposalRounds1789002800000().up(runner);
         await new EventRecurrenceOnlineCalendar1789003100000().up(runner);
         await new NetworkEvents1789009500000().up(runner);

@@ -25,6 +25,8 @@ import {
   ProductSpecValuesSchema,
   ProductUnitPricingSchema,
   ProductUnitSchema,
+  ProductVariantAxisSchema,
+  ProductVariantWriteSchema,
   STOCK_VOCABULARIES,
   defaultUnitBase,
   StockStatusSchema,
@@ -65,6 +67,11 @@ export const ProductWriteSchema = z
     specs: ProductSpecValuesSchema.optional(),
     // TASK-293 · `BIZ-12` B: "Contains" and "Price per", one unit family.
     unitPricing: ProductUnitPricingSchema.nullable().optional(),
+    // TASK-294 · `BIZ-12` C: the variant axes and the combinations' price,
+    // stock, SKU and photo. The two-axis cap is the API's 422
+    // (`too_many_variant_axes`); the editor never offers a third.
+    variantAxes: z.array(ProductVariantAxisSchema).nullable().optional(),
+    variants: z.array(ProductVariantWriteSchema).optional(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
@@ -115,6 +122,7 @@ export function parseProductForm(form: FormData): Record<string, unknown> {
     if (productTypeId !== null) write['specs'] = parseSpecFields(form);
   }
   if (form.has('unitMeasureValue')) write['unitPricing'] = parseUnitPricingFields(form);
+  if (form.has(VARIANTS_FIELD)) Object.assign(write, parseVariantsField(form));
 
   // Repeated `images` fields, in the order the gallery editor listed them —
   // which is the order they will appear, so it is the order sent.
@@ -152,6 +160,65 @@ export function parseUnitPricingFields(form: FormData): Record<string, unknown> 
 function unitNumber(value: string): number {
   const parsed = Number(value.replace(/,/gu, ''));
   return Number.isFinite(parsed) ? parsed : Number.NaN;
+}
+
+/** The hidden field the variants editor writes its state to (TASK-294). */
+export const VARIANTS_FIELD = 'variantsJson';
+
+/** One grid row as the variants editor keeps it: the price as typed. */
+export interface VariantRowState {
+  readonly options: readonly string[];
+  readonly price: string;
+  readonly stockStatus: StockStatus;
+  readonly sku: string;
+  readonly imageId: string | null;
+}
+
+/** The variants editor's state, serialised into {@link VARIANTS_FIELD}. */
+export interface VariantsFieldState {
+  readonly axes: readonly {
+    readonly name: string;
+    readonly options: readonly { readonly value: string; readonly imageId: string | null }[];
+  }[];
+  readonly rows: readonly VariantRowState[];
+}
+
+/**
+ * The variants editor's field as the API's `variantAxes` and `variants`
+ * (TASK-294). A price is converted here, once, like the product's: an empty
+ * box is `null` (not priced yet), and one that does not parse is sent as
+ * `NaN`, so the schema refuses it at `variants.<i>.priceMinor`. An empty SKU
+ * is `null`. A field that is not the editor's JSON is left out.
+ */
+export function parseVariantsField(form: FormData): Record<string, unknown> {
+  let state: VariantsFieldState;
+  try {
+    state = JSON.parse(String(form.get(VARIANTS_FIELD) ?? '')) as VariantsFieldState;
+  } catch {
+    return {};
+  }
+  if (!Array.isArray(state.axes) || !Array.isArray(state.rows)) return {};
+  const axes: VariantsFieldState['axes'] = state.axes;
+  const rows: VariantsFieldState['rows'] = state.rows;
+  return {
+    variantAxes: axes.map((axis) => ({
+      name: String(axis.name).trim(),
+      options: axis.options.map((option) => ({
+        value: String(option.value).trim(),
+        imageId: option.imageId ?? null,
+      })),
+    })),
+    variants: rows.map((row) => {
+      const minor = toMinorUnits(row.price);
+      return {
+        options: [...row.options],
+        priceMinor: minor === null && row.price.trim().length > 0 ? Number.NaN : minor,
+        stockStatus: row.stockStatus,
+        sku: emptyToNull(row.sku),
+        imageId: row.imageId,
+      };
+    }),
+  };
 }
 
 /** A select's "Other…" choice: the typed value is in `specCustom.<key>`. */
@@ -303,6 +370,8 @@ export const PRODUCT_CONTROLS = [
   'images',
   'productTypeId',
   'unitPricing',
+  'variantAxes',
+  'variants',
 ] as const;
 export type ProductControl = (typeof PRODUCT_CONTROLS)[number];
 

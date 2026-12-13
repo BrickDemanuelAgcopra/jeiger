@@ -76,6 +76,17 @@ export class GiftCreateDto {
   @IsUUID()
   productId!: string;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'TASK-294: the combination gifted. Required when the product has variants ' +
+      '(422 `variant_required`); a sold-out or archived one is 422 `variant_unavailable`.',
+  })
+  @IsOptional()
+  @IsUUID()
+  variantId?: string | null;
+
   @ApiProperty({ type: GiftRecipientDto })
   @ValidateNested()
   @Type(() => GiftRecipientDto)
@@ -96,6 +107,14 @@ export class GiftQuoteQueryDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
   productId!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'TASK-294: the combination to price; required when the product has variants.',
+  })
+  @IsOptional()
+  @IsUUID()
+  variantId?: string;
 }
 
 /** P84a · `GET /gifts/suggestions`. See `GiftSuggestionRequest` for why one id. */
@@ -196,6 +215,10 @@ export class GiftPayableBusinessesResponse {
 export class GiftQuoteResponse {
   @ApiProperty({ format: 'uuid' }) productId!: string;
   @ApiProperty() productName!: string;
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, type: String })
+  variantId?: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String, example: 'Navy / M' })
+  variantLabel?: string | null;
   @ApiProperty({ format: 'uuid' }) businessId!: string;
   @ApiProperty() businessName!: string;
   @ApiProperty({ example: 'GBP' }) currency!: string;
@@ -226,6 +249,8 @@ class GiftCommonResponse {
   @ApiProperty({ nullable: true, type: String, format: 'date-time' }) redeemedAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty() price!: number;
+  /** TASK-294: the combination bought ("Navy / M"); absent for a product without variants. */
+  @ApiPropertyOptional({ example: 'Navy / M' }) variantLabel?: string;
 }
 
 export class SentGiftResponse extends GiftCommonResponse {

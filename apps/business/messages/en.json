@@ -306,6 +306,8 @@
       "productTypeId": "Choose one of the product types offered for this category.",
       "specRequired": "Fill this in before publishing.",
       "unitPricing": "Enter how much it contains and the amount it is priced per, as numbers above zero in the same kind of unit.",
+      "variantAxes": "Check the variant axes: at most two, each with a name and options listed once.",
+      "variants": "Check the combinations: each price a number like 12.50, and each one of this product's combinations.",
       "specInvalid": "This value doesn't fit this field. Check it and try again."
     },
     "stagedPhotos": "Photos",
@@ -343,6 +345,31 @@
       "cl": "cl",
       "l": "l",
       "ct": "ct (pieces)"
+    },
+    "variants": {
+      "title": "Variants",
+      "hint": "Sold in more than one colour, size or capacity? Add up to two axes, like Color Family and Size. Each combination then gets its own price, stock, SKU and photo.",
+      "axisName": "Axis {n} name",
+      "removeAxis": "Remove axis",
+      "optionsOf": "Options of {name}",
+      "optionPhoto": "Photo for {option}",
+      "removeOption": "Remove {option}",
+      "newOption": "New option",
+      "addOption": "Add option",
+      "addAxis": "Add an axis",
+      "addSuggested": "Add {name}",
+      "maxAxes": "A product varies on at most two axes.",
+      "combinations": "{count, plural, one {# combination} other {# combinations}}",
+      "combination": "Combination",
+      "sku": "SKU",
+      "photoColumn": "Photo",
+      "noPhoto": "No photo",
+      "photo": "Photo {n}",
+      "priceOf": "Price of {variant}",
+      "stockOf": "Stock of {variant}",
+      "skuOf": "SKU of {variant}",
+      "photoOf": "Photo of {variant}",
+      "fromHint": "Cards show the lowest price as \"from\", and the product is in stock while any combination is."
     }
   },
   "venue": {

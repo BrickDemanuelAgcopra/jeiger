@@ -83,7 +83,7 @@
  * phone): its `like` and `wishlist` are the idempotent add.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, UnprocessableEntityException } from '@nestjs/common';
 import {
   PRODUCT_REVERSAL_LOG_TYPES,
   PRODUCT_STAT_FIELDS,
@@ -277,11 +277,32 @@ export class ProductActionService {
     principal: Principal,
     country: string | null,
     on: boolean,
+    /**
+     * TASK-294: the combination wished for — an active one of this product,
+     * sold out or not (422 `variant_unavailable` otherwise). Left out, the
+     * entry keeps what it names (none for a new one).
+     */
+    variantId?: string,
   ): Promise<ProductWishlistResult> {
     const now = new Date();
     if (on) {
       const product = await this.products.getPublic(productId);
-      if (await this.content.save(principal, 'product', product.id)) {
+      let variant: { id: string; label: string } | undefined;
+      if (variantId !== undefined) {
+        const active = await this.products.activeVariant(product.id, variantId);
+        if (active === undefined) {
+          throw new UnprocessableEntityException({
+            message: 'That option is not one of this product’s.',
+            reason: 'variant_unavailable',
+          });
+        }
+        variant = { id: active.id, label: active.label };
+      }
+      if (
+        await (variant === undefined
+          ? this.content.save(principal, 'product', product.id)
+          : this.content.save(principal, 'product', product.id, variant))
+      ) {
         await this.write(product, 'wishlist', null, principal.id, country, now);
         await this.scheduleRollup(product.id, utcDay(now));
       }

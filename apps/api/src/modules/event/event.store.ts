@@ -396,6 +396,8 @@ export class EventStore {
   ): Promise<void> {
     const repository = manager.getRepository(EventThemeRow);
     const kept = await this.themeQuantitiesFor(eventId, manager);
+    // TASK-294: a product that stays keeps the combination it names.
+    const variants = await this.themeVariantsFor(eventId, manager);
     await repository.delete({ eventId });
     if (productIds.length === 0) return;
     await repository.insert(
@@ -405,6 +407,44 @@ export class EventStore {
         position,
         quantity: quantities?.get(productId) ?? kept.get(productId) ?? 1,
       })),
+    );
+    for (const productId of productIds) {
+      const variant = variants.get(productId);
+      // oxlint-disable-next-line no-await-in-loop -- one transaction, one connection
+      if (variant !== undefined) await this.setThemeVariant(eventId, productId, variant, manager);
+    }
+  }
+
+  /*
+   * TASK-294 · the combination a Theme product names ("Navy / M"). Raw SQL by
+   * column name: `EventThemeRow` maps neither column.
+   */
+
+  /** The combination each Theme product names, by product id; one naming none is absent. */
+  async themeVariantsFor(
+    eventId: string,
+    manager?: EntityManager,
+  ): Promise<Map<string, { id: string; label: string }>> {
+    const rows = (await this.manager(manager).query(
+      `SELECT product_id, variant_id, variant_label FROM event_themes
+        WHERE event_id = $1 AND variant_id IS NOT NULL`,
+      [eventId],
+    )) as { product_id: string; variant_id: string; variant_label: string }[];
+    return new Map(
+      rows.map((row) => [row.product_id, { id: row.variant_id, label: row.variant_label }]),
+    );
+  }
+
+  async setThemeVariant(
+    eventId: string,
+    productId: string,
+    variant: { readonly id: string; readonly label: string },
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.manager(manager).query(
+      `UPDATE event_themes SET variant_id = $3, variant_label = $4
+        WHERE event_id = $1 AND product_id = $2`,
+      [eventId, productId, variant.id, variant.label],
     );
   }
 

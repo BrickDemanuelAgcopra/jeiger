@@ -227,7 +227,11 @@ export class EstimateService {
       event.venueBusinessId === null ? null : this.courtOf(event.eventId, event.venueBusinessId),
       Promise.all(
         event.themeProductIds.map(async (productId) =>
-          this.priceOf(productId, event.themeQuantities.get(productId) ?? 1),
+          this.priceOf(
+            productId,
+            event.themeQuantities.get(productId) ?? 1,
+            event.themeVariants?.get(productId),
+          ),
         ),
       ),
     ]);
@@ -260,12 +264,26 @@ export class EstimateService {
     }
   }
 
-  private async priceOf(productId: string, quantity: number): Promise<ProductPrice> {
+  private async priceOf(
+    productId: string,
+    quantity: number,
+    variantId?: string,
+  ): Promise<ProductPrice> {
     try {
       const row = await this.products.getPublic(productId);
+      // TASK-294: a Theme naming a combination is priced at its own price; one
+      // since archived falls back to the product's ("from") price.
+      const variant =
+        variantId === undefined ? undefined : await this.products.activeVariant(row.id, variantId);
+      const priceMinor =
+        variant !== undefined && variant.priceMinor !== null
+          ? variant.priceMinor
+          : row.priceMinor === null
+            ? null
+            : Number(row.priceMinor);
       return {
         productId,
-        priceMinor: row.priceMinor === null ? null : Number(row.priceMinor),
+        priceMinor,
         currency: row.currency,
         quantity,
       };

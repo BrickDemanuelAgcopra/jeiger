@@ -236,6 +236,9 @@ export const CollectionItemSchema = z
     position: z.int().nonnegative(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
+    /** TASK-294: the combination a product entry names ("Navy / M"); absent for none. */
+    variantId: IdSchema.nullable().optional(),
+    variantLabel: z.string().nullable().optional(),
   })
   .strict();
 export type CollectionItem = z.infer<typeof CollectionItemSchema>;

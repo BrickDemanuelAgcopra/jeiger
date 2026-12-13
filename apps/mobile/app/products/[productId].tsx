@@ -40,6 +40,9 @@ import {
   DEFAULT_RATING_SCALE_MAX,
   formatProductSpec,
   formatUnitPrice,
+  initialVariantSelection,
+  variantFor,
+  variantSelectable,
   type GateOutcome,
   type StockStatus,
 } from '@jeiger/contracts';
@@ -62,6 +65,7 @@ import {
   type CreateEventAction,
 } from '@/lib/api/feed';
 import { RatingSheet } from '@/components/RatingSheet';
+import { VariantPicker } from '@/components/products/VariantPicker';
 import { rememberAdHandoff } from '@/lib/ad-handoff';
 import { canAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
@@ -104,6 +108,8 @@ export default function ProductScreen() {
   const [notice, setNotice] = useState<string | null>(null);
   // q1290: Create Event expands to Create Meetup Event and Set Up a Date.
   const [creating, setCreating] = useState(false);
+  // TASK-294 (`BIZ-12` C): the chosen combination's values, one per axis.
+  const [selection, setSelection] = useState<(string | null)[]>([]);
 
   const read = useCallback(async (): Promise<void> => {
     if (productId === undefined) return;
@@ -120,6 +126,7 @@ export default function ProductScreen() {
       // q987 · a sponsored press's unit id, for the listing's Website button.
       rememberAdHandoff(next.businessId, unitParam);
       setItem(next);
+      setSelection(initialVariantSelection(next.variantAxes?.length ?? 0, next.variants ?? []));
       const outcomes: Partial<Record<FeatureKey, GateOutcome>> = {};
       for (const [key, decision] of Object.entries(decisions) as [FeatureKey, Decision][]) {
         outcomes[key] = gateOutcome(decision);
@@ -172,6 +179,16 @@ export default function ProductScreen() {
     );
   }
 
+  // TASK-294: with variants, the price, stock and unit price are the chosen
+  // combination's; with none that can be bought, the product's ("from").
+  const variantAxes = item.variantAxes ?? [];
+  const variants = item.variants ?? [];
+  const hasVariants = variantAxes.length > 0 && variants.length > 0;
+  const chosen = hasVariants ? variantFor(variants, selection) : undefined;
+  const priceMinor = chosen === undefined ? item.priceMinor : chosen.priceMinor;
+  const stockStatus = chosen?.stockStatus ?? item.stockStatus;
+  const giftBlocked = hasVariants && (chosen === undefined || !variantSelectable(chosen));
+
   const act = async (run: () => Promise<void>, message: string): Promise<void> => {
     try {
       await run();
@@ -196,7 +213,10 @@ export default function ProductScreen() {
         setLikeCount(answer.likeCount);
         setNotice(answer.liked ? 'Liked.' : 'Like removed.');
       } else {
-        const answer = await setProductWishlist(item.id, !was);
+        const answer =
+          chosen === undefined
+            ? await setProductWishlist(item.id, !was)
+            : await setProductWishlist(item.id, !was, chosen.id);
         setNotice(answer.wished ? 'Saved to your wishlist.' : 'Removed from your wishlist.');
       }
     } catch (caught) {
@@ -222,7 +242,11 @@ export default function ProductScreen() {
   /** TASK-251b (q1479): Host a Party / Get a Friendly Game Going — a Meetup draft, then its screen. */
   const occasionDraft = async (occasion: EventOccasion): Promise<void> => {
     try {
-      const created = await createEventDraft({ fromProductId: item.id, type: 'meetup' });
+      const created = await createEventDraft({
+        fromProductId: item.id,
+        type: 'meetup',
+        ...(chosen === undefined ? {} : { variantId: chosen.id }),
+      });
       router.push({ pathname: '/events/occasion', params: { draftId: created.id, occasion } });
     } catch (caught) {
       setNotice(describeError(caught));
@@ -232,11 +256,18 @@ export default function ProductScreen() {
   const draft = async (type: 'meetup' | 'date'): Promise<void> => {
     // PRD §12 q450: a Date Event asks who it is with before the draft exists.
     if (type === 'date') {
-      router.push({ pathname: '/events/date-with', params: { productId: item.id } });
+      router.push({
+        pathname: '/events/date-with',
+        params: { productId: item.id, ...(chosen === undefined ? {} : { variantId: chosen.id }) },
+      });
       return;
     }
     try {
-      const created = await createEventDraft({ fromProductId: item.id, type });
+      const created = await createEventDraft({
+        fromProductId: item.id,
+        type,
+        ...(chosen === undefined ? {} : { variantId: chosen.id }),
+      });
       router.push({ pathname: '/events/new', params: { draftId: created.id } });
     } catch (caught) {
       setNotice(describeError(caught));
@@ -253,17 +284,19 @@ export default function ProductScreen() {
             <Text style={{ ...theme.type.price, color: theme.colors.foreground }}>
               {/* Integer minor units, formatted through `Intl` — CLAUDE.md
                   forbids float money, and the card does the same. */}
-              {item.priceMinor === null
+              {priceMinor === null
                 ? 'Price on request'
-                : formatMoney(item.priceMinor, item.currency)}
+                : hasVariants && chosen === undefined
+                  ? `from ${formatMoney(priceMinor, item.currency)}`
+                  : formatMoney(priceMinor, item.currency)}
             </Text>
             {/* TASK-293 (`BIZ-12` B): "₱24.19 / 100 g", computed, never stored. */}
-            {item.unitPricing == null || item.priceMinor === null ? null : (
+            {item.unitPricing == null || priceMinor === null ? null : (
               <Text
                 testID="product-unit-price"
                 style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
               >
-                {formatUnitPrice(item.priceMinor, item.currency, item.unitPricing, deviceLocale())}
+                {formatUnitPrice(priceMinor, item.currency, item.unitPricing, deviceLocale())}
               </Text>
             )}
             {item.description === null ? null : (
@@ -272,7 +305,7 @@ export default function ProductScreen() {
               </Text>
             )}
             <View style={{ flexDirection: 'row', gap: theme.space[2] }}>
-              <Badge size="sm">{STOCK_LABELS[item.stockStatus]}</Badge>
+              <Badge size="sm">{STOCK_LABELS[stockStatus]}</Badge>
               {item.featured ? (
                 <Badge tone="ember" size="sm">
                   Featured
@@ -281,6 +314,22 @@ export default function ProductScreen() {
             </View>
           </View>
         </GlassSurface>
+
+        {hasVariants ? (
+          <GlassSurface>
+            <VariantPicker
+              axes={variantAxes}
+              variants={variants}
+              selection={selection}
+              onSelect={setSelection}
+            />
+            {chosen === undefined ? (
+              <Text style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}>
+                No option is available right now.
+              </Text>
+            ) : null}
+          </GlassSurface>
+        ) : null}
 
         {/* TASK-292 (`BIZ-12`): the type's answered fields, in field order. */}
         {item.specs === undefined || item.specs.length === 0 ? null : (
@@ -499,10 +548,15 @@ export default function ProductScreen() {
             <Button
               variant="secondary"
               fullWidth
+              // TASK-294: a combination that cannot be bought cannot be gifted.
+              disabled={giftBlocked}
               // P76 · `HOME-5`: opens the web checkout in the system browser;
-              // the phone takes no card for a gift (PRD §12 q474, q688).
+              // the phone takes no card for a gift (PRD §12 q474, q688). It
+              // carries the chosen combination, which the API prices (TASK-294).
               onPress={() =>
-                void WebBrowser.openBrowserAsync(giftCheckoutUrl(String(productId))).then(() =>
+                void WebBrowser.openBrowserAsync(
+                  giftCheckoutUrl(String(productId), null, chosen?.id ?? null),
+                ).then(() =>
                   setNotice(
                     'Finished paying? Your gift appears under Profile ▸ Gifts ▸ Gifts you sent.',
                   ),

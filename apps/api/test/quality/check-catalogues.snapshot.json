@@ -972,5 +972,6 @@
     "multi_select",
     "boolean"
   ],
-  "PRODUCT_UNITS": ["mg", "g", "kg", "ml", "cl", "l", "ct"]
+  "PRODUCT_UNITS": ["mg", "g", "kg", "ml", "cl", "l", "ct"],
+  "PRODUCT_VARIANT_STATUSES": ["active", "archived"]
 }

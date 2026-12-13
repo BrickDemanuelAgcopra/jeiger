@@ -4,6 +4,7 @@
  */
 
 import type { Metadata } from 'next';
+import { giftItemName } from '@jeiger/contracts';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
@@ -44,7 +45,7 @@ export default async function ReceivedGiftsPage(): Promise<React.JSX.Element> {
                 href={`/gifts/received/${gift.id}`}
                 className="flex flex-wrap items-baseline justify-between gap-2"
               >
-                <span className="font-semibold">{gift.productName}</span>
+                <span className="font-semibold">{giftItemName(gift)}</span>
                 <Badge>{tStatus(gift.status)}</Badge>
               </Link>
               <p className="type-body-sm text-foreground-muted">

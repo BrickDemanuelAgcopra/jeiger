@@ -20061,7 +20061,8 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
-        "404": "application/json:ErrorResponseDto"
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -20887,6 +20888,7 @@
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto",
         "503": "application/json:ErrorResponseDto"
       }
     }
@@ -20914,14 +20916,16 @@
         "bearer"
       ],
       "parameters": [
-        "query:productId!:string"
+        "query:productId!:string",
+        "query:variantId?:string"
       ],
       "requestBody": null,
       "responses": {
         "200": "application/json:GiftQuoteResponse",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
-        "409": "application/json:ErrorResponseDto"
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -27805,12 +27809,14 @@
         "bearer"
       ],
       "parameters": [
-        "path:productId!:string"
+        "path:productId!:string",
+        "query:variantId?:string"
       ],
       "requestBody": null,
       "responses": {
         "200": "application/json:ProductWishlistResponse",
-        "401": "application/json:ErrorResponseDto"
+        "401": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
       }
     },
     "delete": {

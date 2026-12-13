@@ -92,7 +92,11 @@ export function GiftCheckout({
   const money = (minor: number): string => formatMoney(minor, quote.currency, locale);
   const summary = (
     <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm" data-testid="gift-summary">
-      <dt>{quote.productName}</dt>
+      <dt>
+        {quote.variantLabel == null
+          ? quote.productName
+          : `${quote.productName} · ${quote.variantLabel}`}
+      </dt>
       <dd className="text-right tabular-nums">{money(quote.price)}</dd>
       <dt>{t('fee')}</dt>
       <dd className="text-right tabular-nums">{money(quote.giftFee)}</dd>
@@ -121,6 +125,9 @@ export function GiftCheckout({
     >
       <CsrfField token={csrf} />
       <input type="hidden" name="productId" value={quote.productId} />
+      {quote.variantId == null ? null : (
+        <input type="hidden" name="variantId" value={quote.variantId} />
+      )}
       {summary}
       <p className="type-body-sm text-foreground-muted">
         {t('expires', { days: quote.expiresInDays, business: quote.businessName })}

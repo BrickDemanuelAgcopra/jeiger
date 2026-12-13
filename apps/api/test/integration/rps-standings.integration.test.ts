@@ -34,6 +34,7 @@ import { CreateEventDrafts1789001600000 } from '../../src/migrations/17890016000
 import { CreateEventTables1789002500000 } from '../../src/migrations/1789002500000-CreateEventTables.js';
 import { EventVisibility1789016900000 } from '../../src/migrations/1789016900000-EventVisibility.js';
 import { EventThemeQuantity1789012860000 } from '../../src/migrations/1789012860000-EventThemeQuantity.js';
+import { EventThemeVariant1789018240000 } from '../../src/migrations/1789018240000-EventThemeVariant.js';
 import { NetworkEvents1789009500000 } from '../../src/migrations/1789009500000-NetworkEvents.js';
 import { SuggestADate1789004600000 } from '../../src/migrations/1789004600000-SuggestADate.js';
 import { CreateCostShareTables1789002700000 } from '../../src/migrations/1789002700000-CreateCostShareTables.js';
@@ -189,6 +190,7 @@ describe('RPS standings over the real stores', () => {
         CreateEventTables1789002500000,
         EventVisibility1789016900000,
         EventThemeQuantity1789012860000,
+        EventThemeVariant1789018240000,
         NetworkEvents1789009500000,
         SuggestADate1789004600000,
         CreateCostShareTables1789002700000,

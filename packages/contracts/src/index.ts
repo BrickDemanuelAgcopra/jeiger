@@ -125,6 +125,9 @@ export * from './product.js';
 export * from './product-specs.js';
 // TASK-293 · `BIZ-12` B: unit price (PDD §8.15 B).
 export * from './product-unit-price.js';
+// TASK-294 · `BIZ-12` C: variant axes and combinations (PDD §8.15 C).
+export * from './product-variant-axes.js';
+export * from './product-variants.js';
 export * from './feed.js';
 export * from './search.js';
 export * from './search-discovery.js';

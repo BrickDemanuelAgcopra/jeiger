@@ -18,6 +18,7 @@
  */
 
 import type { Metadata } from 'next';
+import { giftItemName } from '@jeiger/contracts';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
@@ -93,7 +94,8 @@ export default async function GiftsPage({
               rows={page.data.items.map((gift) => ({
                 key: gift.id,
                 cells: {
-                  product: gift.productName,
+                  // TASK-294: which combination to hand over ("Navy / M").
+                  product: giftItemName(gift),
                   status: <Badge>{t(`status.${gift.status}`)}</Badge>,
                   payout: formatMoney(gift.payout, gift.currency, locale),
                   paid: t(`payout.${gift.payoutStatus}`),

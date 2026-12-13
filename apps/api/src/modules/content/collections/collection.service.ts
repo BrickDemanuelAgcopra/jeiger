@@ -156,6 +156,17 @@ export class CollectionService {
     return { collection, relation };
   }
 
+  /**
+   * TASK-294 · the combination each product entry names ("Navy / M"), by item
+   * id, for the lists that show it. Asked only of product entries.
+   */
+  async itemVariants(
+    items: readonly CollectionItemRow[],
+  ): Promise<Map<string, { variantId: string; variantLabel: string }>> {
+    const ids = items.filter((item) => item.entityType === 'product').map((item) => item.id);
+    return this.store.itemVariants(ids);
+  }
+
   async items(collectionId: string, principal: Principal | null): Promise<CollectionItemRow[]> {
     await this.get(collectionId, principal);
     return this.store.listItems(collectionId);

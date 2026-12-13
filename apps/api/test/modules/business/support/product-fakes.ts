@@ -55,10 +55,18 @@ export class FakeQuickActions {
   refuse: Error | undefined;
   /** What each person's Wishlist holds now — `userId:entityId` (TASK-181). */
   readonly wishlist = new Set<string>();
+  /** TASK-294: the combination each wish names — `userId:entityId` → variant. */
+  readonly wishedVariants = new Map<string, { id: string; label: string }>();
 
-  async save(principal: { id: string }, entityType: string, entityId: string): Promise<boolean> {
+  async save(
+    principal: { id: string },
+    entityType: string,
+    entityId: string,
+    variant?: { id: string; label: string },
+  ): Promise<boolean> {
     if (this.refuse) throw this.refuse;
     this.saved.push({ entityType, entityId, userId: principal.id });
+    if (variant !== undefined) this.wishedVariants.set(`${principal.id}:${entityId}`, variant);
     const key = `${principal.id}:${entityId}`;
     if (this.wishlist.has(key)) return false;
     this.wishlist.add(key);

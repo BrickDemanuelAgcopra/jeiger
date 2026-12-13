@@ -306,6 +306,8 @@
       "productTypeId": "Elige uno de los tipos de producto que se ofrecen para esta categoría.",
       "specRequired": "Completa este campo antes de publicar.",
       "unitPricing": "Indica cuánto contiene y la cantidad por la que se muestra el precio, con números mayores que cero en el mismo tipo de unidad.",
+      "variantAxes": "Revisa los ejes de variantes: como máximo dos, cada uno con un nombre y opciones sin repetir.",
+      "variants": "Revisa las combinaciones: cada precio un número como 12.50, y cada una de las combinaciones de este producto.",
       "specInvalid": "Este valor no corresponde a este campo. Revísalo e inténtalo de nuevo."
     },
     "stagedPhotos": "Fotos",
@@ -343,6 +345,31 @@
       "cl": "cl",
       "l": "l",
       "ct": "ud. (piezas)"
+    },
+    "variants": {
+      "title": "Variantes",
+      "hint": "¿Se vende en más de un color, talla o capacidad? Añade hasta dos ejes, como Familia de color y Talla. Cada combinación tiene entonces su propio precio, existencias, SKU y foto.",
+      "axisName": "Nombre del eje {n}",
+      "removeAxis": "Quitar eje",
+      "optionsOf": "Opciones de {name}",
+      "optionPhoto": "Foto de {option}",
+      "removeOption": "Quitar {option}",
+      "newOption": "Nueva opción",
+      "addOption": "Añadir opción",
+      "addAxis": "Añadir un eje",
+      "addSuggested": "Añadir {name}",
+      "maxAxes": "Un producto varía como máximo en dos ejes.",
+      "combinations": "{count, plural, one {# combinación} other {# combinaciones}}",
+      "combination": "Combinación",
+      "sku": "SKU",
+      "photoColumn": "Foto",
+      "noPhoto": "Sin foto",
+      "photo": "Foto {n}",
+      "priceOf": "Precio de {variant}",
+      "stockOf": "Existencias de {variant}",
+      "skuOf": "SKU de {variant}",
+      "photoOf": "Foto de {variant}",
+      "fromHint": "Las tarjetas muestran el precio más bajo como \"desde\", y el producto está disponible mientras lo esté alguna combinación."
     }
   },
   "venue": {

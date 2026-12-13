@@ -49,12 +49,24 @@ export class GiftViewsService {
 
   async sent(senderId: string): Promise<SentGift[]> {
     const rows = await this.store.listSent(senderId, MY_GIFTS_LIMIT);
-    return Promise.all(rows.map((row) => this.sentView(row)));
+    const labels = await this.labelsOf(rows);
+    return Promise.all(rows.map((row) => this.sentView(row, labels.get(row.id))));
   }
 
   async received(userId: string): Promise<ReceivedGift[]> {
     const rows = await this.store.listReceived(userId, MY_GIFTS_LIMIT);
-    return Promise.all(rows.map((row) => this.receivedView(row)));
+    const labels = await this.labelsOf(rows);
+    return Promise.all(rows.map((row) => this.receivedView(row, labels.get(row.id))));
+  }
+
+  /** TASK-294 · each gift's combination label; none read for an empty page. */
+  private async labelsOf(rows: readonly GiftRow[]): Promise<Map<string, string>> {
+    return rows.length === 0 ? new Map() : this.store.variantLabels(rows.map((row) => row.id));
+  }
+
+  /** A redeemed (or any one) gift as its business sees it, with its combination (TASK-294). */
+  async businessView(row: GiftRow): Promise<BusinessGift> {
+    return toBusinessGift(row, (await this.labelsOf([row])).get(row.id));
   }
 
   /** One received gift, or `null` when it is not this person's (a 404 either way). */
@@ -62,7 +74,7 @@ export class GiftViewsService {
     const row = await this.store.findById(giftId);
     if (row === null || row.recipientUserId !== userId) return null;
     if (row.status === 'pending' || row.status === 'cancelled') return null;
-    return this.receivedView(row);
+    return this.receivedView(row, (await this.labelsOf([row])).get(row.id));
   }
 
   async forBusiness(filter: {
@@ -72,7 +84,11 @@ export class GiftViewsService {
     readonly offset: number;
   }): Promise<{ readonly items: BusinessGift[]; readonly total: number }> {
     const page = await this.store.listForBusiness(filter);
-    return { items: page.items.map(toBusinessGift), total: page.total };
+    const labels = await this.labelsOf(page.items);
+    return {
+      items: page.items.map((row) => toBusinessGift(row, labels.get(row.id))),
+      total: page.total,
+    };
   }
 
   async forAdmin(filter: {
@@ -85,14 +101,14 @@ export class GiftViewsService {
     return { items: page.items.map(toAdminGift), total: page.total, totals: page.totals };
   }
 
-  private async sentView(row: GiftRow): Promise<SentGift> {
+  private async sentView(row: GiftRow, variantLabel?: string): Promise<SentGift> {
     const terms = termsOf(row);
     const rules = await this.config.get(
       'gift.refund_rules',
       row.region === null ? {} : { region: row.region },
     );
     return {
-      ...common(row),
+      ...common(row, variantLabel),
       price: terms.price,
       giftFee: terms.giftFee,
       total: giftChargeFor(terms),
@@ -102,10 +118,10 @@ export class GiftViewsService {
     };
   }
 
-  private async receivedView(row: GiftRow): Promise<ReceivedGift> {
+  private async receivedView(row: GiftRow, variantLabel?: string): Promise<ReceivedGift> {
     const senderName = await this.announcer.nameOf(row.senderId);
     return {
-      ...common(row),
+      ...common(row, variantLabel),
       price: termsOf(row).price,
       fromWishlist: row.recipientKind === 'wishlist',
       senderName: senderName === ANONYMOUS_SENDER ? null : senderName,
@@ -131,8 +147,9 @@ function iso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
 }
 
-function common(row: GiftRow) {
+function common(row: GiftRow, variantLabel?: string) {
   return {
+    ...(variantLabel === undefined ? {} : { variantLabel }),
     id: row.id,
     productId: row.productId,
     productName: row.productName,
@@ -146,10 +163,10 @@ function common(row: GiftRow) {
   };
 }
 
-export function toBusinessGift(row: GiftRow): BusinessGift {
+export function toBusinessGift(row: GiftRow, variantLabel?: string): BusinessGift {
   const terms = termsOf(row);
   return {
-    ...common(row),
+    ...common(row, variantLabel),
     price: terms.price,
     commission: terms.commission,
     payout: giftPayoutFor(terms),

@@ -12,7 +12,7 @@
 import { useActionState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button, Input, formatMoney } from '@jeiger/ui';
-import type { BusinessGift } from '@jeiger/contracts';
+import { giftItemName, type BusinessGift } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { redeemGiftAction } from '@/actions/gift.actions';
@@ -50,7 +50,7 @@ export function RedeemForm({
       {state?.ok === true ? (
         <output className="block text-sm text-success" data-testid="gift-redeemed">
           {t(state.data.payoutStatus === 'paid' ? 'redeemedPaid' : 'redeemedPayoutPending', {
-            product: state.data.productName,
+            product: giftItemName(state.data),
             payout: formatMoney(state.data.payout, state.data.currency, locale),
           })}
         </output>

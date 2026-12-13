@@ -185,6 +185,8 @@ import { ProductService } from './products/product.service.js';
 import { ProductStore } from './products/product.store.js';
 import { ProductTypeService } from './products/product-type.service.js';
 import { ProductTypeStore } from './products/product-type.store.js';
+import { ProductVariantService } from './products/product-variant.service.js';
+import { ProductVariantStore } from './products/product-variant.store.js';
 import { ProductTypesController } from './products/product-types.controller.js';
 import { ProductsController } from './products/products.controller.js';
 import { BusinessVenueTypeRow } from './venue/business-venue-type.entity.js';
@@ -385,6 +387,9 @@ export class BusinessModule {
         ProductEvents,
         ProductTypeStore,
         ProductTypeService,
+        // TASK-294 · `BIZ-12` C: variant axes and combinations.
+        ProductVariantStore,
+        ProductVariantService,
         ProductService,
         ProductSearchService,
         ProductActionService,

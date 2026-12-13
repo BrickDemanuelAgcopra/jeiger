@@ -49,6 +49,7 @@ import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-Pric
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
 import { CreateGifts1789005700000 } from '../../src/migrations/1789005700000-CreateGifts.js';
+import { GiftVariant1789018220000 } from '../../src/migrations/1789018220000-GiftVariant.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
 import { BillingService } from '../../src/modules/commerce/billing/billing.service.js';
 import { BillingStore } from '../../src/modules/commerce/billing/billing.store.js';
@@ -207,6 +208,8 @@ beforeAll(async () => {
     CreatePlansAndQuotas1789000700000,
     CreateCommerceTables1789001900000,
     CreateGifts1789005700000,
+    // TASK-294 · `gifts.variant_id`/`variant_label`, which the views read by name.
+    GiftVariant1789018220000,
     // P92a · `partner_id`, `billing_subscriptions.region`, attribution frozen.
     TransactionAttribution1789008500000,
     // TASK-107b · `transactions.brand_id`, which `TransactionRow` declares.
@@ -321,6 +324,8 @@ beforeEach(async () => {
         stockStatus: 'in_stock',
       };
     },
+    // TASK-294: the cake is sold in no variants.
+    saleVariant: async () => ({ kind: 'none' as const }),
   };
   const businesses = { get: async (id: string) => ({ id, name: 'The Bakery' }) };
   const billing = {
@@ -332,7 +337,7 @@ beforeEach(async () => {
   const wishlists = {
     giftTarget: async (viewer: Principal, collectionId: string, itemId: string) =>
       collectionId === WISHLIST && itemId === ITEM && viewer.id !== FRIEND
-        ? { ownerId: FRIEND, productId: CAKE }
+        ? { ownerId: FRIEND, productId: CAKE, variantId: null }
         : null,
   };
   const graph = {

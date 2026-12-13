@@ -72,6 +72,7 @@ import { PRODUCT_OWNER_TYPE } from './product-media-owner.contributor.js';
 import { PRODUCT_AUDIT_ACTIONS, PRODUCT_ENTITY_TYPES } from './product.constants.js';
 import { ProductEvents } from './product.events.js';
 import { ProductTypeService } from './product-type.service.js';
+import { ProductVariantService, type SaleVariant } from './product-variant.service.js';
 import { ProductStore, type ProductListFilter } from './product.store.js';
 import type { ProductRow } from './entities/product.entity.js';
 
@@ -115,7 +116,36 @@ export class ProductService {
      * a hand-built test, where a write carries neither.
      */
     @Optional() private readonly types?: ProductTypeService,
+    /**
+     * TASK-294 · the variant axes and combinations (PDD §8.15 C). Absent in a
+     * hand-built test, where a write carries none.
+     */
+    @Optional() private readonly variants?: ProductVariantService,
   ) {}
+
+  /**
+   * TASK-294 · the combination a sale is for, read on the server — the port
+   * commerce's gift checkout already holds, so it never reads the table. With
+   * no variant service (a hand-built test) every product is one without.
+   */
+  async saleVariant(productId: string, variantId: string | null | undefined): Promise<SaleVariant> {
+    if (this.variants === undefined) {
+      return variantId == null ? { kind: 'none' } : { kind: 'unavailable' };
+    }
+    return this.variants.saleVariant(productId, variantId);
+  }
+
+  /**
+   * TASK-294 · an active combination of this product whatever its stock, for a
+   * Wishlist entry and an event's estimate; undefined for an archived, foreign
+   * or unknown id, and always without a variant service.
+   */
+  async activeVariant(
+    productId: string,
+    variantId: string,
+  ): Promise<Extract<SaleVariant, { kind: 'variant' }> | undefined> {
+    return this.variants?.activeVariant(productId, variantId);
+  }
 
   /**
    * One `admin_audit` row for a product change, inside the caller's
@@ -231,6 +261,14 @@ export class ProductService {
       forPublish: false,
       unitPricing: input.unitPricing,
     });
+    // TASK-294: the combinations decide the product's price and stock when there are any.
+    const variantPlan = await this.variants?.plan({
+      productId: null,
+      variantAxes: input.variantAxes,
+      variants: input.variants,
+      productStockStatus: input.stockStatus ?? 'in_stock',
+    });
+    const priceMinor = variantPlan?.priceMinor ?? input.priceMinor;
 
     const created = await this.dataSource.transaction(async (manager) => {
       const row = await this.store.insert(
@@ -239,12 +277,12 @@ export class ProductService {
           slug,
           name: input.name,
           description: input.description ?? null,
-          priceMinor: input.priceMinor == null ? null : String(input.priceMinor),
+          priceMinor: priceMinor == null ? null : String(priceMinor),
           currency: input.currency ?? (await this.config.get('locale.default_currency', context)),
           categoryId: input.categoryId ?? null,
           tags: input.tags === undefined ? [] : [...input.tags],
           images: [],
-          stockStatus: input.stockStatus ?? 'in_stock',
+          stockStatus: variantPlan?.stockStatus ?? input.stockStatus ?? 'in_stock',
           url: input.url ?? null,
           status,
         },
@@ -266,6 +304,10 @@ export class ProductService {
           : row;
 
       if (specPlan !== undefined) await this.types?.apply(manager, row.id, specPlan);
+      if (variantPlan !== undefined) {
+        await this.assertMediaOwned(row.id, variantPlan.imageIds);
+        await this.variants?.apply(manager, row.id, variantPlan);
+      }
 
       await this.recordChange(manager, actorId, PRODUCT_AUDIT_ACTIONS.create, saved, null, {
         businessId,
@@ -391,8 +433,27 @@ export class ProductService {
           })
         : undefined;
 
+    // TASK-294: with variants, the product's price and stock follow its combinations,
+    // so an edit of either (or of the combinations) recomputes them.
+    const touchesVariants = patch.variantAxes !== undefined || patch.variants !== undefined;
+    const variantPlan =
+      touchesVariants || patch.priceMinor !== undefined || patch.stockStatus !== undefined
+        ? await this.variants?.plan({
+            productId,
+            variantAxes: patch.variantAxes,
+            variants: patch.variants ?? (touchesVariants ? undefined : []),
+            productStockStatus: patch.stockStatus ?? existing.stockStatus,
+          })
+        : undefined;
+    if (variantPlan !== undefined) {
+      await this.assertMediaOwned(productId, variantPlan.imageIds);
+      if (variantPlan.priceMinor !== undefined) row.priceMinor = String(variantPlan.priceMinor);
+      if (variantPlan.stockStatus !== undefined) row.stockStatus = variantPlan.stockStatus;
+    }
+
     const updated = await this.dataSource.transaction(async (manager) => {
       if (specPlan !== undefined) await this.types?.apply(manager, productId, specPlan);
+      if (variantPlan !== undefined) await this.variants?.apply(manager, productId, variantPlan);
       const saved = await this.store.update(productId, row, manager);
       if (saved !== undefined) {
         await this.recordChange(
@@ -614,6 +675,22 @@ export class ProductService {
     }
     if (new Set(images).size !== images.length) {
       throw new ProductRejectedError('unknown_image', 'The same image is listed twice.');
+    }
+  }
+
+  /**
+   * TASK-294 · every photo an option or a combination names is one uploaded to
+   * this product. Unlike {@link assertImagesOwned} a photo may repeat: the Navy
+   * option and each Navy size show the same one.
+   */
+  private async assertMediaOwned(productId: string, ids: readonly string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const owned = new Set(await this.media.mediaIdsFor(PRODUCT_OWNER_TYPE, productId));
+    if (ids.some((id) => !owned.has(id))) {
+      throw new ProductRejectedError(
+        'unknown_image',
+        'Every variant photo must be one uploaded to this product.',
+      );
     }
   }
 

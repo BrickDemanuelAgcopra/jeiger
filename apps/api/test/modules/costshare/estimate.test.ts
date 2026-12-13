@@ -180,12 +180,25 @@ function listingEstimates(options: { failProduct?: boolean } = {}) {
       if (id === CAKE) throw new ProductRejectedError('not_found', 'No such product.');
       return { id, priceMinor: '3900', currency: 'EUR' };
     },
+    // TASK-294: the wine comes as a magnum at its own price; any other id is gone.
+    activeVariant: async (_id: string, variantId: string) =>
+      variantId === MAGNUM
+        ? {
+            kind: 'variant',
+            id: MAGNUM,
+            label: 'Magnum',
+            priceMinor: 7_500,
+            stockStatus: 'in_stock',
+          }
+        : undefined,
   };
   const venues = {
     pricingOf: async () => ({ currency: 'EUR', flat: 1_000, perPerson: 500 }),
   };
   return new EstimateService(products as never, venues as never);
 }
+
+const MAGNUM = '29429429-4aaa-4aaa-8aaa-294294294009';
 
 describe('EstimateService — prices come from the listings', () => {
   const service = listingEstimates;
@@ -221,6 +234,22 @@ describe('EstimateService — prices come from the listings', () => {
     expect(estimate.lines[0]).toMatchObject({ refId: WINE, quantity: 4, subtotalMinor: 15_600 });
     expect(estimate.computedMinor).toBe(15_600);
     expect(estimate.effectiveMinor).toBe(16_100);
+  });
+
+  it('prices a Theme product at the combination it names, else at its own (TASK-294)', async () => {
+    const named = await service().estimate(
+      snapshot({ themeProductIds: [WINE], themeVariants: new Map([[WINE, MAGNUM]]) }),
+      null,
+      null,
+    );
+    expect(named.lines[0]).toMatchObject({ refId: WINE, subtotalMinor: 7_500 });
+
+    const archived = await service().estimate(
+      snapshot({ themeProductIds: [WINE], themeVariants: new Map([[WINE, 'gone']]) }),
+      null,
+      null,
+    );
+    expect(archived.lines[0]).toMatchObject({ refId: WINE, subtotalMinor: 3_900 });
   });
 
   it('lets an unexpected product failure through rather than pricing around it', async () => {

@@ -38,6 +38,10 @@ import { CategorySearchSelect } from '@/components/category-search-select';
 import { FormMessage } from '@/components/form-message';
 import { ProductSpecFields } from '@/components/products/product-spec-fields';
 import { ProductUnitPricingFields } from '@/components/products/product-unit-pricing-fields';
+import {
+  ProductVariantFields,
+  type VariantPhotoChoice,
+} from '@/components/products/product-variant-fields';
 import { StagedPhotos, type StagedPhoto } from '@/components/products/staged-photos';
 import { submitWithoutReset } from '@/lib/client/submit-without-reset';
 import { uploadMedia } from '@/lib/client/upload-media';
@@ -53,11 +57,14 @@ import {
 } from '@/lib/product-form';
 import type { ProductView } from '@/lib/server/products';
 
+const NO_PHOTOS: readonly VariantPhotoChoice[] = [];
+
 export function ProductEditor({
   businessId,
   product,
   categories,
   productTypes,
+  variantPhotos = NO_PHOTOS,
   csrfField,
 }: {
   readonly businessId: string;
@@ -69,6 +76,8 @@ export function ProductEditor({
    * when the read failed: no box is drawn, so a save leaves the type alone.
    */
   readonly productTypes?: readonly ProductType[];
+  /** TASK-294: the product's photos, offered for a variant option or combination. */
+  readonly variantPhotos?: readonly VariantPhotoChoice[];
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
   const t = useTranslations('products');
@@ -264,6 +273,19 @@ export function ProductEditor({
           specErrors={specErrors}
         />
       )}
+
+      <ProductVariantFields
+        savedAxes={product?.variantAxes ?? []}
+        savedVariants={product?.variants ?? []}
+        suggestedAxes={
+          productTypes?.find((type) => type.id === (product?.productTypeId ?? null))
+            ?.suggestedAxes ?? []
+        }
+        photos={variantPhotos}
+        stockOptions={stock.options}
+        stockDefault={stock.selected}
+        error={errorFor('variantAxes') ?? errorFor('variants')}
+      />
 
       <Input
         name="tags"

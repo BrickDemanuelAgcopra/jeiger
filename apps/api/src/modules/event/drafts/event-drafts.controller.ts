@@ -55,6 +55,7 @@ import {
   Post,
   Query,
   Req,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -64,6 +65,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 import {
   DEFAULT_PAGE_SIZE,
@@ -135,6 +137,9 @@ export class EventDraftsController {
   })
   @ApiCreatedResponse({ type: EventDraftResponse })
   @ApiNotFoundResponse({ description: 'No such product, or no such active match of yours.' })
+  @ApiUnprocessableEntityResponse({
+    description: 'TASK-294: `variant_unavailable` — the option named cannot be bought.',
+  })
   async create(
     @CurrentUser() principal: Principal,
     @Body() body: CreateEventDraftDto,
@@ -148,6 +153,7 @@ export class EventDraftsController {
           fromProductId: body.fromProductId,
           venueBusinessId: body.venueBusinessId,
           matchId: body.matchId,
+          variantId: body.variantId,
         },
       ),
     );
@@ -218,6 +224,10 @@ async function translate<T>(run: () => Promise<T>): Promise<T> {
       // P69: the `suggest_a_date` flag, in the pipeline's own refusal shape.
       if (error.reason === 'flag') {
         throw new ForbiddenException({ message: error.message, reason: 'flag' });
+      }
+      // TASK-294: an option of the product that cannot be bought.
+      if (error.reason === 'variant_unavailable') {
+        throw new UnprocessableEntityException({ message: error.message, reason: error.reason });
       }
       // P43: a preselected venue that is not bookable; P69: a match on a Meetup draft.
       throw new BadRequestException({ message: error.message, reason: error.reason });

@@ -52,6 +52,7 @@ function views(config = new FakeConfigStore()) {
   const store = new FakeGiftStore();
   const listed: { method: string; args: unknown[] }[] = [];
   const rows: GiftRow[] = [];
+  const labelled = new Set<string>();
   const pagedStore = Object.assign(store, {
     listSent: async (...args: unknown[]) => {
       listed.push({ method: 'listSent', args });
@@ -65,6 +66,9 @@ function views(config = new FakeConfigStore()) {
       listed.push({ method: 'listForBusiness', args: [filter] });
       return { items: rows, total: rows.length };
     },
+    // TASK-294: the combination labels; only the gift `labelled` names one.
+    variantLabels: async (ids: readonly string[]) =>
+      new Map(ids.filter((id) => labelled.has(id)).map((id) => [id, 'Navy / M'] as const)),
     listAll: async (filter: unknown) => {
       listed.push({ method: 'listAll', args: [filter] });
       return {
@@ -86,7 +90,7 @@ function views(config = new FakeConfigStore()) {
     announcer as never,
     vault as never,
   );
-  return { service, store, rows, listed, names };
+  return { service, store, rows, listed, names, labelled };
 }
 
 describe('GiftViewsService.sent', () => {
@@ -404,7 +408,11 @@ describe('the gift routes', () => {
     const filters: unknown[] = [];
     const controller = new BusinessGiftsController(
       { redeem: async () => giftRow({ status: 'redeemed' }) } as never,
-      { forBusiness: async (filter: unknown) => void filters.push(filter) } as never,
+      {
+        forBusiness: async (filter: unknown) => void filters.push(filter),
+        // TASK-294: the redeemed gift with the combination it was bought as.
+        businessView: async (row: GiftRow) => toBusinessGift(row, 'Navy / M'),
+      } as never,
     );
 
     await controller.list(BUSINESS, {} as never);
@@ -415,7 +423,7 @@ describe('the gift routes', () => {
     ]);
     expect(
       await controller.redeem(BUSINESS, { id: STAFF } as never, { code: 'x' } as never),
-    ).toMatchObject({ status: 'redeemed', payout: 2250 });
+    ).toMatchObject({ status: 'redeemed', payout: 2250, variantLabel: 'Navy / M' });
   });
 
   it('pages the console with defaults, and refunds or retries a payout', async () => {
@@ -447,5 +455,21 @@ describe('the gift routes', () => {
     await expect(controller.payout({ id: STAFF } as never, GIFT)).rejects.toBeInstanceOf(
       ConflictException,
     );
+  });
+});
+
+describe('GiftViewsService — the combination bought (TASK-294)', () => {
+  it('names it on the sent, received and business lists, and only where there is one', async () => {
+    const { service, rows, labelled } = views();
+    const other = '76767676-bbbb-4bbb-8bbb-767676767699';
+    rows.push(giftRow(), giftRow({ id: other }));
+    labelled.add(GIFT);
+
+    const sent = await service.sent(SENDER);
+    expect(sent.map((gift) => gift.variantLabel)).toEqual(['Navy / M', undefined]);
+    const received = await service.received(FRIEND);
+    expect(received[0]?.variantLabel).toBe('Navy / M');
+    const business = await service.forBusiness({ businessId: BUSINESS, limit: 10, offset: 0 });
+    expect(business.items.map((gift) => 'variantLabel' in gift)).toEqual([true, false]);
   });
 });

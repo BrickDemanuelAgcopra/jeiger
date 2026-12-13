@@ -107,7 +107,7 @@ describe('product types and specifications', () => {
     ]);
     expect(sardines.fields.find((field) => field.key === 'net_weight')?.units).toEqual(['g', 'kg']);
     expect(dresses.fields.map((field) => field.key)).toContain('dress_length');
-    expect(dresses.suggestedAxes).toEqual(['Color', 'Size']);
+    expect(dresses.suggestedAxes).toEqual(['Color Family', 'Size']);
     expect(phones.fields.filter((field) => field.required).map((field) => field.key)).toEqual([
       'brand',
       'storage',
