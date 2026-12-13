@@ -8,10 +8,13 @@
  * the answers replaced as a set, a changed type dropping the old answers, and
  * publishing refused while a required field is empty while a draft saves
  * half-filled. The SQL is the integration suite's.
+ *
+ * TASK-293 (`BIZ-12` B) adds the unit price inputs to the same plan: stored,
+ * cleared, read back, and refused as `unit_family_mismatch` across families.
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ProductSpecValue, ProductType } from '@jeiger/contracts';
+import type { ProductSpecValue, ProductType, ProductUnitPricing } from '@jeiger/contracts';
 
 import { ProductEvents } from '../../../src/modules/business/products/product.events.js';
 import { ProductService } from '../../../src/modules/business/products/product.service.js';
@@ -90,7 +93,23 @@ class FakeTypeStore {
   readonly types = new Map([SARDINES, PHONES, DISABLED].map((type) => [type.id, type]));
   readonly productTypes = new Map<string, string | null>();
   readonly values = new Map<string, Map<string, ProductSpecValue>>();
+  readonly pricing = new Map<string, ProductUnitPricing>();
   readonly writes: string[] = [];
+
+  async unitPricingFor(productIds: readonly string[]) {
+    return new Map(
+      productIds.flatMap((id) => {
+        const held = this.pricing.get(id);
+        return held === undefined ? [] : [[id, held] as const];
+      }),
+    );
+  }
+
+  async setUnitPricing(productId: string, pricing: ProductUnitPricing | null) {
+    this.writes.push(pricing === null ? 'pricing:null' : 'pricing');
+    if (pricing === null) this.pricing.delete(productId);
+    else this.pricing.set(productId, pricing);
+  }
 
   async list(filter: { categoryIds?: readonly string[]; status?: string }) {
     return [...this.types.values()].filter(
@@ -382,7 +401,9 @@ describe('ProductService with product types', () => {
 
   it('refuses to publish while a required field is empty, and writes nothing', async () => {
     const { products, store, typeStore } = service();
-    const row = store.put(productRow({ id: 'p1', businessId: BUSINESS, categoryId: 'kind-cat' }));
+    const row = store.put(
+      productRow({ id: 'p1', businessId: BUSINESS, categoryId: 'kind-cat', status: 'draft' }),
+    );
     typeStore.productTypes.set(row.id, 'type-sardines');
 
     const error = await refusal(() => products.setStatus(row.id, 'active', ACTOR));
@@ -398,5 +419,93 @@ describe('ProductService with product types', () => {
     const error = await refusal(() => products.update(row.id, { specs: { brand: 42 } }, ACTOR));
     expect(fieldsOf(error)).toEqual(['specs.brand:spec_invalid']);
     expect(typeStore.writes).toEqual([]);
+  });
+});
+
+describe('the unit price inputs (TASK-293)', () => {
+  const SARDINE_PRICING: ProductUnitPricing = {
+    measure: { value: 155, unit: 'g' },
+    base: { value: 100, unit: 'g' },
+  };
+
+  it('plans and writes "Contains" and "Price per" without asking for the specifications', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-sardines');
+    const planned = await types.plan(plan({ unitPricing: SARDINE_PRICING }));
+    expect(planned.unitPricing).toEqual(SARDINE_PRICING);
+    await types.apply({} as never, 'p1', planned);
+    expect(store.writes).toEqual(['pricing']);
+    expect(store.pricing.get('p1')).toEqual(SARDINE_PRICING);
+  });
+
+  it('clears them with null and keeps them when the write leaves them out', async () => {
+    const { types, store } = build();
+    store.pricing.set('p1', SARDINE_PRICING);
+    await types.apply({} as never, 'p1', await types.plan(plan()));
+    expect(store.pricing.get('p1')).toEqual(SARDINE_PRICING);
+    await types.apply({} as never, 'p1', await types.plan(plan({ unitPricing: null })));
+    expect(store.writes).toEqual(['pricing:null']);
+    expect(store.pricing.has('p1')).toBe(false);
+  });
+
+  it('refuses grams priced per millilitre as unit_family_mismatch at base.unit', async () => {
+    const { types, store } = build();
+    const error = await refusal(() =>
+      types.plan(
+        plan({
+          unitPricing: { measure: { value: 155, unit: 'g' }, base: { value: 100, unit: 'ml' } },
+        }),
+      ),
+    );
+    expect(error.reason).toBe('unit_family_mismatch');
+    expect(error.getStatus()).toBe(422);
+    expect(fieldsOf(error)).toEqual(['unitPricing.base.unit:unit_family_mismatch']);
+    expect(store.writes).toEqual([]);
+  });
+
+  it('refuses a malformed value as unit_pricing_invalid', async () => {
+    const { types } = build();
+    const error = await refusal(() =>
+      types.plan(
+        plan({
+          unitPricing: { measure: { value: 0, unit: 'g' }, base: { value: 100, unit: 'g' } },
+        }),
+      ),
+    );
+    expect(error.reason).toBe('unit_pricing_invalid');
+    expect(fieldsOf(error)).toEqual(['unitPricing.measure.value:unit_pricing_invalid']);
+  });
+
+  it('reads them back on a single read, with or without a type', async () => {
+    const { types, store } = build();
+    store.pricing.set('p1', SARDINE_PRICING);
+    expect((await types.specsFor('p1')).unitPricing).toEqual(SARDINE_PRICING);
+    store.productTypes.set('p1', 'type-sardines');
+    expect((await types.specsFor('p1')).unitPricing).toEqual(SARDINE_PRICING);
+    expect((await types.specsFor('p2')).unitPricing).toBeNull();
+  });
+
+  it('ProductService saves them on an update that sends nothing else', async () => {
+    const { store: typeStore, types } = build();
+    const store = new FakeProductStore();
+    const products = new ProductService(
+      fakeDataSource(),
+      store as never,
+      fakeConfig({}),
+      {
+        get: async () => businessRow({ id: BUSINESS, status: 'published', locationId: null }),
+        configContext: async () => ({}),
+      } as never,
+      new FakeMediaLookup() as never,
+      new ProductEvents(new FakeEventBus() as never),
+      new FakeAudit() as never,
+      new FakeCategories() as never,
+      types,
+    );
+    const row = store.put(productRow({ id: 'p1', businessId: BUSINESS, categoryId: 'kind-cat' }));
+    typeStore.productTypes.set(row.id, 'type-sardines');
+
+    await products.update(row.id, { unitPricing: SARDINE_PRICING }, ACTOR);
+    expect(typeStore.pricing.get(row.id)).toEqual(SARDINE_PRICING);
   });
 });
