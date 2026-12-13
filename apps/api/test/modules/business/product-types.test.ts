@@ -228,7 +228,11 @@ const plan = (overrides: Partial<Parameters<ProductTypeService['plan']>[0]> = {}
 describe('the types a category offers', () => {
   it('offers a kind the types linked to it and to its root', async () => {
     const { types } = build();
-    expect((await types.list('kind-cat')).map((type) => type.key)).toEqual(['canned_fish_seafood']);
+    // The haircut (TASK-296) shares the sardines' root link.
+    expect((await types.list('kind-cat')).map((type) => type.key)).toEqual([
+      'canned_fish_seafood',
+      'barber_salon_services',
+    ]);
     expect((await types.list('cat')).map((type) => type.key)).toEqual(['smartphones']);
   });
 
@@ -238,6 +242,7 @@ describe('the types a category offers', () => {
     expect((await types.list()).map((type) => type.key)).toEqual([
       'canned_fish_seafood',
       'smartphones',
+      'barber_salon_services',
     ]);
   });
 });

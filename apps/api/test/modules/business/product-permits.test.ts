@@ -117,8 +117,15 @@ class FakePermitStore {
     };
   }
 
-  async findById(level: PermitLevel, id: string) {
+  /** The stored object itself, for the fake's own writes. */
+  private row(level: PermitLevel, id: string) {
     return this.permits.find((permit) => permit.level === level && permit.id === id);
+  }
+
+  /** A copy, as a database read is: a later write must not change what a caller already read. */
+  async findById(level: PermitLevel, id: string) {
+    const permit = this.row(level, id);
+    return permit === undefined ? undefined : { ...permit };
   }
 
   async forBusiness(businessId: string) {
@@ -140,7 +147,7 @@ class FakePermitStore {
   }
 
   async replace(level: PermitLevel, id: string, write: PermitWrite) {
-    const permit = await this.findById(level, id);
+    const permit = this.row(level, id);
     if (permit !== undefined) {
       Object.assign(permit, {
         number: write.number,
@@ -156,7 +163,7 @@ class FakePermitStore {
     from: readonly PermitStatus[],
     to: { status: PermitStatus; note?: string | null },
   ) {
-    const permit = await this.findById(level, id);
+    const permit = this.row(level, id);
     if (permit === undefined || !from.includes(permit.status)) return false;
     Object.assign(permit, {
       status: to.status,

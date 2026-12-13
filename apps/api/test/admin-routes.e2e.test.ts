@@ -123,6 +123,7 @@ describe('the admin surface', () => {
         'AdminHolidayTemplatesController',
         // P20 · §40's Businesses ├ … ├ Products — the moderation queue.
         'AdminProductsController',
+        'AdminProductPermitsController',
         // P21 · §40's Discovery ├ Search ├ Filters ├ Featured: the engine
         // settings, the editorial sponsored slots, the rebuild trigger and the
         // query-analytics dashboard.
