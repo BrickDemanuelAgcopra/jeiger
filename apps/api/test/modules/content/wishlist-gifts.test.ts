@@ -55,7 +55,7 @@ describe('giftTarget', () => {
   it('answers the combination the owner wished for (TASK-294)', async () => {
     const h = service({
       collections: { w: wishlist('public') },
-      items: { i: { collectionId: 'w', entityType: 'product', entityId: 'p' } },
+      items: { i: { id: 'i', collectionId: 'w', entityType: 'product', entityId: 'p' } },
       variants: { i: { variantId: 'navy-m', variantLabel: 'Navy / M' } },
     });
     expect(await h.gifts.giftTarget(sender, 'w', 'i')).toEqual({

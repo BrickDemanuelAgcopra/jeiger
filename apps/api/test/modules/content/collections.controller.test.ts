@@ -78,8 +78,9 @@ const collaboratorRow = (over: Record<string, unknown> = {}): Record<string, unk
   ...over,
 });
 
+// TASK-294: the item reads also ask which option each wish names; none here.
 const controllerWith = (service: Record<string, unknown>): CollectionsController =>
-  new CollectionsController(service as never);
+  new CollectionsController({ itemVariants: async () => new Map(), ...service } as never);
 
 describe('the share slug', () => {
   it('is told to the owner', async () => {
