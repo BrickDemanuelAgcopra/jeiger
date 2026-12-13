@@ -159,13 +159,17 @@ export class ProductsController {
     // TASK-293: the catalogue grid shows "₱24.19 / 100 g" beside the price.
     // TASK-294: and "from ₱X" for a product sold in variants.
     const ids = page.items.map((item) => item.id);
-    const [pricing, withVariants] = await Promise.all([
+    // TASK-296: and a service's terms ("from ₱X", a range).
+    const [pricing, withVariants, terms] = await Promise.all([
       this.types?.unitPricingFor(ids) ?? Promise.resolve(null),
       this.variants?.withVariants(ids) ?? Promise.resolve(null),
+      this.types?.serviceTermsFor(ids) ?? Promise.resolve(null),
     ]);
     for (const item of page.items) {
       const unitPricing = pricing?.get(item.id);
       if (unitPricing !== undefined) Object.assign(item, { unitPricing });
+      const serviceTerms = terms?.get(item.id);
+      if (serviceTerms !== undefined) Object.assign(item, { serviceTerms });
       if (withVariants?.has(item.id) === true) Object.assign(item, { hasVariants: true });
     }
     return page;
@@ -209,10 +213,13 @@ export class ProductsController {
       const [view, venueKind, specs, variants, permits] = await Promise.all([
         this.actions.viewFor(product.id, request.user ?? null),
         this.venueKinds?.kindOf(product.businessId) ?? Promise.resolve(null),
-        this.types?.specsFor(product.id) ?? Promise.resolve({}),
+        this.types?.specsFor(product.id) ?? Promise.resolve({ serviceTerms: null }),
         this.variants?.variantsFor(product.id) ?? Promise.resolve({}),
         this.permits?.publicPermitsFor(product.id) ?? Promise.resolve([]),
       ]);
+      // TASK-296 (PDD §8.15 E): a service's Book, by the listing's own Book rule.
+      const booking =
+        specs.serviceTerms == null ? null : await this.products.bookingFor(product.businessId);
       // TASK-251b (q1479): a venue's page offers Host a Party / Get a Friendly Game Going.
       // TASK-295: the approved, unexpired permits as kind, number and issuer — never a proof.
       return {
@@ -222,6 +229,7 @@ export class ProductsController {
         ...view,
         ...(venueKind === null ? {} : { venueKind }),
         ...(permits.length === 0 ? {} : { permits }),
+        ...(booking === null ? {} : { booking }),
       };
     });
   }

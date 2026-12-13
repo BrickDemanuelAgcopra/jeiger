@@ -72,6 +72,7 @@ import {
   type BusinessActionOutcome,
   type FeatureKey,
   type GateOutcome,
+  type ProductServiceTerms,
   type ProductUnitPricing,
 } from '@jeiger/contracts';
 import { z } from 'zod';
@@ -215,6 +216,8 @@ export interface ApiProductSummary {
   readonly unitPricing?: ProductUnitPricing;
   /** TASK-294: sold in variants; `priceMinor` is then the lowest one's ("from"). */
   readonly hasVariants?: boolean;
+  /** TASK-296: a service's duration and price type ("from ₱250", "₱300–₱800"). */
+  readonly serviceTerms?: ProductServiceTerms | null;
 }
 
 export interface ApiMedia {

@@ -44,7 +44,12 @@ import { z } from 'zod';
 import { VenueKindSchema } from './event-occasions.js';
 import { MAX_PAGE_SIZE } from './pagination.js';
 import { PublicPermitSchema } from './product-permits.js';
-import { ProductSpecSchema, ProductSpecValuesSchema } from './product-specs.js';
+import {
+  ProductSpecSchema,
+  ProductSpecValuesSchema,
+  type ProductTypeKind,
+} from './product-specs.js';
+import { ProductServiceTermsSchema } from './product-service-terms.js';
 import { ProductUnitPricingSchema } from './product-unit-price.js';
 import { ProductVariantAxesSchema, ProductVariantAxisSchema } from './product-variant-axes.js';
 import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
@@ -183,6 +188,19 @@ export const STOCK_VOCABULARIES: Readonly<Record<StockVocabulary, readonly Stock
 /** The vocabulary a product filed under this root is offered; no root is goods. */
 export function stockVocabularyOfRoot(rootSlug: string | null): StockVocabulary {
   return rootSlug !== null && BOOKING_CATEGORY_ROOTS.includes(rootSlug) ? 'booking' : 'goods';
+}
+
+/**
+ * The vocabulary a product is offered, by its category root and its product
+ * type's kind (TASK-296 · `BIZ-12` E): a service — a haircut filed under
+ * Beauty & Spas, an oil change under Automotive — is booked, never stocked,
+ * whatever its root; anything else follows the root (q1491).
+ */
+export function stockVocabularyFor(
+  rootSlug: string | null,
+  kind: ProductTypeKind | null | undefined,
+): StockVocabulary {
+  return kind === 'service' ? 'booking' : stockVocabularyOfRoot(rootSlug);
 }
 
 /** Which vocabulary a status belongs to. */
@@ -418,6 +436,11 @@ export const ProductSchema = z
      * issuer, never a proof. The public single read only.
      */
     permits: z.array(PublicPermitSchema).optional(),
+    /**
+     * TASK-296 (PDD §8.15 E): a service's duration and price type; null for a
+     * product that is not a service (or one not yet given them). Single reads only.
+     */
+    serviceTerms: ProductServiceTermsSchema.nullable().optional(),
   })
   .strict();
 export type Product = z.infer<typeof ProductSchema>;
@@ -461,6 +484,11 @@ export const ProductWriteSchema = z
     variantAxes: z.array(ProductVariantAxisSchema).nullish(),
     /** TASK-294: the combinations' price, stock, SKU and photo. */
     variants: z.array(ProductVariantWriteSchema).optional(),
+    /**
+     * TASK-296: a service's duration and price type; null removes them. Only a
+     * service-kind type takes them; the price rule is `validateServiceTerms`.
+     */
+    serviceTerms: ProductServiceTermsSchema.nullish(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
@@ -494,6 +522,8 @@ export const ProductSummarySchema = z
      * the lowest active variant's, which a card shows as "from ₱X".
      */
     hasVariants: z.boolean().optional(),
+    /** TASK-296: present for a service, so a card shows "from ₱X" or a range. */
+    serviceTerms: ProductServiceTermsSchema.nullable().optional(),
   })
   .strict();
 export type ProductSummary = z.infer<typeof ProductSummarySchema>;
@@ -635,6 +665,15 @@ export const ProductViewerStatePageSchema = z
   .strict();
 export type ProductViewerStatePage = z.infer<typeof ProductViewerStatePageSchema>;
 
+/** TASK-296 · a service's Book: whether the listing takes appointments, and its address. */
+export const ProductBookingSchema = z
+  .object({
+    takesAppointments: z.boolean(),
+    businessSlug: z.string(),
+  })
+  .strict();
+export type ProductBooking = z.infer<typeof ProductBookingSchema>;
+
 /**
  * The fields `GET /products/:id` adds to the product (q1292).
  *
@@ -652,6 +691,14 @@ export const ProductViewFieldsSchema = z.object({
   myRating: RatingSchema.nullable().optional(),
   /** TASK-251b (q1479): the listing is a venue; decides Host a Party / Get a Friendly Game Going. */
   venueKind: VenueKindSchema.optional(),
+  /**
+   * TASK-296 (PDD §8.15 E): for a service, where Book goes. `takesAppointments`
+   * is the listing's Book button's own rule (`resolveBusinessActions`: the
+   * `appointments` attribute declared); the book page (`/biz/:slug/book`) asks
+   * the business's appointment mode as its second gate, as the listing's does.
+   * Absent for a product that is not a service.
+   */
+  booking: ProductBookingSchema.optional(),
 });
 export type ProductViewFields = z.infer<typeof ProductViewFieldsSchema>;
 

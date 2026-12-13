@@ -59,6 +59,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 import {
   isProductUrlAllowed,
   type ConfigContext,
+  type ProductBooking,
   type ProductStatus,
   type ProductWrite,
 } from '@jeiger/contracts';
@@ -187,6 +188,20 @@ export class ProductService {
    * -------------------------------------------------------------------- reads
    */
 
+  /**
+   * TASK-296 · where a service's Book goes: the listing's slug, and whether it
+   * takes appointments by its own Book button's rule (the `appointments`
+   * attribute, `resolveBusinessActions`). The book page asks the appointment
+   * mode itself, the listing's second gate (q530).
+   */
+  async bookingFor(businessId: string): Promise<ProductBooking> {
+    const [business, keys] = await Promise.all([
+      this.businesses.get(businessId),
+      this.businesses.declaredAttributeKeys(businessId),
+    ]);
+    return { takesAppointments: keys.includes('appointments'), businessSlug: business.slug };
+  }
+
   async get(id: string): Promise<ProductRow> {
     const row = await this.store.findById(id);
     if (row === undefined) throw new ProductRejectedError('not_found', 'No such product.');
@@ -257,16 +272,6 @@ export class ProductService {
 
     const slug = await this.uniqueSlug(businessId, input.name);
     const status = await this.statusForWrite('draft', context);
-    // TASK-292: a new product is never live, so required fields wait for publishing.
-    const specPlan = await this.types?.plan({
-      productId: null,
-      categoryId: input.categoryId ?? null,
-      categoryChanged: true,
-      productTypeId: input.productTypeId,
-      specs: input.specs,
-      forPublish: false,
-      unitPricing: input.unitPricing,
-    });
     // TASK-294: the combinations decide the product's price and stock when there are any.
     const variantPlan = await this.variants?.plan({
       productId: null,
@@ -275,6 +280,20 @@ export class ProductService {
       productStockStatus: input.stockStatus ?? 'in_stock',
     });
     const priceMinor = variantPlan?.priceMinor ?? input.priceMinor;
+    // TASK-292: a new product is never live, so required fields wait for publishing.
+    // TASK-296: a service's terms are judged against the price it will have.
+    const specPlan = await this.types?.plan({
+      productId: null,
+      categoryId: input.categoryId ?? null,
+      categoryChanged: true,
+      productTypeId: input.productTypeId,
+      specs: input.specs,
+      forPublish: false,
+      unitPricing: input.unitPricing,
+      serviceTerms: input.serviceTerms,
+      priceMinor: priceMinor ?? null,
+      priceChanged: true,
+    });
 
     const created = await this.dataSource.transaction(async (manager) => {
       const row = await this.store.insert(
@@ -424,20 +443,11 @@ export class ProductService {
     // touches the answers of a live product must leave every required one filled.
     const categoryAfter =
       patch.categoryId === undefined ? existing.categoryId : (patch.categoryId ?? null);
-    const touchesSpecs = patch.productTypeId !== undefined || patch.specs !== undefined;
-    // TASK-293: the unit price rides the same plan, but never asks for the specs.
-    const specPlan =
-      touchesSpecs || patch.unitPricing !== undefined || categoryAfter !== existing.categoryId
-        ? await this.types?.plan({
-            productId,
-            categoryId: categoryAfter,
-            categoryChanged: categoryAfter !== existing.categoryId,
-            productTypeId: patch.productTypeId,
-            specs: patch.specs,
-            forPublish: touchesSpecs && status === 'active',
-            unitPricing: patch.unitPricing,
-          })
-        : undefined;
+    // TASK-296: a service's terms are part of what a live product must hold.
+    const touchesSpecs =
+      patch.productTypeId !== undefined ||
+      patch.specs !== undefined ||
+      patch.serviceTerms !== undefined;
 
     // TASK-294: with variants, the product's price and stock follow its combinations,
     // so an edit of either (or of the combinations) recomputes them.
@@ -451,6 +461,34 @@ export class ProductService {
             productStockStatus: patch.stockStatus ?? existing.stockStatus,
           })
         : undefined;
+
+    // TASK-296: the price after the write, which a "starts at" or a range is judged against.
+    const existingPrice = existing.priceMinor === null ? null : Number(existing.priceMinor);
+    const priceAfter =
+      variantPlan?.priceMinor ??
+      (patch.priceMinor === undefined ? existingPrice : (patch.priceMinor ?? null));
+    const priceChanged = priceAfter !== existingPrice;
+
+    // TASK-293: the unit price rides the same plan, but never asks for the specs.
+    const specPlan =
+      touchesSpecs ||
+      patch.unitPricing !== undefined ||
+      priceChanged ||
+      categoryAfter !== existing.categoryId
+        ? await this.types?.plan({
+            productId,
+            categoryId: categoryAfter,
+            categoryChanged: categoryAfter !== existing.categoryId,
+            productTypeId: patch.productTypeId,
+            specs: patch.specs,
+            forPublish: touchesSpecs && status === 'active',
+            unitPricing: patch.unitPricing,
+            serviceTerms: patch.serviceTerms,
+            priceMinor: priceAfter,
+            priceChanged,
+          })
+        : undefined;
+
     if (variantPlan !== undefined) {
       await this.assertMediaOwned(productId, variantPlan.imageIds);
       if (variantPlan.priceMinor !== undefined) row.priceMinor = String(variantPlan.priceMinor);

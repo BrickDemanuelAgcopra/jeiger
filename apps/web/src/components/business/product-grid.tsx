@@ -25,7 +25,13 @@
 
 import { getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
-import { STOCK_STATUSES, formatUnitPrice, type StockStatus } from '@jeiger/contracts';
+import {
+  STOCK_STATUSES,
+  formatServicePrice,
+  formatUnitPrice,
+  stockStatusInVocabulary,
+  type StockStatus,
+} from '@jeiger/contracts';
 
 import type { ApiProductSummary } from '@/lib/server/business';
 import type { ResolvedImage } from '@/lib/server/media';
@@ -66,6 +72,12 @@ export async function ProductGrid({
   headingLevel = 2,
 }: ProductGridProps): Promise<React.JSX.Element> {
   const t = await getTranslations('business.products');
+  const tService = await getTranslations('products.service');
+  const serviceWords = {
+    from: tService('from'),
+    minutes: tService('minutes'),
+    hours: tService('hours'),
+  };
   const Heading = `h${headingLevel}` as const;
 
   if (products.length === 0) {
@@ -88,6 +100,13 @@ export async function ProductGrid({
       <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {products.map((product) => {
           const image = images.get(product.id);
+          // TASK-296 (`BIZ-12` E): a service is priced "from ₱250" or "₱300–₱800",
+          // and booked rather than stocked.
+          const service = product.serviceTerms ?? null;
+          const stock =
+            service === null || !isStockStatus(product.stockStatus)
+              ? product.stockStatus
+              : stockStatusInVocabulary(product.stockStatus, 'booking');
 
           return (
             <li
@@ -125,15 +144,25 @@ export async function ProductGrid({
                       currency's own exponent — never a `/ 100` at a call site. */}
                   {product.priceMinor === null
                     ? t('noPrice')
-                    : product.hasVariants === true
-                      ? // TASK-294: the lowest combination's price, "from ₱1,250.00".
-                        t('fromPrice', {
-                          price: formatMoney(product.priceMinor, product.currency, locale),
-                        })
-                      : formatMoney(product.priceMinor, product.currency, locale)}
+                    : service !== null
+                      ? formatServicePrice(
+                          service,
+                          product.priceMinor,
+                          product.currency,
+                          locale,
+                          serviceWords,
+                        )
+                      : product.hasVariants === true
+                        ? // TASK-294: the lowest combination's price, "from ₱1,250.00".
+                          t('fromPrice', {
+                            price: formatMoney(product.priceMinor, product.currency, locale),
+                          })
+                        : formatMoney(product.priceMinor, product.currency, locale)}
                 </p>
                 {/* TASK-293 (`BIZ-12` B): the unit price beside the price, "₱24.19 / 100 g". */}
-                {product.unitPricing === undefined || product.priceMinor === null ? null : (
+                {product.unitPricing === undefined ||
+                product.priceMinor === null ||
+                service !== null ? null : (
                   <p className="type-caption text-foreground-muted" data-slot="product-unit-price">
                     {formatUnitPrice(
                       product.priceMinor,
@@ -149,10 +178,9 @@ export async function ProductGrid({
                   a raw key — the `isProductActionType` posture, applied to a
                   label.
                 */}
-                {product.stockStatus === 'in_stock' ||
-                !isStockStatus(product.stockStatus) ? null : (
+                {stock === 'in_stock' || !isStockStatus(stock) ? null : (
                   <Badge tone="glass" size="sm">
-                    {t(STOCK_KEYS[product.stockStatus])}
+                    {t(STOCK_KEYS[stock])}
                   </Badge>
                 )}
                 {product.featured ? (

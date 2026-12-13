@@ -417,3 +417,14 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   dispatching on `job.name`) with a cron config row and a boot-time `upsertJobScheduler` provider in the worker-only
   list — no new queue name, Helm list or KEDA trigger. A `date` column is read as `to_char(…, 'YYYY-MM-DD')`, never
   through the driver's `Date` at local midnight, and "valid through" is `expires_on >= today` on the UTC day.
+- **A second surface for a button another surface already decides (`business/products` services, TASK-296).**
+  When a product page must offer what the listing's action row offers (Book on a service), the API's product
+  read carries the decision **by the listing's own contracts rule**, resolved through the owning service —
+  `BusinessService.declaredAttributeKeys` runs `declaredAttributeKeys` over the listing's answers, and
+  `booking.takesAppointments` is `appointments` among them, exactly `resolveBusinessActions`' Book — never a
+  second rule and never a read of another module's settings (the book page keeps asking the appointment mode,
+  the listing's second gate, q530). A kind that changes which columns a row may hold (a service: terms, no unit
+  price) is decided in the **same plan** as the type: refuse the other kind's input by name
+  (`not_for_services`), clear it when the kind changes (read the old type only when the type changes), carry
+  stored terms across two types of the same kind, and judge stored terms again when a write moves the column
+  they are relative to (the price under a range's maximum).

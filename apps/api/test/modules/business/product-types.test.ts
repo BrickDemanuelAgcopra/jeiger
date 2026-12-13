@@ -11,10 +11,19 @@
  *
  * TASK-293 (`BIZ-12` B) adds the unit price inputs to the same plan: stored,
  * cleared, read back, and refused as `unit_family_mismatch` across families.
+ *
+ * TASK-296 (`BIZ-12` E) adds a service's terms: stored, refused at their field
+ * path, required at publishing, cleared when the product becomes goods, and a
+ * unit price refused on a service (`not_for_services`).
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ProductSpecValue, ProductType, ProductUnitPricing } from '@jeiger/contracts';
+import type {
+  ProductServiceTerms,
+  ProductSpecValue,
+  ProductType,
+  ProductUnitPricing,
+} from '@jeiger/contracts';
 
 import { ProductEvents } from '../../../src/modules/business/products/product.events.js';
 import { ProductService } from '../../../src/modules/business/products/product.service.js';
@@ -88,9 +97,20 @@ const PHONES: ProductType = {
 
 const DISABLED: ProductType = { ...SARDINES, id: 'type-off', key: 'off', status: 'disabled' };
 
+/** TASK-296: a service-kind type offered beside the sardines. */
+const HAIRCUT: ProductType = {
+  ...SARDINES,
+  id: 'type-haircut',
+  key: 'barber_salon_services',
+  label: 'Barber & Salon Services',
+  kind: 'service',
+  fields: [],
+};
+
 /** The store's methods over three maps, recording each write. */
 class FakeTypeStore {
-  readonly types = new Map([SARDINES, PHONES, DISABLED].map((type) => [type.id, type]));
+  readonly types = new Map([SARDINES, PHONES, DISABLED, HAIRCUT].map((type) => [type.id, type]));
+  readonly terms = new Map<string, ProductServiceTerms>();
   readonly productTypes = new Map<string, string | null>();
   readonly values = new Map<string, Map<string, ProductSpecValue>>();
   readonly pricing = new Map<string, ProductUnitPricing>();
@@ -109,6 +129,21 @@ class FakeTypeStore {
     this.writes.push(pricing === null ? 'pricing:null' : 'pricing');
     if (pricing === null) this.pricing.delete(productId);
     else this.pricing.set(productId, pricing);
+  }
+
+  async serviceTermsFor(productIds: readonly string[]) {
+    return new Map(
+      productIds.flatMap((id) => {
+        const held = this.terms.get(id);
+        return held === undefined ? [] : [[id, held] as const];
+      }),
+    );
+  }
+
+  async setServiceTerms(productId: string, terms: ProductServiceTerms | null) {
+    this.writes.push(terms === null ? 'terms:null' : 'terms');
+    if (terms === null) this.terms.delete(productId);
+    else this.terms.set(productId, terms);
   }
 
   async list(filter: { categoryIds?: readonly string[]; status?: string }) {
@@ -507,5 +542,218 @@ describe('the unit price inputs (TASK-293)', () => {
 
     await products.update(row.id, { unitPricing: SARDINE_PRICING }, ACTOR);
     expect(typeStore.pricing.get(row.id)).toEqual(SARDINE_PRICING);
+  });
+});
+
+describe('a service’s duration and price type (TASK-296)', () => {
+  const HAIRCUT_TERMS: ProductServiceTerms = {
+    durationMinutes: 45,
+    durationMaxMinutes: null,
+    priceType: 'starts_at',
+    priceMaxMinor: null,
+  };
+
+  it('plans and writes a service’s terms', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    const planned = await types.plan(plan({ serviceTerms: HAIRCUT_TERMS, priceMinor: 25_000 }));
+    expect(planned.serviceTerms).toEqual(HAIRCUT_TERMS);
+    await types.apply({} as never, 'p1', planned);
+    expect(store.writes).toEqual(['terms']);
+    expect(store.terms.get('p1')).toEqual(HAIRCUT_TERMS);
+  });
+
+  it('fills a left-out maximum as null, as a DTO with own undefined fields sends it', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    const sent = {
+      durationMinutes: 30,
+      durationMaxMinutes: undefined,
+      priceType: 'fixed',
+      priceMaxMinor: undefined,
+    };
+    const planned = await types.plan(plan({ serviceTerms: sent, priceMinor: 50_000 }));
+    expect(planned.serviceTerms).toEqual({
+      durationMinutes: 30,
+      durationMaxMinutes: null,
+      priceType: 'fixed',
+      priceMaxMinor: null,
+    });
+  });
+
+  it('refuses a range whose maximum is below the price, as a 422 at its path', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    const error = await refusal(() =>
+      types.plan(
+        plan({
+          serviceTerms: { ...HAIRCUT_TERMS, priceType: 'range', priceMaxMinor: 20_000 },
+          priceMinor: 30_000,
+        }),
+      ),
+    );
+    expect(error.reason).toBe('service_terms_invalid');
+    expect(error.getStatus()).toBe(422);
+    expect(fieldsOf(error)).toEqual(['serviceTerms.priceMaxMinor:service_terms_invalid']);
+    expect(store.writes).toEqual([]);
+  });
+
+  it('refuses a duration out of bounds at serviceTerms.durationMinutes', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    const error = await refusal(() =>
+      types.plan(plan({ serviceTerms: { ...HAIRCUT_TERMS, durationMinutes: 2 }, priceMinor: 1 })),
+    );
+    expect(fieldsOf(error)).toEqual(['serviceTerms.durationMinutes:service_terms_invalid']);
+  });
+
+  it('judges a price edit against the stored range', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    store.terms.set('p1', { ...HAIRCUT_TERMS, priceType: 'range', priceMaxMinor: 80_000 });
+    const error = await refusal(() => types.plan(plan({ priceMinor: 90_000, priceChanged: true })));
+    expect(fieldsOf(error)).toEqual(['serviceTerms.priceMaxMinor:service_terms_invalid']);
+    await expect(types.plan(plan({ priceMinor: 70_000, priceChanged: true }))).resolves.toEqual(
+      expect.objectContaining({ typeChanged: false }),
+    );
+  });
+
+  it('refuses a unit price on a service as not_for_services', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    const error = await refusal(() =>
+      types.plan(
+        plan({
+          unitPricing: { measure: { value: 1, unit: 'ct' }, base: { value: 1, unit: 'ct' } },
+        }),
+      ),
+    );
+    expect(error.reason).toBe('not_for_services');
+    expect(fieldsOf(error)).toEqual(['unitPricing:not_for_services']);
+  });
+
+  it('refuses terms on a goods product', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-sardines');
+    const error = await refusal(() => types.plan(plan({ serviceTerms: HAIRCUT_TERMS })));
+    expect(fieldsOf(error)).toEqual(['serviceTerms:service_terms_invalid']);
+  });
+
+  it('clears the terms when the product moves to a goods type', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    store.terms.set('p1', HAIRCUT_TERMS);
+    const planned = await types.plan(plan({ productTypeId: 'type-sardines' }));
+    expect(planned.serviceTerms).toBeNull();
+    await types.apply({} as never, 'p1', planned);
+    expect(store.terms.has('p1')).toBe(false);
+    expect(store.writes).toContain('terms:null');
+  });
+
+  it('clears a unit price when the product becomes a service', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-sardines');
+    store.pricing.set('p1', {
+      measure: { value: 155, unit: 'g' },
+      base: { value: 100, unit: 'g' },
+    });
+    const planned = await types.plan(plan({ productTypeId: 'type-haircut' }));
+    await types.apply({} as never, 'p1', planned);
+    expect(store.pricing.has('p1')).toBe(false);
+  });
+
+  it('refuses a live write that leaves a service without a duration', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-sardines');
+    const error = await refusal(() =>
+      types.plan(plan({ productTypeId: 'type-haircut', forPublish: true })),
+    );
+    expect(error.reason).toBe('service_terms_required');
+    expect(fieldsOf(error)).toEqual(['serviceTerms.durationMinutes:service_terms_required']);
+  });
+
+  it('refuses publishing a service with no duration, and allows it once given one', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    const error = await refusal(() => types.assertPublishable('p1'));
+    expect(error.reason).toBe('service_terms_required');
+    store.terms.set('p1', HAIRCUT_TERMS);
+    await expect(types.assertPublishable('p1')).resolves.toBeUndefined();
+  });
+
+  it('reads a service’s terms back, and none for goods', async () => {
+    const { types, store } = build();
+    store.productTypes.set('p1', 'type-haircut');
+    store.terms.set('p1', HAIRCUT_TERMS);
+    expect((await types.specsFor('p1')).serviceTerms).toEqual(HAIRCUT_TERMS);
+    store.productTypes.set('p1', 'type-sardines');
+    expect((await types.specsFor('p1')).serviceTerms).toBeNull();
+  });
+
+  it('ProductService refuses to publish a service without a duration, and writes nothing', async () => {
+    const { store: typeStore, types } = build();
+    const store = new FakeProductStore();
+    const products = new ProductService(
+      fakeDataSource(),
+      store as never,
+      fakeConfig({}),
+      {
+        get: async () => businessRow({ id: BUSINESS, status: 'published', locationId: null }),
+        configContext: async () => ({}),
+      } as never,
+      new FakeMediaLookup() as never,
+      new ProductEvents(new FakeEventBus() as never),
+      new FakeAudit() as never,
+      new FakeCategories() as never,
+      types,
+    );
+    const row = store.put(
+      productRow({ id: 'p1', businessId: BUSINESS, categoryId: 'kind-cat', status: 'draft' }),
+    );
+    typeStore.productTypes.set(row.id, 'type-haircut');
+
+    const error = await refusal(() => products.setStatus(row.id, 'active', ACTOR));
+    expect(error.reason).toBe('service_terms_required');
+    expect(store.products.get(row.id)?.status).toBe('draft');
+
+    // A price edit on an update reaches the plan and is judged against the terms.
+    typeStore.terms.set(row.id, {
+      durationMinutes: 30,
+      durationMaxMinutes: 60,
+      priceType: 'range',
+      priceMaxMinor: 80_000,
+    });
+    const priced = await refusal(() => products.update(row.id, { priceMinor: 90_000 }, ACTOR));
+    expect(priced.reason).toBe('service_terms_invalid');
+  });
+
+  it('ProductService saves terms on a service it creates', async () => {
+    const { store: typeStore, types } = build();
+    const products = new ProductService(
+      fakeDataSource(),
+      new FakeProductStore() as never,
+      fakeConfig({}),
+      {
+        get: async () => businessRow({ id: BUSINESS, status: 'published', locationId: null }),
+        configContext: async () => ({}),
+      } as never,
+      new FakeMediaLookup() as never,
+      new ProductEvents(new FakeEventBus() as never),
+      new FakeAudit() as never,
+      new FakeCategories() as never,
+      types,
+    );
+    const created = await products.create(
+      BUSINESS,
+      {
+        name: 'Haircut',
+        categoryId: 'kind-cat',
+        productTypeId: 'type-haircut',
+        priceMinor: 25_000,
+        serviceTerms: HAIRCUT_TERMS,
+      },
+      ACTOR,
+    );
+    expect(typeStore.terms.get(created.id)).toEqual(HAIRCUT_TERMS);
   });
 });

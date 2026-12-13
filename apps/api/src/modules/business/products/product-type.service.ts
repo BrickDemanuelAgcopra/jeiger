@@ -21,6 +21,13 @@
  * measure and a base of two families refused as `unit_family_mismatch`, and
  * the four columns written in the product's transaction.
  *
+ * TASK-296 (`BIZ-12` E) rides it too: a type of `kind = service` takes
+ * service terms (a duration and a price type) checked by
+ * `validateServiceTerms` (`service_terms_invalid`), refuses a unit price
+ * (`not_for_services`), and cannot be published without a duration
+ * (`service_terms_required`). Moving a product to a goods type clears its
+ * terms; moving it to a service type clears its unit price.
+ *
  * Spec answers are a business's catalogue data, not personal data: they go
  * with the product row (`ON DELETE CASCADE`) and no data-rights contributor
  * answers for them.
@@ -30,6 +37,12 @@ import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import {
   cleanSpecValues,
+  NOT_FOR_SERVICES,
+  ProductServiceTermsSchema,
+  SERVICE_TERMS_INVALID,
+  SERVICE_TERMS_REQUIRED,
+  validateServiceTerms,
+  type ProductServiceTerms,
   ProductSpecValuesSchema,
   ProductUnitPricingSchema,
   ProductUnitQuantitySchema,
@@ -52,7 +65,10 @@ export type ProductSpecRefusal =
   | 'spec_required'
   | 'unknown_product_type'
   | typeof UNIT_FAMILY_MISMATCH
-  | 'unit_pricing_invalid';
+  | 'unit_pricing_invalid'
+  | typeof SERVICE_TERMS_INVALID
+  | typeof SERVICE_TERMS_REQUIRED
+  | typeof NOT_FOR_SERVICES;
 
 /**
  * A 422 naming each field it refuses, in the `details.fieldErrors` shape
@@ -87,6 +103,8 @@ export interface ProductSpecPlan {
   readonly values?: readonly { readonly fieldId: string; readonly value: ProductSpecValue }[];
   /** TASK-293: the unit price inputs to store; null clears them, `undefined` keeps them. */
   readonly unitPricing?: ProductUnitPricing | null;
+  /** TASK-296: the service terms to store; null clears them, `undefined` keeps them. */
+  readonly serviceTerms?: ProductServiceTerms | null;
 }
 
 export interface ProductSpecWriteInput {
@@ -103,6 +121,15 @@ export interface ProductSpecWriteInput {
   readonly forPublish: boolean;
   /** TASK-293: `{ measure, base }`, null to clear, `undefined` to keep. */
   readonly unitPricing?: unknown;
+  /** TASK-296: a service's terms, null to clear, `undefined` to keep. */
+  readonly serviceTerms?: unknown;
+  /**
+   * TASK-296: the product's price after the write, which a "starts at" or a
+   * range is judged against, and whether the write changes it (so terms
+   * already stored are judged again).
+   */
+  readonly priceMinor?: number | null;
+  readonly priceChanged?: boolean;
 }
 
 @Injectable()
@@ -135,18 +162,23 @@ export class ProductTypeService {
     productTypeId: string | null;
     specs: ProductSpec[];
     unitPricing: ProductUnitPricing | null;
+    serviceTerms: ProductServiceTerms | null;
   }> {
-    const [productTypeId, pricing] = await Promise.all([
+    const [productTypeId, pricing, terms] = await Promise.all([
       this.store.typeOfProduct(productId),
       this.store.unitPricingFor([productId]),
+      this.store.serviceTermsFor([productId]),
     ]);
     const unitPricing = pricing.get(productId) ?? null;
-    if (productTypeId === null) return { productTypeId: null, specs: [], unitPricing };
+    // TASK-296: only a service-kind type's terms are shown.
+    const none = { productTypeId: null, specs: [], unitPricing, serviceTerms: null };
+    if (productTypeId === null) return none;
     const [type, values] = await Promise.all([
       this.store.findById(productTypeId),
       this.store.valuesFor(productId),
     ]);
-    if (type === undefined) return { productTypeId: null, specs: [], unitPricing };
+    if (type === undefined) return none;
+    const serviceTerms = type.kind === 'service' ? (terms.get(productId) ?? null) : null;
     const byField = new Map(values.map((entry) => [entry.fieldId, entry.value]));
     const specs: ProductSpec[] = [];
     for (const field of type.fields) {
@@ -160,7 +192,7 @@ export class ProductTypeService {
         valueLabels: specValueLabels(field, value),
       });
     }
-    return { productTypeId, specs, unitPricing };
+    return { productTypeId, specs, unitPricing, serviceTerms };
   }
 
   /** TASK-293 · the unit price inputs of a page of products (a catalogue grid). */
@@ -169,12 +201,20 @@ export class ProductTypeService {
   }
 
   /**
+   * TASK-296 · the service terms of a page of products (a catalogue grid). A
+   * write clears them when a product leaves a service type, so a stored set is
+   * a service's.
+   */
+  async serviceTermsFor(productIds: readonly string[]): Promise<Map<string, ProductServiceTerms>> {
+    return this.store.serviceTermsFor(productIds);
+  }
+
+  /**
    * Decide what a write does to the type and the answers, or refuse it.
    * Nothing is written here; {@link apply} does that inside the transaction.
    */
   async plan(input: ProductSpecWriteInput): Promise<ProductSpecPlan> {
-    const unitPricing = parseUnitPricing(input.unitPricing);
-    const priced = unitPricing === undefined ? {} : { unitPricing };
+    const parsedPricing = parseUnitPricing(input.unitPricing);
     const current =
       input.productId === null ? null : await this.store.typeOfProduct(input.productId);
     const next = input.productTypeId === undefined ? current : input.productTypeId;
@@ -186,6 +226,22 @@ export class ProductTypeService {
       if (typeChanged || input.categoryChanged) await this.assertOffered(type, input, typeChanged);
     }
     const fields = type?.fields ?? [];
+
+    // TASK-296: a service's terms and the unit price it may not have.
+    const service = type?.kind === 'service';
+    // Leaving a service clears its terms; only then is the old type read.
+    const leavingService =
+      typeChanged && current !== null && (await this.store.findById(current))?.kind === 'service';
+    const { unitPricing, serviceTerms } = await this.planService(input, {
+      service,
+      typeChanged,
+      leavingService,
+      unitPricing: parsedPricing,
+    });
+    const priced = {
+      ...(unitPricing === undefined ? {} : { unitPricing }),
+      ...(serviceTerms === undefined ? {} : { serviceTerms }),
+    };
 
     let submitted: Record<string, ProductSpecValue | null> | undefined;
     if (input.specs !== undefined) {
@@ -231,6 +287,85 @@ export class ProductTypeService {
     return { productTypeId: next, typeChanged, values, ...priced };
   }
 
+  /**
+   * TASK-296 · what the write does to a service's terms and to the unit price,
+   * or the refusal. A goods type (or none) takes no terms, and leaving a
+   * service clears them; a service takes no unit price, and becoming one
+   * clears it; a write that leaves a service live must hold a duration.
+   */
+  private async planService(
+    input: ProductSpecWriteInput,
+    context: {
+      readonly service: boolean;
+      readonly typeChanged: boolean;
+      readonly leavingService: boolean;
+      readonly unitPricing: ProductUnitPricing | null | undefined;
+    },
+  ): Promise<{
+    unitPricing: ProductUnitPricing | null | undefined;
+    serviceTerms: ProductServiceTerms | null | undefined;
+  }> {
+    const submitted = input.serviceTerms === undefined ? undefined : plainTerms(input.serviceTerms);
+    if (!context.service) {
+      if (submitted !== undefined && submitted !== null) {
+        const message = 'Only a service type takes a duration and a price type.';
+        throw new ProductSpecRejectedError(
+          SERVICE_TERMS_INVALID,
+          [{ path: 'serviceTerms', code: SERVICE_TERMS_INVALID, message }],
+          message,
+        );
+      }
+      // Leaving a service (or an explicit null) clears the terms.
+      const serviceTerms = context.leavingService || submitted === null ? null : undefined;
+      return { unitPricing: context.unitPricing, serviceTerms };
+    }
+
+    if (context.unitPricing !== undefined && context.unitPricing !== null) {
+      const message = 'A service has no unit price: it is priced by the visit, not per 100 g.';
+      throw new ProductSpecRejectedError(
+        NOT_FOR_SERVICES,
+        [{ path: 'unitPricing', code: NOT_FOR_SERVICES, message }],
+        message,
+      );
+    }
+    // Becoming a service clears a unit price the product had as goods.
+    const unitPricing = context.typeChanged ? null : context.unitPricing;
+
+    const price = input.priceMinor ?? null;
+    // The terms the product will hold: the submitted set, or what it holds now.
+    let effective: ProductServiceTerms | null = null;
+    if (submitted !== undefined && submitted !== null) {
+      const problems = validateServiceTerms(submitted, price);
+      if (problems.length > 0) {
+        throw new ProductSpecRejectedError(
+          SERVICE_TERMS_INVALID,
+          problems,
+          'The duration or price type is not in a form this service takes.',
+        );
+      }
+      effective = ProductServiceTermsSchema.parse(submitted);
+    }
+    // Stored terms are always a service's: leaving a service clears them.
+    if (submitted === undefined && input.productId !== null) {
+      effective =
+        (await this.store.serviceTermsFor([input.productId])).get(input.productId) ?? null;
+      // A price edit is judged against the terms already stored (a range's maximum).
+      if (effective !== null && input.priceChanged === true) {
+        const problems = validateServiceTerms(effective, price);
+        if (problems.length > 0) {
+          throw new ProductSpecRejectedError(
+            SERVICE_TERMS_INVALID,
+            problems,
+            'The price no longer fits this service’s price type.',
+          );
+        }
+      }
+    }
+    if (input.forPublish && effective === null) throw serviceTermsRequired();
+
+    return { unitPricing, serviceTerms: submitted === undefined ? undefined : effective };
+  }
+
   /** Write a plan inside the product's transaction. */
   async apply(manager: EntityManager, productId: string, plan: ProductSpecPlan): Promise<void> {
     if (plan.typeChanged) {
@@ -244,6 +379,9 @@ export class ProductTypeService {
     if (plan.unitPricing !== undefined) {
       await this.store.setUnitPricing(productId, plan.unitPricing, manager);
     }
+    if (plan.serviceTerms !== undefined) {
+      await this.store.setServiceTerms(productId, plan.serviceTerms, manager);
+    }
   }
 
   /** Publishing: every required field of the product's type is answered. */
@@ -255,6 +393,11 @@ export class ProductTypeService {
       this.store.valuesFor(productId, manager),
     ]);
     if (type === undefined) return;
+    // TASK-296: a service goes live with its duration and price type.
+    if (type.kind === 'service') {
+      const terms = await this.store.serviceTermsFor([productId], manager);
+      if (!terms.has(productId)) throw serviceTermsRequired();
+    }
     const values = Object.fromEntries(held.map((entry) => [entry.key, entry.value]));
     // Only the empty required fields: an answer an administrator's later edit
     // made invalid is the next save's to fix, not a reason to keep it offline.
@@ -340,6 +483,27 @@ function plainQuantity(side: unknown): PlainQuantity {
   if (typeof side !== 'object' || side === null) return { value: undefined, unit: undefined };
   const record = side as { value?: unknown; unit?: unknown };
   return { value: record.value, unit: record.unit };
+}
+
+/**
+ * A plain `{ durationMinutes, … }` from a DTO instance (TASK-296), so the
+ * `.strict()` schema sees only what was sent — an unsent optional field is an
+ * own `undefined` property on the instance (the TASK-196 rule). Null stays null.
+ */
+function plainTerms(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(([, entry]) => entry !== undefined),
+  );
+}
+
+function serviceTermsRequired(): ProductSpecRejectedError {
+  const message = 'Give this service its duration before publishing.';
+  return new ProductSpecRejectedError(
+    SERVICE_TERMS_REQUIRED,
+    [{ path: 'serviceTerms.durationMinutes', code: SERVICE_TERMS_REQUIRED, message }],
+    message,
+  );
 }
 
 function refusalOf(problems: readonly FieldError[]): ProductSpecRejectedError {

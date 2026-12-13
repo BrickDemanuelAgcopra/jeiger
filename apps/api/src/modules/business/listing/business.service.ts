@@ -35,6 +35,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, type EntityManager } from 'typeorm';
 import {
+  declaredAttributeKeys,
   isSupportedTimezone,
   validateAttributeValue,
   validateBusinessCoordinates,
@@ -141,6 +142,28 @@ export class BusinessService {
       categories: categories.map((c) => ({ categoryId: c.categoryId, isPrimary: c.isPrimary })),
       attributes: attributes.map((a) => ({ attributeId: a.attributeId, value: a.value })),
     };
+  }
+
+  /**
+   * TASK-296 · the taxonomy attribute keys this listing declares — the
+   * `attributeKeys` `resolveBusinessActions` is given, by the same contracts
+   * rule (`declaredAttributeKeys`: a truthy answer, not merely a row) — so a
+   * service's Book is offered exactly where the listing's own Book button is.
+   */
+  async declaredAttributeKeys(businessId: string): Promise<readonly string[]> {
+    const [answers, groups] = await Promise.all([
+      this.store.attributesOf(businessId),
+      this.attributes.tree({ status: 'active' }),
+    ]);
+    const keysById = new Map(
+      groups.flatMap((group) =>
+        group.attributes.map((attribute) => [attribute.id, attribute.key] as const),
+      ),
+    );
+    return declaredAttributeKeys(
+      { attributes: answers.map((a) => ({ attributeId: a.attributeId, value: a.value })) },
+      keysById,
+    );
   }
 
   /** What `BusinessCategoryContextGuard` reads to fill `request.categoryIds`. */

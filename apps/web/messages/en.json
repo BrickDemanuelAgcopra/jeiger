@@ -6019,6 +6019,12 @@
       "noneAvailable": "No option is available right now.",
       "giftUnavailable": "This option can't be gifted right now. Choose another."
     },
+    "service": {
+      "from": "from",
+      "minutes": "min",
+      "hours": "h",
+      "book": "Book"
+    },
     "stock": {
       "inStock": "In stock",
       "outOfStock": "Out of stock",

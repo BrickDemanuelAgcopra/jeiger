@@ -11,6 +11,7 @@ import 'server-only';
 
 import {
   ProductTypePageSchema,
+  type ProductServiceTerms,
   type ProductSpec,
   type ProductStatus,
   type ProductType,
@@ -49,6 +50,8 @@ export interface ProductView {
   /** TASK-294: the variant axes and active combinations; on a single product's read only. */
   readonly variantAxes?: ProductVariantAxes;
   readonly variants?: readonly ProductVariant[];
+  /** TASK-296: a service's duration and price type; on a single product's read only. */
+  readonly serviceTerms?: ProductServiceTerms | null;
 }
 
 export interface ProductPage {

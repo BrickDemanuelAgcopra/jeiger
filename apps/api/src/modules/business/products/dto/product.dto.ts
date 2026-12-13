@@ -46,6 +46,7 @@ import {
 } from 'class-validator';
 import {
   PRODUCT_ACTION_TYPES,
+  PRODUCT_PRICE_TYPES,
   PRODUCT_SPEC_INPUTS,
   PRODUCT_STATUSES,
   PRODUCT_TYPE_KINDS,
@@ -63,6 +64,7 @@ import {
   VARIANT_SKU_MAX,
   VENUE_KINDS,
   type ProductActionType,
+  type ProductPriceType,
   type ProductSpecInput,
   type ProductSpecValue,
   type ProductStatus,
@@ -157,6 +159,52 @@ export class ProductUnitPricingDto {
   @ValidateNested()
   @Type(() => ProductUnitQuantityDto)
   base!: ProductUnitQuantityDto;
+}
+
+/**
+ * TASK-296 (`BIZ-12` E) · a service's duration and price type, Reserve with
+ * Google's duration (EXACT / RANGE) and price interpretation. Only the shape
+ * is checked here; the bounds (5–1440 minutes), the longer end, and a range's
+ * maximum against the price are `validateServiceTerms`, a 422
+ * `service_terms_invalid` at `serviceTerms.<field>` from `ProductTypeService`.
+ */
+export class ProductServiceTermsDto {
+  @ApiProperty({ minimum: 5, maximum: 1440, description: 'Minutes.' })
+  @IsInt()
+  durationMinutes!: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: '"Up to", for a duration range (30–60 min); at least `durationMinutes`.',
+  })
+  @IsOptional()
+  @IsInt()
+  durationMaxMinutes?: number | null;
+
+  @ApiProperty({ enum: PRODUCT_PRICE_TYPES })
+  @IsIn(PRODUCT_PRICE_TYPES)
+  priceType!: ProductPriceType;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description: 'The top of a `range`, integer minor units, at or above the price; else null.',
+  })
+  @IsOptional()
+  @IsInt()
+  priceMaxMinor?: number | null;
+}
+
+/** TASK-296 · where a service's Book goes (the public read only). */
+export class ProductBookingResponse {
+  @ApiProperty({
+    description:
+      'The listing declares the `appointments` attribute — its own Book button’s rule. The ' +
+      'book page asks the business’s appointment mode as the second gate.',
+  })
+  takesAppointments!: boolean;
+  @ApiProperty({ description: 'For `/biz/:slug/book`.' }) businessSlug!: string;
 }
 
 /** TASK-294 · one choice on a variant axis, with an optional photo of this product's. */
@@ -365,6 +413,18 @@ export class CreateProductDto {
   @ValidateNested({ each: true })
   @Type(() => ProductVariantWriteDto)
   variants?: ProductVariantWriteDto[];
+
+  @ApiPropertyOptional({
+    type: ProductServiceTermsDto,
+    nullable: true,
+    description:
+      'TASK-296: a service’s duration and price type; null removes them. Only a service-kind ' +
+      'type takes them; a service takes no `unitPricing` (422 `not_for_services`).',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProductServiceTermsDto)
+  serviceTerms?: ProductServiceTermsDto | null;
 }
 
 /** Editing one. Every field optional, because a product is edited a field at a time. */
@@ -690,6 +750,13 @@ export class ProductResponse {
       'lowest priced one ("from") and `stockStatus` is available while one is. Single reads only.',
   })
   variants?: ProductVariantResponse[];
+  @ApiPropertyOptional({
+    type: ProductServiceTermsDto,
+    nullable: true,
+    description:
+      'TASK-296: a service’s duration and price type; null otherwise. Single reads only.',
+  })
+  serviceTerms?: ProductServiceTermsDto | null;
 }
 
 /**
@@ -717,6 +784,11 @@ export class ProductViewResponse extends ProductResponse {
       'kind, number and issuer, never a proof.',
   })
   permits?: PublicPermitResponse[];
+  @ApiPropertyOptional({
+    type: () => ProductBookingResponse,
+    description: 'TASK-296: for a service, where Book goes. Absent otherwise.',
+  })
+  booking?: ProductBookingResponse;
 }
 
 export class ProductLikeResponse {
@@ -767,6 +839,12 @@ export class ProductSummaryResponse {
     description: 'TASK-294: sold in variants; `priceMinor` is then the "from" price.',
   })
   hasVariants?: boolean;
+  @ApiPropertyOptional({
+    type: ProductServiceTermsDto,
+    nullable: true,
+    description: 'TASK-296: present for a service, so a card shows "from ₱X" or a range.',
+  })
+  serviceTerms?: ProductServiceTermsDto | null;
 }
 
 export class ProductSearchResponse {

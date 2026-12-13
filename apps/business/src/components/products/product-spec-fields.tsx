@@ -28,6 +28,7 @@ export function ProductSpecFields({
   savedSpecs,
   typeError,
   specErrors,
+  onTypeChosen,
 }: {
   readonly types: readonly ProductType[];
   readonly categories: readonly Category[];
@@ -37,6 +38,8 @@ export function ProductSpecFields({
   readonly typeError?: string | undefined;
   /** A sentence per field key the last save refused. */
   readonly specErrors: ReadonlyMap<string, string>;
+  /** TASK-296: the editor follows the chosen type (a service asks other boxes). */
+  readonly onTypeChosen?: (typeId: string) => void;
 }): React.JSX.Element {
   const t = useTranslations('products');
   const offered = productTypesForCategory(types, categories, categoryId);
@@ -56,7 +59,10 @@ export function ProductSpecFields({
         label={t('productType')}
         hint={offered.length === 0 ? t('productTypeNoneOffered') : t('productTypeHint')}
         defaultValue={typeId}
-        onChange={setChosen}
+        onChange={(value) => {
+          setChosen(value);
+          onTypeChosen?.(value);
+        }}
         disabled={offered.length === 0}
         options={[
           { value: '', label: t('productTypeNone') },

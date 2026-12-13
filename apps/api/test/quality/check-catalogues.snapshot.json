@@ -984,5 +984,6 @@
     "dti_ps_icc",
     "ntc_registration"
   ],
-  "PERMIT_STATUSES": ["reviewing", "approved", "rejected", "cancelled"]
+  "PERMIT_STATUSES": ["reviewing", "approved", "rejected", "cancelled"],
+  "PRODUCT_PRICE_TYPES": ["fixed", "starts_at", "range"]
 }

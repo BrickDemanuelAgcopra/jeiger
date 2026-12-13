@@ -1,7 +1,9 @@
 /**
  * Every statement on the product-type tables, on `products.product_type_id`
  * (TASK-292 · `BIZ-12` A, PDD §8.15) and on the unit price columns
- * `products.unit_measure_*` / `unit_base_*` (TASK-293 · `BIZ-12` B).
+ * `products.unit_measure_*` / `unit_base_*` (TASK-293 · `BIZ-12` B), and on a
+ * service's `products.duration_*` / `price_type` / `price_max_minor` (TASK-296 ·
+ * `BIZ-12` E).
  *
  * Explicit SQL rather than entities, for one reason: `ProductRow` maps none of
  * these columns, so every suite that hand-lists the product migrations keeps
@@ -18,6 +20,8 @@ import type {
   ProductSpecInput,
   ProductSpecOption,
   ProductSpecValue,
+  ProductPriceType,
+  ProductServiceTerms,
   ProductType,
   ProductTypeKind,
   ProductTypeStatus,
@@ -70,6 +74,26 @@ function toUnitPricing(row: UnitPricingRow): ProductUnitPricing | null {
   return {
     measure: { value: Number(row.unit_measure_value), unit: row.unit_measure_unit },
     base: { value: Number(row.unit_base_value), unit: row.unit_base_unit },
+  };
+}
+
+interface ServiceTermsRow {
+  id: string;
+  duration_minutes: number | null;
+  duration_max_minutes: number | null;
+  price_type: ProductPriceType | null;
+  /** `bigint` arrives as text. */
+  price_max_minor: string | null;
+}
+
+/** The CHECKs make a duration and a price type set together or not at all. */
+function toServiceTerms(row: ServiceTermsRow): ProductServiceTerms | null {
+  if (row.duration_minutes === null || row.price_type === null) return null;
+  return {
+    durationMinutes: row.duration_minutes,
+    durationMaxMinutes: row.duration_max_minutes,
+    priceType: row.price_type,
+    priceMaxMinor: row.price_max_minor === null ? null : Number(row.price_max_minor),
   };
 }
 
@@ -213,6 +237,50 @@ export class ProductTypeStore {
         pricing?.measure.unit ?? null,
         pricing === null ? null : String(pricing.base.value),
         pricing?.base.unit ?? null,
+      ],
+    );
+  }
+
+  /**
+   * TASK-296 · the service terms of these products, by id; a product with none
+   * (or that does not exist) is absent.
+   */
+  async serviceTermsFor(
+    productIds: readonly string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, ProductServiceTerms>> {
+    if (productIds.length === 0) return new Map();
+    const rows = (await this.manager(manager).query(
+      `SELECT id, duration_minutes, duration_max_minutes, price_type, price_max_minor
+         FROM products
+        WHERE id = ANY($1::uuid[]) AND duration_minutes IS NOT NULL`,
+      [[...productIds]],
+    )) as ServiceTermsRow[];
+    const byId = new Map<string, ProductServiceTerms>();
+    for (const row of rows) {
+      const terms = toServiceTerms(row);
+      if (terms !== null) byId.set(row.id, terms);
+    }
+    return byId;
+  }
+
+  /** TASK-296 · set the four columns together, or clear them with null. */
+  async setServiceTerms(
+    productId: string,
+    terms: ProductServiceTerms | null,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.manager(manager).query(
+      `UPDATE products
+          SET duration_minutes = $2, duration_max_minutes = $3,
+              price_type = $4, price_max_minor = $5::bigint
+        WHERE id = $1`,
+      [
+        productId,
+        terms?.durationMinutes ?? null,
+        terms?.durationMaxMinutes ?? null,
+        terms?.priceType ?? null,
+        terms?.priceMaxMinor == null ? null : String(terms.priceMaxMinor),
       ],
     );
   }

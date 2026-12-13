@@ -263,6 +263,52 @@ describe('the product screen’s unit price (TASK-293)', () => {
   });
 });
 
+describe('the product screen of a service (TASK-296)', () => {
+  const haircut = {
+    durationMinutes: 45,
+    durationMaxMinutes: null,
+    priceType: 'starts_at',
+    priceMaxMinor: null,
+  };
+
+  it('shows "45 min · from ₱250", the booking words, and Book to the listing’s appointments', async () => {
+    const { router } = jest.requireMock<{ router: { push: jest.Mock } }>('expo-router');
+    mockDiscovery.product.mockResolvedValue(
+      view({
+        priceMinor: 25_000,
+        currency: 'PHP',
+        stockStatus: 'in_stock',
+        serviceTerms: haircut,
+        booking: { takesAppointments: true, businessSlug: 'joes-barbers' },
+      }),
+    );
+    await draw();
+    expect(screen.getByTestId('product-service-terms')).toHaveTextContent(/^45 min · from .*250$/u);
+    expect(screen.getByText('Open')).toBeOnTheScreen();
+    expect(screen.queryByText('In stock')).toBeNull();
+    fireEvent.press(screen.getByTestId('product-book'));
+    expect(router.push).toHaveBeenCalledWith('/biz/joes-barbers/book');
+  });
+
+  it('draws no Book when the listing takes no appointments, and none for goods', async () => {
+    mockDiscovery.product.mockResolvedValue(
+      view({
+        serviceTerms: haircut,
+        booking: { takesAppointments: false, businessSlug: 'joes-barbers' },
+      }),
+    );
+    await draw();
+    expect(screen.queryByTestId('product-book')).toBeNull();
+  });
+
+  it('keeps the plain price and no Book for goods', async () => {
+    await draw();
+    expect(screen.getByTestId('product-price')).toBeOnTheScreen();
+    expect(screen.queryByTestId('product-service-terms')).toBeNull();
+    expect(screen.queryByTestId('product-book')).toBeNull();
+  });
+});
+
 /** TASK-294: a dress in Navy and Black × M and L. */
 const axes = [
   {

@@ -244,6 +244,37 @@ describe('product types and specifications', () => {
     await expect(write([12, 'oz', 100, 'g'])).rejects.toThrow(/products_unit_measure_unit_check/u);
   });
 
+  it('stores, reads and clears a service’s terms, and the CHECKs refuse a bad set (TASK-296)', async () => {
+    const id = await product();
+    const haircut = {
+      durationMinutes: 30,
+      durationMaxMinutes: 60,
+      priceType: 'range' as const,
+      priceMaxMinor: 80_000,
+    };
+    await store.setServiceTerms(id, haircut);
+    expect((await store.serviceTermsFor([id])).get(id)).toEqual(haircut);
+
+    await store.setServiceTerms(id, null);
+    expect((await store.serviceTermsFor([id])).has(id)).toBe(false);
+
+    const write = (values: unknown[]) =>
+      dataSource.query(
+        `UPDATE products SET duration_minutes = $2, duration_max_minutes = $3,
+                price_type = $4, price_max_minor = $5 WHERE id = $1`,
+        [id, ...values],
+      );
+    // A maximum on a fixed price, and a range with none.
+    await expect(write([45, null, 'fixed', 900])).rejects.toThrow(/products_price_max_check/u);
+    await expect(write([45, null, 'range', null])).rejects.toThrow(/products_price_max_check/u);
+    // A duration without a price type, one too short, and a longer end below the shorter.
+    await expect(write([45, null, null, null])).rejects.toThrow(/products_service_terms_check/u);
+    await expect(write([2, null, 'fixed', null])).rejects.toThrow(/products_duration_check/u);
+    await expect(write([60, 30, 'fixed', null])).rejects.toThrow(/products_duration_max_check/u);
+    // A price type outside the catalogue.
+    await expect(write([45, null, 'hourly', null])).rejects.toThrow(/products_price_type_check/u);
+  });
+
   it('keeps an administrator’s edits when the seed runs again', async () => {
     await dataSource.query(
       `UPDATE product_types SET label = 'Sardinas y más' WHERE key = 'canned_fish_seafood'`,

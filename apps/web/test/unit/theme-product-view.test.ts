@@ -106,6 +106,27 @@ describe('a Theme read of the product view (q1292)', () => {
     ).toBe(false);
   });
 
+  it('takes a service’s terms and its Book, and refuses a range with no maximum (TASK-296)', () => {
+    const haircut = {
+      durationMinutes: 45,
+      durationMaxMinutes: null,
+      priceType: 'starts_at',
+      priceMaxMinor: null,
+    };
+    const booking = { takesAppointments: true, businessSlug: 'joes-barbers' };
+    expect(
+      ThemeProductSchema.safeParse({ ...PRODUCT, serviceTerms: haircut, booking }).success,
+    ).toBe(true);
+    expect(ThemeProductSchema.safeParse({ ...PRODUCT, serviceTerms: null }).success).toBe(true);
+    expect(
+      ThemeProductSchema.safeParse({ ...PRODUCT, serviceTerms: { ...haircut, priceType: 'range' } })
+        .success,
+    ).toBe(false);
+    expect(
+      ThemeProductSchema.safeParse({ ...PRODUCT, booking: { ...booking, url: 'x' } }).success,
+    ).toBe(false);
+  });
+
   it('still refuses a field nobody named', () => {
     expect(ThemeProductSchema.safeParse({ ...PRODUCT, surprise: 1 }).success).toBe(false);
   });

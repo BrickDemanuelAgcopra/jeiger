@@ -32,6 +32,7 @@ import {
   allow,
   formatPermit,
   formatProductSpec,
+  formatServiceTerms,
   formatUnitPrice,
   IdSchema,
   PRODUCT_CARD_ACTION_FEATURE_KEYS,
@@ -40,6 +41,7 @@ import {
   productCardActionDecision,
   REVIEW_SORTS,
   stockAvailabilityOf,
+  stockStatusInVocabulary,
   variantSelectable,
   withAdUnit,
   withTrafficSource,
@@ -50,7 +52,7 @@ import {
   type ReviewSort,
   type StockStatus,
 } from '@jeiger/contracts';
-import { Badge, formatMoney } from '@jeiger/ui';
+import { Badge, buttonVariants, cn, formatMoney } from '@jeiger/ui';
 
 import { AnalyticsViewBeacon } from '@/components/analytics/analytics-beacon';
 import { SensitivePhoto } from '@/components/media/sensitive-photo';
@@ -85,6 +87,7 @@ import {
 } from '@/lib/product-variant-view';
 import { hasSessionCookie } from '@/lib/server/session';
 import { publicSiteUrl } from '@/lib/server/site';
+import { businessBookPath } from '@/lib/services-view';
 
 type Params = Promise<{ productId: string }>;
 type Query = Promise<Record<string, string | string[] | undefined>>;
@@ -177,7 +180,12 @@ export default async function ProductPage({
   // With variants, the price and stock shown are the chosen combination's; with
   // none that can be bought, the product's own (its "from" price).
   const priceMinor = chosen === undefined ? product.priceMinor : chosen.priceMinor;
-  const stockStatus = chosen?.stockStatus ?? product.stockStatus;
+  // TASK-296 (`BIZ-12` E): a service is booked, never stocked, so its status is
+  // said in the booking words ("Open", "Fully booked"), whatever was saved.
+  const service = product.serviceTerms ?? null;
+  const savedStock = chosen?.stockStatus ?? product.stockStatus;
+  const stockStatus =
+    service === null ? savedStock : stockStatusInVocabulary(savedStock, 'booking');
   const fromPrice = variantView !== null && chosen === undefined;
   const swatches = new Map(
     [...images].flatMap(([id, image]) =>
@@ -249,15 +257,26 @@ export default async function ProductPage({
             </Link>
             <h1 className="type-h1 text-pretty">{product.name}</h1>
             <div className="flex flex-wrap items-center gap-3">
-              <span className="type-price text-2xl" data-slot="product-price">
-                {priceMinor === null
-                  ? t('priceOnRequest')
-                  : fromPrice
-                    ? t('fromPrice', { price: formatMoney(priceMinor, product.currency) })
-                    : formatMoney(priceMinor, product.currency)}
-              </span>
+              {/* TASK-296 (`BIZ-12` E): a service's line, "45 min · from ₱250". */}
+              {service === null ? (
+                <span className="type-price text-2xl" data-slot="product-price">
+                  {priceMinor === null
+                    ? t('priceOnRequest')
+                    : fromPrice
+                      ? t('fromPrice', { price: formatMoney(priceMinor, product.currency) })
+                      : formatMoney(priceMinor, product.currency)}
+                </span>
+              ) : (
+                <span className="type-price text-2xl" data-slot="product-service-terms">
+                  {formatServiceTerms(service, priceMinor, product.currency, locale, {
+                    from: t('service.from'),
+                    minutes: t('service.minutes'),
+                    hours: t('service.hours'),
+                  })}
+                </span>
+              )}
               {/* TASK-293 (`BIZ-12` B): "₱24.19 / 100 g", computed, never stored. */}
-              {product.unitPricing == null || priceMinor === null ? null : (
+              {product.unitPricing == null || priceMinor === null || service !== null ? null : (
                 <span className="text-sm text-foreground-muted" data-slot="product-unit-price">
                   {formatUnitPrice(priceMinor, product.currency, product.unitPricing, locale)}
                 </span>
@@ -277,6 +296,21 @@ export default async function ProductPage({
               ) : null}
             </div>
           </div>
+
+          {/*
+           * TASK-296: Book, where the listing's own Book button would be drawn
+           * (`booking.takesAppointments`, the `appointments` attribute). The
+           * book page asks the appointment mode itself and says when it is off.
+           */}
+          {service !== null && product.booking?.takesAppointments === true ? (
+            <Link
+              href={businessBookPath(product.booking.businessSlug) as Route}
+              data-slot="product-book"
+              className={cn(buttonVariants({ variant: 'primary' }), 'self-start')}
+            >
+              {t('service.book')}
+            </Link>
+          ) : null}
 
           {variantView === null ? null : (
             <ProductVariantPicker

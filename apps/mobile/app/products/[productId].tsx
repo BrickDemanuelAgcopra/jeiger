@@ -40,8 +40,10 @@ import {
   DEFAULT_RATING_SCALE_MAX,
   formatPermit,
   formatProductSpec,
+  formatServiceTerms,
   formatUnitPrice,
   initialVariantSelection,
+  stockStatusInVocabulary,
   variantFor,
   variantSelectable,
   type GateOutcome,
@@ -70,6 +72,7 @@ import { VariantPicker } from '@/components/products/VariantPicker';
 import { rememberAdHandoff } from '@/lib/ad-handoff';
 import { canAll } from '@/lib/can';
 import { shareUrlFor } from '@/lib/deep-links';
+import { businessBookPath } from '@/lib/services-routes';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
 
 /** Whether a `Gate` with this outcome draws anything. */
@@ -187,7 +190,13 @@ export default function ProductScreen() {
   const hasVariants = variantAxes.length > 0 && variants.length > 0;
   const chosen = hasVariants ? variantFor(variants, selection) : undefined;
   const priceMinor = chosen === undefined ? item.priceMinor : chosen.priceMinor;
-  const stockStatus = chosen?.stockStatus ?? item.stockStatus;
+  // TASK-296 (`BIZ-12` E): a service is booked, never stocked — its status in
+  // the booking words, its line "45 min · from ₱250", and Book.
+  const service = item.serviceTerms ?? null;
+  const savedStock = chosen?.stockStatus ?? item.stockStatus;
+  const stockStatus =
+    service === null ? savedStock : stockStatusInVocabulary(savedStock, 'booking');
+  const booking = service === null ? undefined : item.booking;
   const giftBlocked = hasVariants && (chosen === undefined || !variantSelectable(chosen));
 
   const act = async (run: () => Promise<void>, message: string): Promise<void> => {
@@ -282,17 +291,22 @@ export default function ProductScreen() {
       <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
         <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
-            <Text style={{ ...theme.type.price, color: theme.colors.foreground }}>
+            <Text
+              testID={service === null ? 'product-price' : 'product-service-terms'}
+              style={{ ...theme.type.price, color: theme.colors.foreground }}
+            >
               {/* Integer minor units, formatted through `Intl` — CLAUDE.md
                   forbids float money, and the card does the same. */}
-              {priceMinor === null
-                ? 'Price on request'
-                : hasVariants && chosen === undefined
-                  ? `from ${formatMoney(priceMinor, item.currency)}`
-                  : formatMoney(priceMinor, item.currency)}
+              {service !== null
+                ? formatServiceTerms(service, priceMinor, item.currency, deviceLocale())
+                : priceMinor === null
+                  ? 'Price on request'
+                  : hasVariants && chosen === undefined
+                    ? `from ${formatMoney(priceMinor, item.currency)}`
+                    : formatMoney(priceMinor, item.currency)}
             </Text>
             {/* TASK-293 (`BIZ-12` B): "₱24.19 / 100 g", computed, never stored. */}
-            {item.unitPricing == null || priceMinor === null ? null : (
+            {item.unitPricing == null || priceMinor === null || service !== null ? null : (
               <Text
                 testID="product-unit-price"
                 style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
@@ -313,6 +327,21 @@ export default function ProductScreen() {
                 </Badge>
               ) : null}
             </View>
+            {/*
+             * TASK-296: Book, where the listing's own Book button would be drawn
+             * (`booking.takesAppointments`, the `appointments` attribute); the
+             * book screen asks the appointment mode and says when it is off.
+             */}
+            {booking?.takesAppointments === true ? (
+              <Button
+                fullWidth
+                iconLeft={<Icon name="calendar" size={16} color={theme.colors.brandForeground} />}
+                onPress={() => router.push(businessBookPath(booking.businessSlug))}
+                testID="product-book"
+              >
+                Book
+              </Button>
+            ) : null}
           </View>
         </GlassSurface>
 

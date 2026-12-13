@@ -36,6 +36,7 @@ import {
 } from '@/actions/product.actions';
 import { CategorySearchSelect } from '@/components/category-search-select';
 import { FormMessage } from '@/components/form-message';
+import { ProductServiceTermsFields } from '@/components/products/product-service-terms-fields';
 import { ProductSpecFields } from '@/components/products/product-spec-fields';
 import { ProductUnitPricingFields } from '@/components/products/product-unit-pricing-fields';
 import {
@@ -50,6 +51,7 @@ import {
   fromMinorUnits,
   productCategoryOptions,
   productControlsWithErrors,
+  productTypesForCategory,
   specErrorsOf,
   stockStatusChoices,
   stockVocabularyForCategory,
@@ -85,7 +87,18 @@ export function ProductEditor({
   // The stock box follows the category: a court is Open or Fully booked, a
   // jar of honey In stock or Out of stock (TASK-275).
   const [categoryId, setCategoryId] = useState(product?.categoryId ?? '');
-  const vocabulary = stockVocabularyForCategory(categories, categoryId);
+  // TASK-296: the type as chosen (the type box clears one the category no
+  // longer offers); a service asks a duration and a price type instead of a
+  // unit price, and is booked rather than stocked.
+  const [typeId, setTypeId] = useState(product?.productTypeId ?? '');
+  const chosenType =
+    productTypes === undefined
+      ? undefined
+      : productTypesForCategory(productTypes, categories, categoryId).find(
+          (type) => type.id === typeId,
+        );
+  const isService = chosenType?.kind === 'service';
+  const vocabulary = stockVocabularyForCategory(categories, categoryId, chosenType?.kind);
   const stock = stockStatusChoices(vocabulary, product?.stockStatus ?? null);
   // TASK-293: the unit price preview reads the price and currency as typed.
   const [priceText, setPriceText] = useState(fromMinorUnits(product?.priceMinor ?? null));
@@ -159,6 +172,11 @@ export function ProductEditor({
       ],
     ),
   );
+  // TASK-296: publishing a service without its duration names that box.
+  const serviceRequired =
+    state !== undefined &&
+    !state.ok &&
+    state.fieldErrors.some((error) => error.code === 'service_terms_required');
   const shown =
     state !== undefined && !state.ok && (flagged.length > 0 || specErrors.size > 0)
       ? { ...state, message: t('errors.summary') }
@@ -238,12 +256,22 @@ export function ProductEditor({
         />
       </div>
 
-      <ProductUnitPricingFields
-        saved={product?.unitPricing ?? null}
-        priceText={priceText}
-        currencyText={currencyText}
-        error={errorFor('unitPricing')}
-      />
+      {/* TASK-296: a service has no unit price; it has a duration and a price type. */}
+      {isService ? (
+        <ProductServiceTermsFields
+          saved={product?.serviceTerms ?? null}
+          priceText={priceText}
+          currencyText={currencyText}
+          error={serviceRequired ? t('errors.serviceTermsRequired') : errorFor('serviceTerms')}
+        />
+      ) : (
+        <ProductUnitPricingFields
+          saved={product?.unitPricing ?? null}
+          priceText={priceText}
+          currencyText={currencyText}
+          error={errorFor('unitPricing')}
+        />
+      )}
 
       <CategorySearchSelect
         key={product?.categoryId ?? ''}
@@ -271,6 +299,7 @@ export function ProductEditor({
           savedSpecs={product?.specs ?? []}
           typeError={errorFor('productTypeId')}
           specErrors={specErrors}
+          onTypeChosen={setTypeId}
         />
       )}
 
@@ -301,7 +330,9 @@ export function ProductEditor({
         key={vocabulary}
         name="stockStatus"
         label={vocabulary === 'booking' ? t('availability') : t('stock')}
-        {...(vocabulary === 'booking' ? { hint: t('availabilityHint') } : {})}
+        {...(vocabulary === 'booking'
+          ? { hint: isService ? t('availabilityHintService') : t('availabilityHint') }
+          : {})}
         defaultValue={stock.selected}
         options={stock.options.map((value) => ({
           value,

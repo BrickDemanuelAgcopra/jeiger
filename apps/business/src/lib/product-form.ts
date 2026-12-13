@@ -22,6 +22,7 @@
  */
 
 import {
+  ProductServiceTermsSchema,
   ProductSpecValuesSchema,
   ProductUnitPricingSchema,
   ProductUnitSchema,
@@ -32,11 +33,12 @@ import {
   StockStatusSchema,
   fileableProductCategories,
   stockStatusInVocabulary,
-  stockVocabularyOfRoot,
+  stockVocabularyFor,
   type Category,
   type FieldError,
   type ProductSpecValue,
   type ProductType,
+  type ProductTypeKind,
   type StockStatus,
   type StockVocabulary,
 } from '@jeiger/contracts';
@@ -72,6 +74,9 @@ export const ProductWriteSchema = z
     // (`too_many_variant_axes`); the editor never offers a third.
     variantAxes: z.array(ProductVariantAxisSchema).nullable().optional(),
     variants: z.array(ProductVariantWriteSchema).optional(),
+    // TASK-296 · `BIZ-12` E: a service's duration and price type. A range's
+    // maximum against the price is the API's (`validateServiceTerms`).
+    serviceTerms: ProductServiceTermsSchema.nullable().optional(),
   })
   .strict();
 export type ProductWrite = z.infer<typeof ProductWriteSchema>;
@@ -122,6 +127,7 @@ export function parseProductForm(form: FormData): Record<string, unknown> {
     if (productTypeId !== null) write['specs'] = parseSpecFields(form);
   }
   if (form.has('unitMeasureValue')) write['unitPricing'] = parseUnitPricingFields(form);
+  if (form.has('serviceDuration')) write['serviceTerms'] = parseServiceTermsFields(form);
   if (form.has(VARIANTS_FIELD)) Object.assign(write, parseVariantsField(form));
 
   // Repeated `images` fields, in the order the gallery editor listed them —
@@ -155,6 +161,34 @@ export function parseUnitPricingFields(form: FormData): Record<string, unknown> 
       ? defaultUnitBase(known.data)
       : { value: unitNumber(baseValue), unit: text('unitBaseUnit') };
   return { measure: { value: unitNumber(measureValue), unit: measureUnit }, base };
+}
+
+/**
+ * A service's boxes as the API's `serviceTerms` (TASK-296): an empty Duration
+ * is `null` (no terms), an empty "up to" is one length, the maximum price is
+ * read only for a range and in minor units, and a box that does not parse is
+ * sent as `NaN`, so the schema refuses it at its own path.
+ */
+export function parseServiceTermsFields(form: FormData): Record<string, unknown> | null {
+  const text = (name: string): string => String(form.get(name) ?? '').trim();
+  const duration = text('serviceDuration');
+  if (duration === '') return null;
+  const durationMax = text('serviceDurationMax');
+  const priceType = text('servicePriceType') || 'fixed';
+  const priceMax = text('servicePriceMax');
+  const priceMaxMinor =
+    priceType !== 'range' || priceMax === '' ? null : (toMinorUnits(priceMax) ?? Number.NaN);
+  return {
+    durationMinutes: wholeNumber(duration),
+    durationMaxMinutes: durationMax === '' ? null : wholeNumber(durationMax),
+    priceType,
+    priceMaxMinor,
+  };
+}
+
+function wholeNumber(value: string): number {
+  const parsed = Number(value.replace(/,/gu, ''));
+  return Number.isFinite(parsed) ? parsed : Number.NaN;
 }
 
 function unitNumber(value: string): number {
@@ -370,6 +404,7 @@ export const PRODUCT_CONTROLS = [
   'images',
   'productTypeId',
   'unitPricing',
+  'serviceTerms',
   'variantAxes',
   'variants',
 ] as const;
@@ -467,6 +502,8 @@ export function narrowCategoryOptions<T extends { readonly value: string; readon
 export function stockVocabularyForCategory(
   categories: readonly Category[],
   categoryId: string | null,
+  /** TASK-296: a service-kind type is booked whatever its root. */
+  kind?: ProductTypeKind | null,
 ): StockVocabulary {
   const byId = new Map(categories.map((category) => [category.id, category]));
   let current = categoryId === null || categoryId === '' ? undefined : byId.get(categoryId);
@@ -478,8 +515,9 @@ export function stockVocabularyForCategory(
   ) {
     current = byId.get(current.parentId);
   }
-  return stockVocabularyOfRoot(
+  return stockVocabularyFor(
     current !== undefined && current.parentId === null ? current.slug : null,
+    kind,
   );
 }
 

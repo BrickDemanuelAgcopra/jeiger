@@ -6019,6 +6019,12 @@
       "noneAvailable": "Ahora mismo no hay ninguna opción disponible.",
       "giftUnavailable": "Esta opción no se puede regalar ahora. Elige otra."
     },
+    "service": {
+      "from": "desde",
+      "minutes": "min",
+      "hours": "h",
+      "book": "Reservar"
+    },
     "stock": {
       "inStock": "Disponible",
       "outOfStock": "Agotado",
