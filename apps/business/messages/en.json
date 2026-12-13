@@ -48,7 +48,8 @@
     "affiliateLinks": "Affiliate links",
     "dataLicensing": "Data licensing",
     "brands": "White-label brands",
-    "sdk": "SDK licences"
+    "sdk": "SDK licences",
+    "permits": "Permits"
   },
   "auth": {
     "title": "Sign in",
@@ -370,7 +371,8 @@
       "skuOf": "SKU of {variant}",
       "photoOf": "Photo of {variant}",
       "fromHint": "Cards show the lowest price as \"from\", and the product is in stock while any combination is."
-    }
+    },
+    "permitRequiredLink": "Go to Permits"
   },
   "venue": {
     "title": "Venue",
@@ -6246,5 +6248,45 @@
     "more": "{count, plural, one {# more — type more to narrow it down} other {# more — type more to narrow them down}}",
     "chosen": "Chosen categories",
     "remove": "Remove {path}"
+  },
+  "permits": {
+    "title": "Permits",
+    "subtitle": "Seller permits JEIGER checks before products that need them can be published.",
+    "section": "Permits",
+    "sellerPermits": "Seller permits",
+    "fileSeller": "File a seller permit",
+    "empty": "No seller permits filed yet.",
+    "noneForType": "This product's type needs no permit.",
+    "blocks": "This product can't be published until these permits are approved and current: {kinds}.",
+    "required": "Required",
+    "optional": "Optional",
+    "kind": "Permit",
+    "number": "Permit number",
+    "numberHint": "As printed on the permit, e.g. FR-123456.",
+    "expiresOn": "Expiry date",
+    "expiresOnHint": "The permit is valid through this day.",
+    "expiresOnShort": "valid through {date}",
+    "proofs": "Proof (photo or scan)",
+    "proofsHint": "Add 1 to {max} photos or scans of the permit. PDF files are not accepted.",
+    "proofsAdded": "{count, plural, one {# proof added} other {# proofs added}} (up to {max}).",
+    "proofsClear": "Remove the proofs",
+    "proofLink": "Proof {number}",
+    "file": "Submit for review",
+    "fileNew": "File this permit",
+    "fileAgain": "File a renewal or a correction",
+    "filed": "Submitted. JEIGER reviews permits in a few business days.",
+    "withdraw": "Withdraw",
+    "withdrawn": "{count, plural, =0 {Withdrawn.} one {Withdrawn. # product went back to draft.} other {Withdrawn. # products went back to draft.}}",
+    "rejectedBecause": "Rejected: {note}",
+    "sellerLevel": "A seller permit is filed once for the business.",
+    "sellerLevelLink": "Open the business Permits page",
+    "chips": {
+      "not_filed": "Not filed",
+      "reviewing": "In review",
+      "approved": "Approved",
+      "expired": "Expired",
+      "rejected": "Rejected",
+      "cancelled": "Withdrawn"
+    }
   }
 }

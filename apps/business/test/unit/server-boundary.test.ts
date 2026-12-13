@@ -230,6 +230,8 @@ describe("'use server' modules", () => {
         // P101e · the organization console, and a listing leaving its organization.
         'actions/organization-ads.actions.ts',
         'actions/organization.actions.ts',
+        // TASK-295 · seller permits (business.edit) and product certifications (product.manage).
+        'actions/permit.actions.ts',
         'actions/product.actions.ts',
         /*
          * P83d's. The second module here that does not call `authorise`, and

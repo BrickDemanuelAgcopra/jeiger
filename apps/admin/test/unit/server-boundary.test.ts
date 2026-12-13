@@ -272,6 +272,8 @@ describe("'use server' modules", () => {
          */
         'actions/official-events.actions.ts',
         'actions/page-moderation.actions.ts',
+        // TASK-295 · Businesses ▸ Products ▸ Permits: approve or reject a permit.
+        'actions/permits.actions.ts',
         'actions/profiles.actions.ts',
         // P83d · Content ▸ Q&A's two removals.
         'actions/qa.actions.ts',

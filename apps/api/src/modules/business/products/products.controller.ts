@@ -98,6 +98,7 @@ import { ProductTypeService } from './product-type.service.js';
 import { ProductVariantService } from './product-variant.service.js';
 import { ProductRejectedError, ProductService } from './product.service.js';
 import { toProductResponse } from './product.presenter.js';
+import { ProductPermitService } from './product-permit.service.js';
 
 /**
  * The slice of the request this reads — the shape `EntitlementRequest` uses.
@@ -124,6 +125,8 @@ export class ProductsController {
     @Optional() private readonly types?: ProductTypeService,
     /** TASK-294 · the variant pickers' data, and "from ₱X" on a grid; absent in a hand-built test. */
     @Optional() private readonly variants?: ProductVariantService,
+    /** TASK-295 · the Permits line (kind and number, never a proof); absent in a hand-built test. */
+    @Optional() private readonly permits?: ProductPermitService,
   ) {}
 
   /**
@@ -203,19 +206,22 @@ export class ProductsController {
   ): Promise<ProductViewResponse> {
     return translate(async () => {
       const product = toProductResponse(await this.products.getPublic(params.productId));
-      const [view, venueKind, specs, variants] = await Promise.all([
+      const [view, venueKind, specs, variants, permits] = await Promise.all([
         this.actions.viewFor(product.id, request.user ?? null),
         this.venueKinds?.kindOf(product.businessId) ?? Promise.resolve(null),
         this.types?.specsFor(product.id) ?? Promise.resolve({}),
         this.variants?.variantsFor(product.id) ?? Promise.resolve({}),
+        this.permits?.publicPermitsFor(product.id) ?? Promise.resolve([]),
       ]);
       // TASK-251b (q1479): a venue's page offers Host a Party / Get a Friendly Game Going.
+      // TASK-295: the approved, unexpired permits as kind, number and issuer — never a proof.
       return {
         ...product,
         ...specs,
         ...variants,
         ...view,
         ...(venueKind === null ? {} : { venueKind }),
+        ...(permits.length === 0 ? {} : { permits }),
       };
     });
   }

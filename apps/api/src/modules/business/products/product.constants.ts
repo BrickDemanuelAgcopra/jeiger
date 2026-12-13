@@ -81,8 +81,15 @@ export const PRODUCT_AUDIT_ACTIONS = {
   update: 'product.update',
   status: 'product.status',
   feature: 'product.feature',
+  /** TASK-295: a business filed, replaced or withdrew a permit. */
+  permitFile: 'product.permit.file',
+  permitCancel: 'product.permit.cancel',
+  /** TASK-295: an administrator approved or rejected one. */
+  permitDecide: 'product.permit.decide',
 } as const;
 
 export const PRODUCT_ENTITY_TYPES = {
   product: 'product',
+  /** TASK-295: a row of `business_permits` or `product_permits`. */
+  permit: 'permit',
 } as const;

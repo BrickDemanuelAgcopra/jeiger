@@ -65,6 +65,8 @@ const ALLOWED_OWNER_TYPES: ReadonlySet<MediaOwnerType> = new Set<MediaOwnerType>
   'network',
   // TASK-282: the venue's QR code for payment by QR (its editors attach).
   'venue_payment',
+  // TASK-295: a permit's proof files, private to the business and the reviewers.
+  'permit',
 ]);
 
 /** An upload is slower than a read and a timeout mid-transfer loses the file. */

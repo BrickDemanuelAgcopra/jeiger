@@ -24,6 +24,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 
 import { QueryArray } from '../../../../common/decorators/query-array.decorator.js';
+import { PublicPermitResponse } from './product-permit.dto.js';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -709,6 +710,13 @@ export class ProductViewResponse extends ProductResponse {
     description: 'TASK-251b: the listing is a venue — hospitality or sport. Absent otherwise.',
   })
   venueKind?: VenueKind;
+  @ApiPropertyOptional({
+    type: () => [PublicPermitResponse],
+    description:
+      'TASK-295: the approved, unexpired permits its type lists (seller and product level) — ' +
+      'kind, number and issuer, never a proof.',
+  })
+  permits?: PublicPermitResponse[];
 }
 
 export class ProductLikeResponse {

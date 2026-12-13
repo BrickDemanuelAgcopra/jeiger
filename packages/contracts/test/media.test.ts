@@ -64,6 +64,8 @@ describe('the closed sets', () => {
       'group',
       // P100a: a Pro Network's logo and header (§27) — public, like a group's.
       'network',
+      // TASK-295: a permit's proof files — private.
+      'permit',
       'product',
       'profile',
       'review',

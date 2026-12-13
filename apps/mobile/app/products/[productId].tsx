@@ -38,6 +38,7 @@ import {
   type EventOccasion,
   type FeatureKey,
   DEFAULT_RATING_SCALE_MAX,
+  formatPermit,
   formatProductSpec,
   formatUnitPrice,
   initialVariantSelection,
@@ -331,8 +332,11 @@ export default function ProductScreen() {
           </GlassSurface>
         ) : null}
 
-        {/* TASK-292 (`BIZ-12`): the type's answered fields, in field order. */}
-        {item.specs === undefined || item.specs.length === 0 ? null : (
+        {/*
+         * TASK-292 (`BIZ-12`): the type's answered fields, in field order.
+         * TASK-295: and a Permits line — kind and number, never a proof.
+         */}
+        {(item.specs ?? []).length === 0 && (item.permits ?? []).length === 0 ? null : (
           <GlassSurface>
             <View style={{ gap: theme.space[2] }} testID="product-specifications">
               <Text
@@ -341,7 +345,7 @@ export default function ProductScreen() {
               >
                 Specifications
               </Text>
-              {item.specs.map((spec) => (
+              {(item.specs ?? []).map((spec) => (
                 <View
                   key={spec.key}
                   style={{ flexDirection: 'row', gap: theme.space[3] }}
@@ -357,6 +361,30 @@ export default function ProductScreen() {
                   </Text>
                 </View>
               ))}
+              {(item.permits ?? []).length === 0 ? null : (
+                <View
+                  style={{ flexDirection: 'row', gap: theme.space[3] }}
+                  testID="product-permits"
+                >
+                  <Text
+                    style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted, flex: 2 }}
+                  >
+                    Permits
+                  </Text>
+                  <View style={{ flex: 3, gap: theme.space[1] }}>
+                    {(item.permits ?? []).map((permit) => (
+                      <Text
+                        key={`${permit.kind}-${permit.number}`}
+                        accessibilityLabel={`${formatPermit(permit)}, ${permit.issuer}`}
+                        style={{ ...theme.type.bodySm, color: theme.colors.foreground }}
+                        testID={`product-permit-${permit.kind}`}
+                      >
+                        {formatPermit(permit)}
+                      </Text>
+                    ))}
+                  </View>
+                </View>
+              )}
             </View>
           </GlassSurface>
         )}

@@ -71,6 +71,7 @@ import { BusinessService } from '../listing/business.service.js';
 import { PRODUCT_OWNER_TYPE } from './product-media-owner.contributor.js';
 import { PRODUCT_AUDIT_ACTIONS, PRODUCT_ENTITY_TYPES } from './product.constants.js';
 import { ProductEvents } from './product.events.js';
+import { ProductPermitService } from './product-permit.service.js';
 import { ProductTypeService } from './product-type.service.js';
 import { ProductVariantService, type SaleVariant } from './product-variant.service.js';
 import { ProductStore, type ProductListFilter } from './product.store.js';
@@ -121,6 +122,11 @@ export class ProductService {
      * hand-built test, where a write carries none.
      */
     @Optional() private readonly variants?: ProductVariantService,
+    /**
+     * TASK-295 · the permits a product's type requires (PDD §8.15 D), asked at
+     * publishing. Absent in a hand-built test, where no type requires any.
+     */
+    @Optional() private readonly permits?: ProductPermitService,
   ) {}
 
   /**
@@ -454,6 +460,11 @@ export class ProductService {
     const updated = await this.dataSource.transaction(async (manager) => {
       if (specPlan !== undefined) await this.types?.apply(manager, productId, specPlan);
       if (variantPlan !== undefined) await this.variants?.apply(manager, productId, variantPlan);
+      // TASK-295: a live product moved to a type that requires permits must
+      // already hold them, or the edit would publish it without them.
+      if (specPlan?.typeChanged === true && (row.status ?? existing.status) === 'active') {
+        await this.permits?.assertPublishable(productId, manager);
+      }
       const saved = await this.store.update(productId, row, manager);
       if (saved !== undefined) {
         await this.recordChange(
@@ -563,6 +574,8 @@ export class ProductService {
     const existing = await this.get(productId);
     // TASK-292: no product goes live while a required specification is empty.
     if (status === 'active') await this.types?.assertPublishable(productId, options.manager);
+    // TASK-295: nor while a required permit is not approved, or has expired (`permit_required`).
+    if (status === 'active') await this.permits?.assertPublishable(productId, options.manager);
 
     const patch: Partial<ProductRow> = { status };
     // Property 2 of the migration, applied before the database has to: a

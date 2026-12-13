@@ -98,6 +98,14 @@ export const MEDIA_OWNER_TYPES = [
    * the venue's team see a receipt — always through a short-lived signed URL.
    */
   'venue_payment',
+  /*
+   * TASK-295 · `BIZ-12` D. A permit's proof files (an FDA LTO, a CPR). The owner
+   * id is the business, for a seller permit and a product certification alike;
+   * its editors and catalogue managers attach. Never public: the business's own
+   * team and administrators reviewing permits see them, always through a
+   * short-lived signed URL, and the shopper's product page never carries one.
+   */
+  'permit',
 ] as const;
 
 export const MediaOwnerTypeSchema = z.enum(MEDIA_OWNER_TYPES);

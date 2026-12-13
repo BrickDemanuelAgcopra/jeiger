@@ -340,3 +340,28 @@ describe('the product screen’s variants (TASK-294)', () => {
     expect(screen.getByText('No option is available right now.')).toBeOnTheScreen();
   });
 });
+
+describe('the product screen’s Permits line (TASK-295)', () => {
+  it('lists each permit as its kind and number, never a proof', async () => {
+    mockDiscovery.product.mockResolvedValue(
+      view({
+        permits: [
+          {
+            kind: 'fda_cpr',
+            label: 'FDA CPR',
+            number: 'FR-123456',
+            issuer: 'Food and Drug Administration',
+          },
+        ],
+      }),
+    );
+    await draw();
+    expect(screen.getByTestId('product-specifications')).toBeOnTheScreen();
+    expect(screen.getByTestId('product-permits')).toHaveTextContent('PermitsFDA CPR · FR-123456');
+  });
+
+  it('draws no Permits line when the read carries none', async () => {
+    await draw();
+    expect(screen.queryByTestId('product-permits')).toBeNull();
+  });
+});

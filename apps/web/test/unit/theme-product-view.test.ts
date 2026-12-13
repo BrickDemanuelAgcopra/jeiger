@@ -92,6 +92,20 @@ describe('a Theme read of the product view (q1292)', () => {
     ).toBe(false);
   });
 
+  it('takes a read with its permits, and refuses a proof riding on one (TASK-295)', () => {
+    const permit = {
+      kind: 'fda_cpr',
+      label: 'FDA CPR',
+      number: 'FR-123456',
+      issuer: 'Food and Drug Administration',
+    };
+    expect(ThemeProductSchema.safeParse({ ...PRODUCT, permits: [permit] }).success).toBe(true);
+    expect(
+      ThemeProductSchema.safeParse({ ...PRODUCT, permits: [{ ...permit, proofMediaIds: [] }] })
+        .success,
+    ).toBe(false);
+  });
+
   it('still refuses a field nobody named', () => {
     expect(ThemeProductSchema.safeParse({ ...PRODUCT, surprise: 1 }).success).toBe(false);
   });

@@ -402,3 +402,18 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   that hand-list its migrations are unchanged. A choice a public page makes is **the address** (`?variant=`):
   pickers are links, the server draws the chosen child's price and photo, and an option no buyable child goes
   through is disabled with a sentence.
+- **A reviewed record that gates publishing, its private evidence, and a daily sweep (`business/products` permits,
+  TASK-295).** A precondition an administrator must approve (a permit) is its own row per level (`business_permits`,
+  `product_permits`) with `reviewing → approved | rejected` and the owner's `cancelled`, every move one conditional
+  `UPDATE … WHERE status = ANY(from)` in a CTE (two reviewers, or a review and a withdrawal, reduce to one winner), and
+  **one pure contracts rule** (`permitBlocks`) that the publish refusal (422 `permit_required` with `missing`/`expired`),
+  the dashboard's section and the sweep all ask. Evidence files are a **private media owner type** owned by the parent
+  that exists before the row (`permit` → the business), checked at filing through `MEDIA_EVIDENCE.describe` (owner,
+  kind, not rejected) and shown only through `reviewUrls` on the owner's and the reviewer's reads — a public read is a
+  separate projection with no field that could carry one. When enforcement must move rows **through the service that
+  asks the rule** (`ProductService.setStatus` → `ProductPermitService.assertPublishable`), put the mover in a third
+  service (`PermitEnforcementService`) or DI cycles. A daily pass that needs no queue of its own rides the queue its
+  module's worker already drains **as a named job** (`product-permit-sweep` on `product-stats`, the processor
+  dispatching on `job.name`) with a cron config row and a boot-time `upsertJobScheduler` provider in the worker-only
+  list — no new queue name, Helm list or KEDA trigger. A `date` column is read as `to_char(…, 'YYYY-MM-DD')`, never
+  through the driver's `Date` at local midnight, and "valid through" is `expires_on >= today` on the UTC day.

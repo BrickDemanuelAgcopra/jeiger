@@ -36,7 +36,7 @@
  * supports. `applyDailyCounts` clamps the totals at zero.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Processor } from '@nestjs/bullmq';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -47,6 +47,8 @@ import { CassandraService } from '../../../infra/cassandra/cassandra.service.js'
 import { JeigerWorkerHost } from '../../../infra/queue/base.processor.js';
 import type { QueueName } from '../../../infra/queue/queue.constants.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
+import { PermitEnforcementService, type PermitSweepResult } from './permit-enforcement.service.js';
+import { PERMIT_SWEEP_JOB } from './product-permit.jobs.js';
 import { PRODUCT_COUNTER_FIELDS } from './product.constants.js';
 import { ProductStore, ZERO_COUNTS, type DailyCounts } from './product.store.js';
 
@@ -67,7 +69,10 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/u;
 
 @Injectable()
 @Processor('product-stats')
-export class ProductStatsProcessor extends JeigerWorkerHost<ProductStatsJob, ProductStatsResult> {
+export class ProductStatsProcessor extends JeigerWorkerHost<
+  ProductStatsJob | undefined,
+  ProductStatsResult | PermitSweepResult
+> {
   protected readonly queue: QueueName = 'product-stats';
 
   constructor(
@@ -75,12 +80,30 @@ export class ProductStatsProcessor extends JeigerWorkerHost<ProductStatsJob, Pro
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly cassandra: CassandraService,
     private readonly store: ProductStore,
+    /**
+     * TASK-295 · the daily permit sweep rides this queue (`product-permit.jobs.ts`).
+     * Absent in a hand-built test, which enqueues no sweep.
+     */
+    @Optional() private readonly permits?: PermitEnforcementService,
   ) {
     super(queues);
   }
 
-  protected async handle(job: Job<ProductStatsJob>): Promise<ProductStatsResult> {
-    const { productId, day } = job.data;
+  protected async handle(
+    job: Job<ProductStatsJob | undefined>,
+  ): Promise<ProductStatsResult | PermitSweepResult> {
+    if (job.name === PERMIT_SWEEP_JOB) {
+      // Idempotent: a redelivered run finds nothing live left to move, and each
+      // notice is keyed by its permit and day.
+      if (this.permits === undefined) {
+        throw new UnrecoverableError(
+          `${PERMIT_SWEEP_JOB} reached a worker with no permit service.`,
+        );
+      }
+      return this.permits.sweep(new Date());
+    }
+
+    const { productId, day } = job.data ?? { productId: undefined, day: undefined };
 
     // A malformed payload is a producer bug, not a transient failure, and four
     // more attempts will not fix it. `UnrecoverableError` sends it straight to

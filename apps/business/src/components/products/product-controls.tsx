@@ -27,6 +27,7 @@
 
 import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
+import { PERMIT_REQUIRED } from '@jeiger/contracts';
 import { Badge, Button } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
@@ -64,7 +65,17 @@ export function ProductStatusControls({
       <Button type="submit" size="sm" variant="secondary" loading={pending}>
         {next === 'active' ? t('publish') : t('unpublish')}
       </Button>
-      <FormMessage state={state} />
+      {state?.ok === false && state.code === PERMIT_REQUIRED ? (
+        // TASK-295: the API's sentence names the kinds; this points at where to file them.
+        <p role="alert" className="text-sm text-danger" data-testid="publish-permit-required">
+          {state.message}{' '}
+          <a className="text-link underline underline-offset-2" href="#permits">
+            {t('permitRequiredLink')}
+          </a>
+        </p>
+      ) : (
+        <FormMessage state={state} />
+      )}
     </form>
   );
 }

@@ -342,7 +342,8 @@
     "service_project",
     "cms",
     "network",
-    "venue_payment"
+    "venue_payment",
+    "permit"
   ],
   "MEDIA_STATUSES": ["pending", "approved", "rejected"],
   "MEETUP_GUEST_STATUSES": [
@@ -973,5 +974,15 @@
     "boolean"
   ],
   "PRODUCT_UNITS": ["mg", "g", "kg", "ml", "cl", "l", "ct"],
-  "PRODUCT_VARIANT_STATUSES": ["active", "archived"]
+  "PRODUCT_VARIANT_STATUSES": ["active", "archived"],
+  "PERMIT_KINDS": [
+    "fda_lto",
+    "mayors_permit",
+    "fda_cpr",
+    "fda_cpn",
+    "nmis_meat",
+    "dti_ps_icc",
+    "ntc_registration"
+  ],
+  "PERMIT_STATUSES": ["reviewing", "approved", "rejected", "cancelled"]
 }

@@ -6905,6 +6905,50 @@
       }
     }
   },
+  "/api/v1/admin/permits": {
+    "get": {
+      "operationId": "AdminProductPermitsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:kind?:string",
+        "query:level?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:AdminPermitPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/permits/{level}/{permitId}": {
+    "patch": {
+      "operationId": "AdminProductPermitsController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:level!:string",
+        "path:permitId!:string"
+      ],
+      "requestBody": "application/json:DecidePermitDto!",
+      "responses": {
+        "200": "application/json:PermitResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/plans": {
     "get": {
       "operationId": "AdminPlansController_list_v1",
@@ -13531,6 +13575,61 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/permits": {
+    "get": {
+      "operationId": "BusinessPermitsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PermitListResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessPermitsController_file_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:FilePermitDto!",
+      "responses": {
+        "201": "application/json:PermitResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/permits/{permitId}": {
+    "delete": {
+      "operationId": "BusinessPermitsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:permitId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PermitCancelResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/portfolio": {
     "post": {
       "operationId": "BusinessPageController_createAlbum_v1",
@@ -13796,6 +13895,65 @@
         "200": "application/json:ProductResponse",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/products/{productId}/permits": {
+    "get": {
+      "operationId": "ProductPermitsController_state_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:ProductPermitStateResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "ProductPermitsController_file_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:productId!:string"
+      ],
+      "requestBody": "application/json:FilePermitDto!",
+      "responses": {
+        "201": "application/json:PermitResponse",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "422": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/products/{productId}/permits/{permitId}": {
+    "delete": {
+      "operationId": "ProductPermitsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:permitId!:string",
+        "path:productId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PermitCancelResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

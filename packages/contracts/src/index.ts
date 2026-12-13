@@ -128,6 +128,8 @@ export * from './product-unit-price.js';
 // TASK-294 · `BIZ-12` C: variant axes and combinations (PDD §8.15 C).
 export * from './product-variant-axes.js';
 export * from './product-variants.js';
+// TASK-295 · `BIZ-12` D: permits patterned on Shopee (PDD §8.15 D).
+export * from './product-permits.js';
 export * from './feed.js';
 export * from './search.js';
 export * from './search-discovery.js';

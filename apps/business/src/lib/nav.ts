@@ -60,6 +60,7 @@ export const BUILT_TASKS: readonly NavTask[] = [
   'TASK-106r',
   'TASK-107f',
   'TASK-107k',
+  'TASK-295',
 ];
 
 export const THIS_TASK = 'TASK-033' satisfies NavTask;
@@ -221,6 +222,20 @@ const SECTIONS: readonly NavSource[] = [
     segment: 'verification',
     messageKey: 'nav.verification',
     permission: 'permission.business.edit',
+  },
+  /*
+   * TASK-295 · `BIZ-12` D: the seller permits (FDA LTO, Mayor's permit) a
+   * business files once, beside its verification, over
+   * `/businesses/:id/permits` — every route of which asks
+   * `permission.business.edit`. A product's own certifications are on its
+   * editor, under the catalogue's permission.
+   */
+  {
+    label: 'Permits',
+    segment: 'permits',
+    messageKey: 'nav.permits',
+    permission: 'permission.business.edit',
+    task: 'TASK-295',
   },
   {
     label: 'Billing',

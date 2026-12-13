@@ -9,7 +9,14 @@
 import { csrfHeader } from '@/lib/client/csrf-client';
 
 export type MediaOwnerKind =
-  'business' | 'product' | 'conversation' | 'group' | 'network' | 'venue_payment';
+  | 'business'
+  | 'product'
+  | 'conversation'
+  | 'group'
+  | 'network'
+  | 'venue_payment'
+  // TASK-295: a permit's proof files.
+  | 'permit';
 
 export interface UploadPayload {
   readonly id?: string;

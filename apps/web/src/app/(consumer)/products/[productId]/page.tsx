@@ -30,6 +30,7 @@ import {
   AD_UNIT_PARAM,
   adUnitParamOf,
   allow,
+  formatPermit,
   formatProductSpec,
   formatUnitPrice,
   IdSchema,
@@ -321,8 +322,11 @@ export default async function ProductPage({
             </section>
           )}
 
-          {/* TASK-292 (`BIZ-12`): the type's answered fields, in field order. */}
-          {product.specs === undefined || product.specs.length === 0 ? null : (
+          {/*
+           * TASK-292 (`BIZ-12`): the type's answered fields, in field order.
+           * TASK-295: and a Permits line — kind and number, issuer beside it, never a proof.
+           */}
+          {(product.specs ?? []).length === 0 && (product.permits ?? []).length === 0 ? null : (
             <section
               aria-labelledby="product-specifications"
               className="flex flex-col gap-2"
@@ -332,7 +336,7 @@ export default async function ProductPage({
                 {t('specifications')}
               </h2>
               <dl className="flex flex-col gap-1.5">
-                {product.specs.map((spec) => (
+                {(product.specs ?? []).map((spec) => (
                   <div key={spec.key} className="grid gap-x-4 sm:grid-cols-[minmax(0,14rem)_1fr]">
                     <dt className="text-foreground-muted">{spec.label}</dt>
                     <dd>
@@ -340,6 +344,24 @@ export default async function ProductPage({
                     </dd>
                   </div>
                 ))}
+                {(product.permits ?? []).length === 0 ? null : (
+                  <div
+                    className="grid gap-x-4 sm:grid-cols-[minmax(0,14rem)_1fr]"
+                    data-testid="product-permits"
+                  >
+                    <dt className="text-foreground-muted">{t('permits')}</dt>
+                    <dd>
+                      <ul className="flex flex-col gap-0.5">
+                        {(product.permits ?? []).map((permit) => (
+                          <li key={`${permit.kind}-${permit.number}`}>
+                            {formatPermit(permit)}
+                            <span className="text-foreground-muted"> · {permit.issuer}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </dd>
+                  </div>
+                )}
               </dl>
             </section>
           )}

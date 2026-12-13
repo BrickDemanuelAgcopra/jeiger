@@ -12,7 +12,7 @@
  */
 
 import type { Metadata } from 'next';
-import type { MediaView } from '@jeiger/contracts';
+import { permitToday, type MediaView } from '@jeiger/contracts';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { Button, glassFrames } from '@jeiger/ui';
@@ -27,11 +27,13 @@ import {
 } from '@/components/products/product-controls';
 import { ProductEditor } from '@/components/products/product-editor';
 import { ProductPhotos, type ProductPhoto } from '@/components/products/product-photos';
+import { ProductPermitsSection } from '@/components/permits/permit-forms';
 import { archiveProductAction } from '@/actions/product.actions';
 import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
 import { productGallery, thumbnailUrl } from '@/lib/server/media';
 import { membership } from '@/lib/server/memberships';
+import { productPermitState } from '@/lib/server/permits';
 import { product, productStats, productTypes } from '@/lib/server/products';
 import { productCategories } from '@/lib/server/taxonomy';
 
@@ -52,20 +54,23 @@ export default async function ProductPage({
   const { businessId, productId } = await params;
   // Set by the create screen when a photo chosen there did not upload (TASK-276).
   const photosFailed = (await searchParams).photos === 'failed';
-  const [mine, t, tApp] = await Promise.all([
+  const [mine, t, tApp, tPermits] = await Promise.all([
     membership(businessId),
     getTranslations('products'),
     getTranslations('app'),
+    getTranslations('permits'),
   ]);
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
 
-  const [row, stats, categories, gallery, types] = await Promise.all([
+  const [row, stats, categories, gallery, types, permits] = await Promise.all([
     product(businessId, productId),
     productStats(businessId, productId),
     productCategories(),
     productGallery(productId),
     productTypes(),
+    // TASK-295: the permits the product's type lists and what blocks publishing.
+    productPermitState(businessId, productId),
   ]);
 
   if (!row.ok) {
@@ -142,6 +147,24 @@ export default async function ProductPage({
           <ReadNotice reason={categories.reason} />
         )}
       </Panel>
+
+      {/* TASK-295 · `BIZ-12` D: the permit refusal on Publish points here. */}
+      <section id="permits" aria-label={tPermits('section')}>
+        <Panel title={tPermits('section')}>
+          {permits.ok ? (
+            <ProductPermitsSection
+              businessId={businessId}
+              productId={productId}
+              state={permits.data}
+              today={permitToday(new Date())}
+              sellerPermitsHref={businessPath(businessId, 'permits')}
+              csrfField={<CsrfField />}
+            />
+          ) : (
+            <ReadNotice reason={permits.reason} />
+          )}
+        </Panel>
+      </section>
 
       <Panel title={t('stats')}>
         {stats.ok ? (

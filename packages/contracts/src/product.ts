@@ -43,6 +43,7 @@
 import { z } from 'zod';
 import { VenueKindSchema } from './event-occasions.js';
 import { MAX_PAGE_SIZE } from './pagination.js';
+import { PublicPermitSchema } from './product-permits.js';
 import { ProductSpecSchema, ProductSpecValuesSchema } from './product-specs.js';
 import { ProductUnitPricingSchema } from './product-unit-price.js';
 import { ProductVariantAxesSchema, ProductVariantAxisSchema } from './product-variant-axes.js';
@@ -411,6 +412,12 @@ export const ProductSchema = z
      */
     variantAxes: ProductVariantAxesSchema.optional(),
     variants: z.array(ProductVariantSchema).optional(),
+    /**
+     * TASK-295 (PDD §8.15 D): the approved, unexpired permits the product's type
+     * lists — seller and product level — as a shopper sees them: kind, number,
+     * issuer, never a proof. The public single read only.
+     */
+    permits: z.array(PublicPermitSchema).optional(),
   })
   .strict();
 export type Product = z.infer<typeof ProductSchema>;

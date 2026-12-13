@@ -810,6 +810,44 @@ const businessTemplates = [
     placeholder: false,
   }),
   /*
+   * TASK-295 (`BIZ-12` D; PDD §8.15 D, PRD §12 q1500): a permit's review and its
+   * expiry, told to the business's owner and to whoever filed it. Catalogued
+   * with no copy yet — seeded off and empty, the copy written through
+   * `/admin/notifications/templates`.
+   */
+  define({
+    key: 'business.permit_approved',
+    category: 'business',
+    description: 'An administrator approved a permit the business filed (FDA, DTI, NTC…).',
+    source: 'PDD §8.15 D; PRD BIZ-12, §12 q1500',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.permit_rejected',
+    category: 'business',
+    description: 'An administrator rejected a permit the business filed, with the reason.',
+    source: 'PDD §8.15 D; PRD BIZ-12, §12 q1500',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.permit_expiring',
+    category: 'business',
+    description: 'An approved permit expires soon (`product.permit_expiry_notice_days`).',
+    source: 'PDD §8.15 D; PRD BIZ-12, §12 q1500',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.permit_expired',
+    category: 'business',
+    description: 'A permit expired and the products that need it went back to draft.',
+    source: 'PDD §8.15 D ("tells the business"); PRD BIZ-12, §12 q1500',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  /*
    * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1417): a tournament asked the venue to
    * keep a round's tee times or lanes (a Tournament request thread), fired by
    * `modules/restaurant`; copy ships with it (`tournament-hold-copy.ts`).

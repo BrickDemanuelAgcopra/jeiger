@@ -183,6 +183,16 @@ import { ProductStatsProcessor } from './products/product-stats.processor.js';
 import { ProductEvents } from './products/product.events.js';
 import { ProductService } from './products/product.service.js';
 import { ProductStore } from './products/product.store.js';
+import { AdminProductPermitsController } from './products/admin-product-permits.controller.js';
+import { PermitEnforcementService } from './products/permit-enforcement.service.js';
+import { PermitMediaOwnerContributor } from './products/permit-media-owner.contributor.js';
+import { ProductPermitSweepScheduler } from './products/product-permit.jobs.js';
+import { ProductPermitService } from './products/product-permit.service.js';
+import { ProductPermitStore } from './products/product-permit.store.js';
+import {
+  BusinessPermitsController,
+  ProductPermitsController,
+} from './products/product-permits.controller.js';
 import { ProductTypeService } from './products/product-type.service.js';
 import { ProductTypeStore } from './products/product-type.store.js';
 import { ProductVariantService } from './products/product-variant.service.js';
@@ -241,8 +251,11 @@ import { LeadRoutingStore } from './organizations/routing/lead-routing.store.js'
 /** The one queue this module drains, and only in `api-worker`. */
 const PRODUCT_QUEUES = ['product-stats'] as const;
 
-/** The classes only the worker instantiates. */
-const PROCESSORS: Provider[] = [ProductStatsProcessor];
+/**
+ * The classes only the worker instantiates. TASK-295: the permit sweep's
+ * schedule is upserted by the worker that drains `product-stats`.
+ */
+const PROCESSORS: Provider[] = [ProductStatsProcessor, ProductPermitSweepScheduler];
 
 export interface BusinessModuleOptions {
   /**
@@ -326,6 +339,9 @@ export class BusinessModule {
         BusinessProductsController,
         // TASK-292 · `BIZ-12`: the product types a category offers.
         ProductTypesController,
+        // TASK-295 · `BIZ-12` D: seller permits, product certifications and their review.
+        BusinessPermitsController,
+        ProductPermitsController,
         AdminBusinessesController,
         AdminBusinessSubmissionsController,
         AdminVerificationsController,
@@ -333,6 +349,7 @@ export class BusinessModule {
         MeOrganizerVerificationController,
         AdminHolidayTemplatesController,
         AdminProductsController,
+        AdminProductPermitsController,
         // P82 · `PAGE-1`: the post review queue. The sponsor queue is
         // `modules/group`'s, because `sponsors` is that module's table.
         AdminBusinessPostsController,
@@ -390,6 +407,10 @@ export class BusinessModule {
         // TASK-294 · `BIZ-12` C: variant axes and combinations.
         ProductVariantStore,
         ProductVariantService,
+        // TASK-295 · `BIZ-12` D: permits, the publishing check and the expiry sweep.
+        ProductPermitStore,
+        ProductPermitService,
+        PermitEnforcementService,
         ProductService,
         ProductSearchService,
         ProductActionService,
@@ -408,6 +429,8 @@ export class BusinessModule {
         // as a `StagingSeedRegistry` contributor.
         BusinessStagingSeedContributor,
         ProductMediaOwnerContributor,
+        // TASK-295: a permit's proof files (`permit`), private to the business and reviewers.
+        PermitMediaOwnerContributor,
         ProductDataRightsContributor,
         /*
          * P21's two: `modules/search` may not read `businesses` or `products`,

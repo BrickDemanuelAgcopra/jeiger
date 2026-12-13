@@ -57,6 +57,10 @@ import {
   PRODUCT_TYPE_COUNT,
   insertProductTypeDefaults,
 } from '../../../modules/business/products/seed/product-type-defaults.js';
+import {
+  PRODUCT_TYPE_PERMIT_COUNT,
+  insertProductTypePermitDefaults,
+} from '../../../modules/business/products/seed/product-type-permit-defaults.js';
 import { runDatabaseCli } from './run-cli.js';
 
 export interface Seeder {
@@ -136,6 +140,15 @@ export const SEEDERS: readonly Seeder[] = [
     name: `product types, ${PRODUCT_TYPE_COUNT} with their specification fields (BIZ-12)`,
     run: async (dataSource) => {
       await insertProductTypeDefaults(dataSource.manager);
+    },
+  },
+  {
+    // TASK-295 · `BIZ-12` D: which permits each seeded type lists, and whether
+    // publishing needs each. After the types, which it joins on. `DO NOTHING`:
+    // an administrator's change to `required` survives.
+    name: `product type permits, ${PRODUCT_TYPE_PERMIT_COUNT} rows (BIZ-12)`,
+    run: async (dataSource) => {
+      await insertProductTypePermitDefaults(dataSource.manager);
     },
   },
   {

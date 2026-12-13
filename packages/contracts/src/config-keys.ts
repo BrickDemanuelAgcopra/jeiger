@@ -3423,9 +3423,15 @@ const mediaKeys = [
     key: 'media.public_owner_types',
     // P70: a verification selfie is biometric evidence and is never served from
     // the CDN, whatever an operator writes here — the schema refuses it.
-    schema: z.array(z.enum(MEDIA_OWNER_TYPES)).refine((types) => !types.includes('verification'), {
-      message: 'Verification selfies are never public.',
-    }),
+    schema: z
+      .array(z.enum(MEDIA_OWNER_TYPES))
+      .refine((types) => !types.includes('verification'), {
+        message: 'Verification selfies are never public.',
+      })
+      // TASK-295: a permit's proof files are the business's and an administrator's alone.
+      .refine((types) => !types.includes('permit'), {
+        message: 'Permit proof files are never public.',
+      }),
     // P90 added `cms`: a published page is public, and its images with it.
     // `CmsMediaOwner` appends it to a seeded row nobody has edited. P100a added
     // `network` the same way: a network's logo and header are its public page.
@@ -7362,6 +7368,33 @@ const productKeys = [
       'Feature map §6 ("Product catalog moderation"), §7 ("Product moderation") — ADR-027; the `moderation.media_review_required` argument',
     description:
       'When true, every product create and edit lands `pending` for the §40 Products queue rather than going live.',
+  }),
+  define({
+    key: 'product.permit_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Daily, off-peak, after midnight UTC so a permit expiring "today" is judged
+    // on the new day. Mirrors `business.ai_digest_sweep_cron`'s shape.
+    default: '40 0 * * *',
+    scope: 'global',
+    source:
+      'PDD §8.15 D ("A daily job moves a product whose required permit has expired back to draft"); TASK-295',
+    description:
+      'When the permit sweep runs (UTC): it moves live products whose required permit expired back to draft and tells the business, and warns of permits about to expire.',
+  }),
+  define({
+    key: 'product.permit_expiry_notice_days',
+    schema: z.int().min(0).max(120),
+    // Thirty days: a renewal at the FDA or DTI takes weeks, and Shopee's review
+    // alone takes about five business days (research §7). Zero sends no warning.
+    default: 30,
+    scope: 'global',
+    source: 'PDD §8.15 D; TASK-295 working default (Shopee review ~5 business days, research §7)',
+    description:
+      'How many days before an approved permit expires the business is told it is expiring soon. 0 sends no warning.',
   }),
   define({
     key: 'product.likes_per_user_per_day',

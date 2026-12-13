@@ -30,6 +30,7 @@ import { ProductDecision } from '@/components/businesses/product-decision';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable, pageSummary } from '@/components/table';
 import { can } from '@/lib/operator';
+import { PERMITS_PATH } from '@/lib/permit-consoles';
 import { listProducts } from '@/lib/server/businesses';
 import { currentSession } from '@/lib/server/roles';
 
@@ -179,6 +180,18 @@ export default async function ProductsPage({
           and no decisions are offered.
         </output>
       )}
+
+      <Panel title="Permits">
+        <p className="text-sm text-foreground-muted">
+          A product whose type requires a permit (FDA LTO and CPR for canned fish, NMIS for fresh
+          meat, DTI PS/ICC for tires) cannot be published until each is approved and unexpired. The
+          permits businesses file wait in{' '}
+          <Link className="text-link underline underline-offset-2" href={PERMITS_PATH as Route}>
+            Businesses ▸ Products ▸ Permits
+          </Link>
+          .
+        </p>
+      </Panel>
 
       <Panel title="Featuring one">
         <p className="text-sm text-foreground-muted">
