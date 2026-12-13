@@ -15,7 +15,10 @@ const sender = { id: SENDER } as Principal;
 interface Fixture {
   collections?: Record<string, { id: string; kind: string; ownerId: string; visibility: string }>;
   memberships?: Record<string, string>;
-  items?: Record<string, { collectionId: string; entityType: string; entityId: string }>;
+  items?: Record<
+    string,
+    { id?: string; collectionId: string; entityType: string; entityId: string }
+  >;
   itemsByCollection?: Record<string, { entityType: string; entityId: string }[]>;
   /** TASK-294: the combination an item names. */
   variants?: Record<string, { variantId: string; variantLabel: string }>;
