@@ -737,6 +737,12 @@
   "business": {
     "about": "Acerca de",
     "specialties": "Especialidades",
+    "attributes": {
+      "amenities": "Servicios y comodidades",
+      "services": "Servicios que ofrece",
+      "yes": "Sí",
+      "no": "No"
+    },
     "history": "Historia",
     "digest": {
       "heading": "Lo que dice la gente",

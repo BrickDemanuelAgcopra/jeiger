@@ -214,6 +214,9 @@ const categories = {
   async attributeGroupIds() {
     return [GROUP];
   },
+  async attributeScope() {
+    return { categoryPath: [CATEGORY], groupIds: [GROUP], attributeLinks: [] };
+  },
 } as unknown as CategoryService;
 
 const topics = {
@@ -416,7 +419,10 @@ describe('the taxonomy surfaces', () => {
       expect(trending.body).toMatchObject([{ assignments: 4 }]);
 
       await request(server).get(`/api/v1/taxonomy/attributes?categoryId=${CATEGORY}`).expect(200);
-      expect(calls.at(-1)?.argument).toMatchObject({ groupIds: [GROUP], status: 'active' });
+      expect(calls.at(-1)?.argument).toMatchObject({
+        scope: { categoryPath: [CATEGORY], groupIds: [GROUP] },
+        status: 'active',
+      });
     });
 
     it('serves a catalogue and passes the locale through', async () => {
@@ -561,7 +567,7 @@ describe('the taxonomy surfaces', () => {
       await request(server)
         .get(`/api/v1/admin/attribute-groups?categoryId=${CATEGORY}`)
         .expect(200);
-      expect(calls.at(-1)?.argument).toMatchObject({ groupIds: [GROUP] });
+      expect(calls.at(-1)?.argument).toMatchObject({ scope: { groupIds: [GROUP] } });
     });
 
     it('answers 422 for a filter the type cannot execute and 409 for a taken key', async () => {

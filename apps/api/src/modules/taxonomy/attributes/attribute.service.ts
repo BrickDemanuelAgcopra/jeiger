@@ -22,7 +22,9 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, In } from 'typeorm';
 import {
   filterKindSuits,
+  scopeAttributeTree,
   type Attribute,
+  type AttributeCategoryScope,
   type AttributeGroup,
   type AttributeGroupWithAttributes,
   type AttributeGroupWrite,
@@ -94,15 +96,28 @@ export class AttributeService {
   /**
    * Every group with its attributes and options.
    *
-   * `groupIds` narrows to the families one category claims — what P19's listing
-   * form and P21's filter panel both ask for.
+   * `groupIds` narrows to those families. `scope` narrows to one category —
+   * what P19's listing form and P21's filter panel both ask for: its families,
+   * and inside them only the attributes `scopeAttributeTree` says the category
+   * is asked about (TASK-291). With a `scope`, its `groupIds` are the families.
    */
   async tree(
     options: {
       groupIds?: readonly string[];
+      scope?: AttributeCategoryScope;
       status?: TaxonomyStatus;
     } = {},
   ): Promise<AttributeGroupWithAttributes[]> {
+    const groupIds = options.scope?.groupIds ?? options.groupIds;
+    const tree = await this.wholeTree(groupIds, options.status);
+    return options.scope === undefined ? tree : scopeAttributeTree(tree, options.scope);
+  }
+
+  private async wholeTree(
+    groupIds: readonly string[] | undefined,
+    status: TaxonomyStatus | undefined,
+  ): Promise<AttributeGroupWithAttributes[]> {
+    const options = { groupIds, status };
     const groups = await this.dataSource.getRepository(AttributeGroupRow).find({
       where: {
         ...(options.groupIds === undefined ? {} : { id: In([...options.groupIds]) }),

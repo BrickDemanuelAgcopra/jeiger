@@ -34,3 +34,33 @@
   `docs/research/yelp-attributes.md`; CI green.
 
 Part: Part G
+
+## Built (2026-12-13, not yet committed)
+
+- **Research** — `docs/research/yelp-attributes.md`: sources Y (88 yelp.com listings' `organizedProperties`,
+  21 "Services offered" searches), DS (Yelp Open Dataset `attributes` keys), F (Yelp Fusion search filters and
+  business-details examples); a table per JEIGER family naming each seeded key, label, type, options, the Yelp
+  name it came from, its sources and its categories; the 21 per-leaf service lists; limitations (biz.yelp.com's
+  owner picklist was not read — the lists are what the top listings showed).
+- **Seed** — `apps/api/src/modules/taxonomy/seed/yelp-attribute-defaults.ts` (102 attributes: 81 amenities,
+  payments, accessibility, parking, Wi-Fi, pets, tipping, ambience and dietary; 21 `services_<leaf>` lists;
+  the action keys `raq`, `appointments`, `reservations`, `waitlist`; 12 filter mappings; price level left to the
+  listing's `priceLevel`), applied by migration `apps/api/src/migrations/1789018500000-YelpAttributes.ts` (new
+  table `category_attributes`) and by `pnpm db:seed` (`apps/api/src/infra/database/scripts/seed.ts`).
+  `ON CONFLICT DO NOTHING`; options and links only for attributes the run created.
+- **Scope** — `scopeAttributeTree` / `attributeAppliesToCategory` (`packages/contracts/src/taxonomy.ts`) over
+  `CategoryStore.attributeScope` (category + ancestors); used by `GET /taxonomy/attributes?categoryId=`,
+  `GET /admin/attribute-groups?categoryId=` and the search filter panel (`AttributeService.tree({ scope })`).
+- **Show** — `listingAttributeSections` (`packages/contracts/src/listing-attributes.ts`); web
+  `components/business/attribute-sections.tsx` on `/biz/:slug` (en/es headings and Yes/No in
+  `apps/web/messages/*.json`); phone `apps/mobile/src/components/AttributeSections.tsx` on `app/biz/[slug]`.
+- **Tests written (not run locally, owner rule)** — `packages/contracts/test/attribute-scope.test.ts`,
+  `apps/api/test/modules/taxonomy/yelp-attribute-defaults.test.ts`,
+  `apps/api/test/integration/taxonomy-yelp-attributes.integration.test.ts`; fakes updated in
+  `taxonomy.controllers.test.ts`, `search-service*.test.ts` and four mobile screen suites.
+- **Docs** — PRD §12 q1499 (outcome) and q1501 (Eco-friendly/ownership under `amenities`, English labels);
+  PDD §11; feature map §3 row; `.claude/rules/api-platform.md` pattern.
+- **Review change (parent):** the five dietary options moved from the `dietary` family to `amenities` (Yelp files them
+  under "Amenities"; `dietary` is the menu dish-mark vocabulary, q885), held by a seed test.
+- **Verified locally (2026-12-13):** `typecheck` and `lint` exit 0 for contracts, api, web, business and mobile;
+  prettier exit 0 on every touched file. Tests run on CI only.

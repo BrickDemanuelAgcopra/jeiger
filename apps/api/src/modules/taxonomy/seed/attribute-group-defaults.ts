@@ -3,11 +3,10 @@
  *
  * `TAX-3` enumerates them — "amenities, services, payment methods,
  * accessibility, parking, Wi-Fi, pet, tipping, ambience, dietary, price level"
- * — so the groups are seeded. Their **attributes and options are not**, because
- * no document names one: "Amenities" is a requirement, "Outdoor seating" is
- * product copy, and a seeder that invented the second would ship an answer to a
- * question nobody asked. An administrator writes them through
- * `/admin/attribute-groups`, the same way notification copy is written.
+ * — so the groups are seeded. Their attributes and options were not, at first,
+ * because no document named one; since TASK-291 Yelp's published lists are that
+ * document (PRD §12 q1499) and `yelp-attribute-defaults.ts` seeds them into
+ * these groups. An administrator edits both through `/admin/attribute-groups`.
  *
  * One function with two callers, as `insertConfigDefaults` has:
  *

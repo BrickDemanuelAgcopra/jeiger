@@ -77,6 +77,7 @@ export * from './product-categories.js';
 export * from './business-hours.js';
 export * from './business.js';
 export * from './business-actions.js';
+export * from './listing-attributes.js';
 export * from './business-page.js';
 export * from './venue-booking.js';
 export * from './venue-calendar.js';

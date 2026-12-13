@@ -21,6 +21,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
   buildCategoryTree,
+  type AttributeCategoryScope,
   type Category,
   type CategoryCreate,
   type CategoryKind,
@@ -100,6 +101,15 @@ export class CategoryService {
 
   async attributeGroupIds(categoryId: string): Promise<string[]> {
     return this.store.groupIdsFor(categoryId);
+  }
+
+  /**
+   * Which families and attributes this category is asked about, over the
+   * category and its ancestors — the input of `scopeAttributeTree` (TASK-291).
+   * `attributeGroupIds` stays the exact-category edge the console edits.
+   */
+  async attributeScope(categoryId: string): Promise<AttributeCategoryScope> {
+    return this.store.attributeScope(categoryId);
   }
 
   async create(input: CategoryCreate, actorId: string | null): Promise<Category> {

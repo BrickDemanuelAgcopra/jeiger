@@ -95,13 +95,15 @@ export class AdminAttributesController {
   })
   @ApiOkResponse({ type: [AttributeGroupResponse] })
   async tree(@Query() query: ListAttributesQueryDto): Promise<AttributeGroupWithAttributes[]> {
-    const groupIds =
+    // TASK-291: the category's families *and* only the attributes it is asked
+    // about, over the category and its ancestors (`scopeAttributeTree`).
+    const scope =
       query.categoryId === undefined
         ? undefined
-        : await this.categories.attributeGroupIds(query.categoryId);
+        : await this.categories.attributeScope(query.categoryId);
 
     return this.attributes.tree({
-      ...(groupIds === undefined ? {} : { groupIds }),
+      ...(scope === undefined ? {} : { scope }),
       ...(query.status === undefined ? {} : { status: query.status }),
     });
   }

@@ -398,3 +398,17 @@ Loaded only when Claude works with files matching the paths above.
   strictly), never `body`, and never loosen `.strict()` or `forbidNonWhitelisted` instead. A route test must
   drive the body through `createValidationPipe().transform(json, { type: 'body', metatype: Dto, data: '' })`
   (`gift-send-pipe.test.ts`, `store-pipe.test.ts`): calling the controller with a plain object proves nothing.
+- **One family, many kinds of business: scope the member, walk the ancestors (`modules/taxonomy`, TASK-291).**
+  When a link table scopes a **group** (`category_attribute_groups`) and the seeded group now holds members only
+  some categories want (a barber's and a plumber's services), add a **member-level link** beside it
+  (`category_attributes`) rather than splitting the group, and decide with **one pure contracts rule over the
+  category's ancestor path** (`scopeAttributeTree`): a group applies when linked anywhere on the path, a member
+  with **no** rows applies wherever its group does (so everything an administrator made before the table keeps
+  working), a member with rows only where one is on the path. The store answers the three inputs
+  (`CategoryStore.attributeScope`: path, groups, the links of those groups' members) and every caller that
+  narrowed by group passes the scope instead — the public tree, the admin tree, the search panel. A seeder for
+  rows an administrator edits writes `ON CONFLICT DO NOTHING` **and** writes children and links only for the
+  parents **this run created** (`INSERT … RETURNING key`), so a re-seed restores neither a removed option nor a
+  removed link; categories are found by `(kind, root slug, leaf slug)` with inner joins, so a missing one is
+  skipped rather than failing the migration. A seed that cites a document is held to it by a test that reads
+  the document (`yelp-attribute-defaults.test.ts` → `docs/research/yelp-attributes.md`).

@@ -23,6 +23,7 @@ import { getTranslations } from 'next-intl/server';
 import { fairPricesShown } from '@jeiger/contracts';
 
 import { BusinessAiDigest } from '@/components/business/ai-digest';
+import { BusinessAttributeSections } from '@/components/business/attribute-sections';
 import { FairPrice } from '@/components/business/fair-price';
 import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
@@ -211,6 +212,16 @@ export default async function BusinessOverviewPage({
               </ul>
             </section>
           )}
+
+          <BusinessAttributeSections
+            sections={data.attributeSections}
+            labels={{
+              amenities: t('attributes.amenities'),
+              services: t('attributes.services'),
+              yes: t('attributes.yes'),
+              no: t('attributes.no'),
+            }}
+          />
 
           {listing.history === null ? null : (
             <section

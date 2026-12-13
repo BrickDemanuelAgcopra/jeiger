@@ -15,9 +15,11 @@ import { cache } from 'react';
 import { notFound } from 'next/navigation';
 import { getLocale } from 'next-intl/server';
 import {
+  listingAttributeSections,
   resolveCustomCta,
   type BusinessAction,
   type BusinessActionOutcome,
+  type ListingAttributeSections,
   type PortfolioAlbum,
 } from '@jeiger/contracts';
 
@@ -25,8 +27,9 @@ import {
   business,
   businessActionContext,
   businessActions,
+  attributeCatalogue,
+  attributeKeysOf,
   declaredAttributeKeys,
-  attributeKeysById,
   openStateLabel,
   schedule,
   BUSINESS_ACTION_FEATURE_KEYS,
@@ -45,6 +48,8 @@ import { categoryLabels } from '@/lib/server/taxonomy';
 
 export interface BusinessPageData {
   readonly business: ApiBusiness;
+  /** TASK-291 · the listing's answered attributes, grouped and worded for display. */
+  readonly attributeSections: ListingAttributeSections;
   readonly schedule: ApiSchedule | null;
   readonly summary: ApiReviewSummary;
   readonly categoryNames: readonly string[];
@@ -115,14 +120,14 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
   const listing = await business(slug);
   if (listing === null) notFound();
 
-  const [locale, signedIn, hours, summary, labels, keysById, flags, menus, ordering] =
+  const [locale, signedIn, hours, summary, labels, catalogue, flags, menus, ordering] =
     await Promise.all([
       getLocale(),
       hasSessionCookie(),
       schedule(listing.id),
       reviewSummary('business', listing.id),
       categoryLabels('business'),
-      attributeKeysById(),
+      attributeCatalogue(),
       cachedPublicFlags(),
       // P98c: both public, both empty for a listing that is not a restaurant.
       publicMenus(listing.id),
@@ -140,6 +145,8 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
     signedIn ? gateAll(BUSINESS_ACTION_FEATURE_KEYS) : Promise.resolve({}),
     signedIn ? myFlagsOf(['business_qa']) : Promise.resolve({ business_qa: false }),
   ]);
+
+  const keysById = attributeKeysOf(catalogue);
 
   const actionContext = {
     listing,
@@ -180,6 +187,9 @@ export const loadBusinessPage = cache(async (slug: string): Promise<BusinessPage
     qaEnabled: signedIn ? qaFlags.business_qa : flags['business_qa'] === true,
     hasMenu: menus.length > 0 || ordering.length > 0,
     business: listing,
+    // TASK-291 · "Amenities and more" and "Services offered", by the rule the
+    // phone applies too.
+    attributeSections: listingAttributeSections(listing.attributes, catalogue),
     schedule: hours,
     summary,
     categoryNames: listing.categoryIds

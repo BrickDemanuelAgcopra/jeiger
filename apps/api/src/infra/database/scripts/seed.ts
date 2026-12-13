@@ -41,6 +41,10 @@ import {
   insertAttributeGroupDefaults,
 } from '../../../modules/taxonomy/seed/attribute-group-defaults.js';
 import {
+  YELP_ATTRIBUTE_COUNT,
+  insertYelpAttributeDefaults,
+} from '../../../modules/taxonomy/seed/yelp-attribute-defaults.js';
+import {
   fillTemplatePlaceholders,
   insertTemplateDefaults,
   TEMPLATE_COUNT,
@@ -127,11 +131,19 @@ export const SEEDERS: readonly Seeder[] = [
     },
   },
   {
-    // The eleven families TAX-3 enumerates. Their attributes and options are
-    // not seeded — "Amenities" is a requirement, "Outdoor seating" is copy.
+    // The eleven families TAX-3 enumerates.
     name: `attribute groups, ${ATTRIBUTE_GROUP_COUNT} families (TAX-3)`,
     run: async (dataSource) => {
       await insertAttributeGroupDefaults(dataSource.manager);
+    },
+  },
+  {
+    // TASK-291 · Yelp's amenities and services, scoped to the business tree.
+    // After the groups, which it joins on. Options and links are written only
+    // for attributes this run created, so an administrator's edit survives.
+    name: `Yelp attributes, ${YELP_ATTRIBUTE_COUNT} amenities and service lists (TAX-3)`,
+    run: async (dataSource) => {
+      await insertYelpAttributeDefaults(dataSource.manager);
     },
   },
   {

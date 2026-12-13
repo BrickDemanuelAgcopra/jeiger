@@ -737,6 +737,12 @@
   "business": {
     "about": "About",
     "specialties": "Specialties",
+    "attributes": {
+      "amenities": "Amenities and more",
+      "services": "Services offered",
+      "yes": "Yes",
+      "no": "No"
+    },
     "history": "History",
     "digest": {
       "heading": "What people say",

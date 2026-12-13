@@ -134,7 +134,9 @@ function harness(
     index as unknown as SearchIndexService,
     config as unknown as ConfigStore,
     { tree: async () => TREE } as unknown as AttributeService,
-    { attributeGroupIds: async () => ['g1'] } as unknown as CategoryService,
+    {
+      attributeScope: async () => ({ categoryPath: ['c1'], groupIds: ['g1'], attributeLinks: [] }),
+    } as unknown as CategoryService,
     {
       get: async () => ({ centroid: { latitude: 51.5, longitude: -0.12 } }),
       ancestors: async () => over.locationAncestors ?? [{ id: LOCATION, kind: 'city' }],
@@ -561,7 +563,9 @@ describe('the filter panel', () => {
       new FakeSearchIndex() as unknown as SearchIndexService,
       new FakeSearchConfig() as unknown as ConfigStore,
       { tree: async () => [] } as unknown as AttributeService,
-      { attributeGroupIds: async () => [] } as unknown as CategoryService,
+      {
+        attributeScope: async () => ({ categoryPath: [], groupIds: [], attributeLinks: [] }),
+      } as unknown as CategoryService,
       {} as unknown as LocationService,
       {} as unknown as FeaturedSlotService,
       {} as unknown as SearchAnalyticsService,
@@ -580,7 +584,7 @@ describe('the filter panel', () => {
       new FakeSearchConfig() as unknown as ConfigStore,
       { tree: async () => TREE } as unknown as AttributeService,
       {
-        attributeGroupIds: async () => {
+        attributeScope: async () => {
           throw new Error('no such category');
         },
       } as unknown as CategoryService,
@@ -629,7 +633,9 @@ describe('a search never fails because a store other than the index did', () => 
       index as unknown as SearchIndexService,
       new FakeSearchConfig() as unknown as ConfigStore,
       { tree: async () => TREE } as unknown as AttributeService,
-      { attributeGroupIds: async () => [] } as unknown as CategoryService,
+      {
+        attributeScope: async () => ({ categoryPath: [], groupIds: [], attributeLinks: [] }),
+      } as unknown as CategoryService,
       {} as unknown as LocationService,
       { liveSlots: async () => [] } as unknown as FeaturedSlotService,
       { record: rejection } as unknown as SearchAnalyticsService,

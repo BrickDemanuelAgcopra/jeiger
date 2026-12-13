@@ -37,7 +37,9 @@ function harness(interpretation: SearchInterpretation | null | undefined) {
     index as unknown as SearchIndexService,
     new FakeSearchConfig() as unknown as ConfigStore,
     { tree: async () => [] } as unknown as AttributeService,
-    { attributeGroupIds: async () => [] } as unknown as CategoryService,
+    {
+      attributeScope: async () => ({ categoryPath: [], groupIds: [], attributeLinks: [] }),
+    } as unknown as CategoryService,
     {
       get: async () => ({ centroid: { latitude: 51.5, longitude: -0.12 } }),
       ancestors: async () => [{ id: LOCATION, kind: 'city' }],

@@ -55,6 +55,7 @@ import {
   productCategoryTree,
   type Category,
   type CategoryRoot,
+  type AttributeCatalogueGroup,
   type DietaryMark,
   type Product,
   type SearchFilterPanel,
@@ -78,8 +79,8 @@ import { listOf } from './shapes';
  * A subset of `SearchQuery` — the filters Phase 1's screens actually offer —
  * rather than the whole shape, so an unsupported field is a compile error
  * instead of a parameter the API silently ignores. `attributes` is deliberately
- * absent until the filter sheet renders attribute controls (`TAX-3` ships the
- * groups and no attributes).
+ * absent until the filter sheet renders attribute controls (q851: the phone's
+ * search has no attribute filters yet, though TASK-291 seeded Yelp's).
  */
 export type SearchInput = Pick<
   SearchQuery,
@@ -252,7 +253,7 @@ const AttributeCatalogueSchema = z.array(
  *
  * A failed read is an empty map, the web's `attributeKeysById` posture: no
  * catalogue means no attribute-backed button, which is also what a catalogue
- * with nothing in it gives (`TAX-3` seeds no attributes).
+ * with nothing in it gives.
  */
 export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> {
   try {
@@ -262,6 +263,54 @@ export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> 
     );
   } catch {
     return new Map();
+  }
+}
+
+/** The slice of the catalogue `listingAttributeSections` reads (TASK-291). */
+const AttributeSectionsCatalogueSchema = z.array(
+  z
+    .object({
+      key: z.string(),
+      label: z.string(),
+      status: z.string(),
+      position: z.number(),
+      attributes: z.array(
+        z
+          .object({
+            id: z.string(),
+            key: z.string(),
+            label: z.string(),
+            type: z.string(),
+            status: z.string(),
+            position: z.number(),
+            options: z.array(
+              z
+                .object({
+                  id: z.string(),
+                  label: z.string(),
+                  status: z.string(),
+                  position: z.number(),
+                })
+                .loose(),
+            ),
+          })
+          .loose(),
+      ),
+    })
+    .loose(),
+);
+
+/**
+ * `GET /taxonomy/attributes`, whole — what `listingAttributeSections` turns a
+ * listing's answers into "Amenities and more" and "Services offered" with
+ * (TASK-291). Never throws: a failed read draws neither section, and the name,
+ * address and phone number still render.
+ */
+export async function attributeCatalogue(): Promise<readonly AttributeCatalogueGroup[]> {
+  try {
+    return await api({ path: '/taxonomy/attributes' }, AttributeSectionsCatalogueSchema);
+  } catch {
+    return [];
   }
 }
 

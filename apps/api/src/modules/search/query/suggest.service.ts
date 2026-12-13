@@ -43,7 +43,7 @@
  *
  * A source that throws contributes nothing and the other two still answer. A
  * type-ahead is chrome, and a 500 in it breaks a search box that would
- * otherwise have worked — the argument `SearchService.attributeGroupsOf`
+ * otherwise have worked — the argument `SearchService.attributeScopeOf`
  * records for the filter sidebar.
  */
 

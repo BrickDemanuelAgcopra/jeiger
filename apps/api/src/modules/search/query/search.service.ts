@@ -61,6 +61,7 @@ import {
   rankingUsesSignals,
   PUBLIC_SEARCH_TYPES,
   SearchQuerySchema,
+  type AttributeCategoryScope,
   type AttributeFilterMapping,
   type SearchAttributeFilters,
   type SearchHybrid,
@@ -429,11 +430,10 @@ export class SearchService {
    * `filterMapping` means.
    */
   async filterPanel(categoryId?: string): Promise<SearchFilterPanel> {
-    const groupIds =
-      categoryId === undefined ? undefined : await this.attributeGroupsOf(categoryId);
+    const scope = categoryId === undefined ? undefined : await this.attributeScopeOf(categoryId);
     const tree = await this.attributes.tree({
       status: 'active',
-      ...(groupIds === undefined ? {} : { groupIds }),
+      ...(scope === undefined ? {} : { scope }),
     });
 
     return {
@@ -602,18 +602,21 @@ export class SearchService {
   }
 
   /**
-   * Which attribute families a category claims.
+   * Which attribute families — and, inside them, which attributes — a category
+   * is asked about, over the category and its ancestors (TASK-291): a filter
+   * panel for Barbers offers the Beauty & Spas filters and no restaurant's.
    *
-   * Through `CategoryService`, never `category_attribute_groups` — the edge
-   * belongs to `modules/taxonomy` and this module may not read its tables.
+   * Through `CategoryService`, never `category_attribute_groups` or
+   * `category_attributes` — the edges belong to `modules/taxonomy` and this
+   * module may not read its tables.
    *
-   * An unknown category widens to every group rather than failing the panel: a
+   * A failed read widens to every group rather than failing the panel: a
    * filter sidebar is chrome, and a 500 there breaks a page that would
    * otherwise have rendered its results.
    */
-  private async attributeGroupsOf(categoryId: string): Promise<string[] | undefined> {
+  private async attributeScopeOf(categoryId: string): Promise<AttributeCategoryScope | undefined> {
     try {
-      return await this.categories.attributeGroupIds(categoryId);
+      return await this.categories.attributeScope(categoryId);
     } catch {
       return undefined;
     }

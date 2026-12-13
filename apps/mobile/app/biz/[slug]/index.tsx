@@ -32,8 +32,10 @@ import { Link, router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import {
   AD_UNIT_PARAM,
   declaredAttributeKeys,
+  listingAttributeSections,
   resolveBusinessActions,
   type FairPriceEstimates,
+  type ListingAttributeSections,
   type VisibleAggregate,
 } from '@jeiger/contracts';
 import {
@@ -47,11 +49,13 @@ import {
 } from '@jeiger/ui-native';
 
 import { AdSlot } from '@/components/ads/AdSlot';
+import { AttributeSections } from '@/components/AttributeSections';
 import { CounterCodeCard } from '@/components/ads/CounterCodeCard';
 import { FairPrice } from '@/components/FairPrice';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import {
+  attributeCatalogue,
   attributeKeysById,
   business,
   businessHours,
@@ -81,6 +85,8 @@ interface Loaded {
   readonly products: readonly { id: string; name: string; priceMinor: number | null }[];
   /** Taxonomy attribute keys this listing declares — what Reserve and Join Waitlist are keyed on. */
   readonly attributeKeys: readonly string[];
+  /** TASK-291: "Amenities and more" and "Services offered", by the web's rule. */
+  readonly attributeSections: ListingAttributeSections;
   /** P98c: the restaurant offers an ordering link here — what Order is keyed on (q887). */
   readonly orderable: boolean;
   /** P98c: a published menu or an ordering link, so the Menu screen has something to show. */
@@ -119,8 +125,8 @@ export default function BusinessScreen() {
        * blank the page: the name, the address and the phone number are the
        * reason somebody opened this screen.
        */
-      const [schedule, summary, products, keysById, menus, options, fairPrices] = await Promise.all(
-        [
+      const [schedule, summary, products, keysById, menus, options, fairPrices, catalogue] =
+        await Promise.all([
           businessHours(slug).catch(() => null),
           reviewSummary('business', listing.id).catch(() => null),
           productSearch({ businessId: listing.id, limit: 6 })
@@ -132,8 +138,9 @@ export default function BusinessScreen() {
           orderingOptions(listing.id),
           // TASK-106h · §39: never throws — a program without ranges drops out.
           listingFairPrices(listing),
-        ],
-      );
+          // TASK-291: never throws — a failed read draws neither section.
+          attributeCatalogue(),
+        ]);
 
       setData({
         listing,
@@ -145,6 +152,7 @@ export default function BusinessScreen() {
           priceMinor: product.priceMinor,
         })),
         attributeKeys: declaredAttributeKeys(listing, keysById),
+        attributeSections: listingAttributeSections(listing.attributes, catalogue),
         orderable: options.length > 0,
         hasMenu: menus.length > 0 || options.length > 0,
         fairPrices,
@@ -266,6 +274,8 @@ export default function BusinessScreen() {
             {listing.description}
           </Text>
         )}
+
+        <AttributeSections sections={data.attributeSections} />
 
         {summary === null || !summary.displayed ? null : (
           <GlassSurface>

@@ -17,9 +17,9 @@
  * Everything else comes from `GET /search/filters`, derived from the taxonomy's
  * `filter_mapping_json`. That is the whole point of that column: an
  * administrator catalogues "outdoor seating" and it becomes a filter with no
- * deployment. `TAX-3` seeds no attributes, so the served half is empty today
- * and this panel shows the six built-in groups — which is the correct, not the
- * degraded, state.
+ * deployment. Since TASK-291 the served half carries the Yelp filters `TAX-3`
+ * maps (reservations, delivery, Wi-Fi, parking…); with none served, this panel
+ * shows the six built-in groups — the correct, not the degraded, state.
  *
  * ## Every control is a link, and the URL is the state
  *

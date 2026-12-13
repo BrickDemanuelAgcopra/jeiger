@@ -39,6 +39,8 @@ jest.mock('@/lib/api/discovery', () => ({
   businessHours: (...a: unknown[]) => mockDiscovery.businessHours(...a),
   productSearch: (...a: unknown[]) => mockDiscovery.productSearch(...a),
   attributeKeysById: (...a: unknown[]) => mockDiscovery.attributeKeysById(...a),
+  // TASK-291: the listing's "Amenities and more" — none drawn in these suites.
+  attributeCatalogue: () => Promise.resolve([]),
   search: (...a: unknown[]) => mockDiscovery.search(...a),
   searchFilters: (...a: unknown[]) => mockDiscovery.searchFilters(...a),
 }));

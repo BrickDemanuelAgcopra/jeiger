@@ -1,5 +1,6 @@
 /**
- * Every statement that touches `categories` and `category_attribute_groups`.
+ * Every statement that touches `categories`, `category_attribute_groups` and
+ * `category_attributes`.
  *
  * The `LocationStore` arrangement: the SQL lives in one class so the service
  * above it reads as rules and audit, and so the two recursive queries — the
@@ -11,7 +12,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource, IsNull, type EntityManager } from 'typeorm';
-import type { CategoryKind, TaxonomyStatus } from '@jeiger/contracts';
+import type { AttributeCategoryScope, CategoryKind, TaxonomyStatus } from '@jeiger/contracts';
 
 import { CategoryRow } from '../entities/category.entity.js';
 import { CategoryAttributeGroupRow } from '../entities/category-attribute-group.entity.js';
@@ -153,6 +154,46 @@ export class CategoryStore {
       order: { position: 'ASC' },
     });
     return rows.map((row) => row.groupId);
+  }
+
+  /**
+   * What `scopeAttributeTree` needs to narrow the attribute tree to one
+   * category (TASK-291): the category and its ancestors, the families linked
+   * to any of them, and every `category_attributes` row of an attribute in
+   * those families. Three reads; an unknown category is an empty path, so
+   * nothing applies — what `groupIdsFor` answered for one.
+   */
+  async attributeScope(categoryId: string): Promise<AttributeCategoryScope> {
+    const categoryPath = (await this.ancestors(categoryId)).map((node) => node.id);
+    if (categoryPath.length === 0) return { categoryPath, groupIds: [], attributeLinks: [] };
+
+    const groups = await this.dataSource.query<{ group_id: string }[]>(
+      `SELECT group_id
+         FROM category_attribute_groups
+        WHERE category_id = ANY($1::uuid[])
+        GROUP BY group_id
+        ORDER BY min(position), group_id`,
+      [categoryPath],
+    );
+    const groupIds = groups.map((row) => row.group_id);
+    if (groupIds.length === 0) return { categoryPath, groupIds, attributeLinks: [] };
+
+    const links = await this.dataSource.query<{ attribute_id: string; category_id: string }[]>(
+      `SELECT ca.attribute_id, ca.category_id
+         FROM category_attributes ca
+         JOIN attributes a ON a.id = ca.attribute_id
+        WHERE a.group_id = ANY($1::uuid[])`,
+      [groupIds],
+    );
+
+    return {
+      categoryPath,
+      groupIds,
+      attributeLinks: links.map((row) => ({
+        attributeId: row.attribute_id,
+        categoryId: row.category_id,
+      })),
+    };
   }
 
   /**

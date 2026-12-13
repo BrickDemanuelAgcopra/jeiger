@@ -122,9 +122,9 @@ describe('declaredAttributeKeys', () => {
     expect(keys).toEqual(['delivery']);
   });
 
-  it('drops an attribute the catalogue does not know — which is every one today', () => {
-    // `TAX-3` seeds no attributes, so an empty catalogue is the shipped state
-    // and it must not throw or produce a uuid as a key.
+  it('drops an attribute the catalogue does not know', () => {
+    // An empty catalogue (a failed read) must not throw or produce a uuid as a
+    // key.
     const keys = declaredAttributeKeys(
       { attributes: [{ attributeId: RESERVATIONS, value: true }] },
       new Map(),

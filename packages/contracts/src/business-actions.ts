@@ -52,13 +52,15 @@
  * and, like Call, it needs no account: the tap records a surface and never a
  * person. The `delivery` attribute stays what §5 made it, a search filter.
  *
- * ## The four remaining attribute-backed buttons do not render today, and that is correct
+ * ## The four attribute-backed buttons follow the listing's answer
  *
- * `TAX-3` seeds attribute *groups* and **no attributes**, which is the same
- * arrangement `SearchFilterPanelSchema` relies on: an administrator catalogues
- * `reservation` and the Reserve button appears, with no deployment. Until then
- * nothing on the wire says a listing takes reservations, and a button that
- * opened a flow the platform cannot complete would be worse than its absence.
+ * Since TASK-291 (PRD §12 q1499) the four keys below are seeded as boolean
+ * attributes from Yelp's lists — `raq` ("Request a quote"), `appointments`
+ * ("Online appointments"), `reservations` ("Takes reservations") and
+ * `waitlist` — scoped to the categories Yelp asks them of. A button renders
+ * once the listing answers **yes**; an unanswered or "no" attribute draws
+ * nothing, because a button that opened a flow the business does not run
+ * would be worse than its absence.
  *
  * The attribute **keys** below are taken from feature map §5, which enumerates
  * the business filters by name ("open now, price, rating, distance,

@@ -541,12 +541,90 @@ export interface AttributeGroupWithAttributes extends AttributeGroup {
 }
 
 /**
+ * Which attributes one category is asked about — `TAX-3` per attribute
+ * (TASK-291, PRD §12 q1499).
+ *
+ * `category_attribute_groups` says which *families* a category has; since
+ * TASK-291 seeded Yelp's lists, one family holds answers for many kinds of
+ * business (a barber's "Beard trim" and a plumber's "Drain" are both
+ * Services), so `category_attributes` narrows an attribute to the categories
+ * it belongs to. The rule, over the category **and its ancestors** (a leaf
+ * inherits what its root was given):
+ *
+ * - a group applies when it is linked to any category on the path;
+ * - inside an applying group, an attribute **with no** `category_attributes`
+ *   rows applies everywhere the group does — every attribute an administrator
+ *   created before the table existed keeps working;
+ * - an attribute **with** rows applies only where one of them is on the path.
+ */
+export interface AttributeCategoryScope {
+  /** The category and every ancestor, in any order. Empty for an unknown category. */
+  readonly categoryPath: readonly string[];
+  /** The groups linked to any category on the path. */
+  readonly groupIds: readonly string[];
+  /** Every `category_attributes` row of an attribute in those groups, wherever it points. */
+  readonly attributeLinks: readonly {
+    readonly attributeId: string;
+    readonly categoryId: string;
+  }[];
+}
+
+/** Whether one attribute is asked of the category the scope was built for. */
+export function attributeAppliesToCategory(
+  attributeId: string,
+  scope: AttributeCategoryScope,
+): boolean {
+  let scoped = false;
+  for (const link of scope.attributeLinks) {
+    if (link.attributeId !== attributeId) continue;
+    if (scope.categoryPath.includes(link.categoryId)) return true;
+    scoped = true;
+  }
+  return !scoped;
+}
+
+/**
+ * The attribute tree narrowed to one category, by {@link attributeAppliesToCategory}.
+ *
+ * A group outside `groupIds` goes; a group every one of whose attributes was
+ * scoped away goes too (a heading with nothing under it); a group that had no
+ * attributes to begin with stays, as it did before attributes were scoped.
+ */
+export function scopeAttributeTree(
+  tree: readonly AttributeGroupWithAttributes[],
+  scope: AttributeCategoryScope,
+): AttributeGroupWithAttributes[] {
+  const groupIds = new Set(scope.groupIds);
+  const path = new Set(scope.categoryPath);
+  const linksOf = new Map<string, string[]>();
+  for (const link of scope.attributeLinks) {
+    const links = linksOf.get(link.attributeId);
+    if (links === undefined) linksOf.set(link.attributeId, [link.categoryId]);
+    else links.push(link.categoryId);
+  }
+  const applies = (attributeId: string): boolean => {
+    const links = linksOf.get(attributeId);
+    return links === undefined || links.some((categoryId) => path.has(categoryId));
+  };
+
+  const scoped: AttributeGroupWithAttributes[] = [];
+  for (const group of tree) {
+    if (!groupIds.has(group.id)) continue;
+    const attributes = group.attributes.filter((attribute) => applies(attribute.id));
+    if (group.attributes.length > 0 && attributes.length === 0) continue;
+    scoped.push({ ...group, attributes });
+  }
+  return scoped;
+}
+
+/**
  * The eleven families `TAX-3` names, in the order it names them.
  *
- * Seeded as `attribute_groups` rows because the requirement enumerates them;
- * their *attributes and options* are not seeded, because no document does. An
- * administrator writes those through `/admin/attribute-groups`, the same way
- * notification copy is written — see the module README.
+ * Seeded as `attribute_groups` rows because the requirement enumerates them.
+ * Since TASK-291 their attributes and options are seeded too, from Yelp's
+ * published lists (`docs/research/yelp-attributes.md`, PRD §12 q1499), by
+ * `insertYelpAttributeDefaults`; an administrator edits them through
+ * `/admin/attribute-groups`.
  */
 export const ATTRIBUTE_GROUP_SEED = [
   { key: 'amenities', label: 'Amenities' },

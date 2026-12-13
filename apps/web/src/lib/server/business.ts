@@ -360,30 +360,40 @@ export async function gallery(
 }
 
 /**
- * The attribute catalogue, keyed by id.
+ * The attribute catalogue, whole — every family with its attributes and options.
  *
  * Cached for `hours`: an administrator adding an attribute is a deliberate act
  * and taking up to an hour to appear is the documented trade `cachedOauthProviders`
  * already makes. Anonymous by construction — no token is read, and a
- * `"use cache"` scope could not read one.
+ * `"use cache"` scope could not read one. A failed read is an empty catalogue:
+ * no attribute-backed action and no "Amenities and more", never a broken page.
  */
-export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> {
+export async function attributeCatalogue(): Promise<readonly AttributeGroupWithAttributes[]> {
   'use cache';
   cacheLife('hours');
   cacheTag(ATTRIBUTE_CACHE_TAG);
 
   try {
-    const groups = await apiFetch<AttributeGroupWithAttributes[]>({ path: '/taxonomy/attributes' });
-
-    return new Map(
-      groups.flatMap((group) => group.attributes.map((attribute) => [attribute.id, attribute.key])),
-    );
+    return await apiFetch<AttributeGroupWithAttributes[]>({ path: '/taxonomy/attributes' });
   } catch {
-    // No catalogue means no attribute-backed action renders, which is the same
-    // outcome as a catalogue with nothing in it — and that is today's, since
-    // `TAX-3` seeds no attributes.
-    return new Map();
+    return [];
   }
+}
+
+/** The attribute catalogue, keyed by id — what `declaredAttributeKeys` reads. */
+export function attributeKeysOf(
+  catalogue: readonly AttributeGroupWithAttributes[],
+): ReadonlyMap<string, string> {
+  return new Map(
+    catalogue.flatMap((group) =>
+      group.attributes.map((attribute) => [attribute.id, attribute.key] as const),
+    ),
+  );
+}
+
+/** {@link attributeKeysOf} over the cached catalogue. */
+export async function attributeKeysById(): Promise<ReadonlyMap<string, string>> {
+  return attributeKeysOf(await attributeCatalogue());
 }
 
 /**
