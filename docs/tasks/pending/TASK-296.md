@@ -28,3 +28,5 @@ Part: Part G
 - **Verification:** contracts build/typecheck/lint, api typecheck/lint, business typecheck/lint, web
   typecheck/lint, mobile typecheck/lint all exit 0; prettier --check clean. Unit tests added (contracts,
   API service, business component, web schema, phone screen) and one integration case — to run on CI.
+
+**Walk 2026-12-13 (v0.7.116):** the service form (Duration, Up to, Price type) and the public "45 min · from ₱250" line, Specifications and option picker were seen on jeiger.com with a test haircut (archived). **Book was not seen and cannot be yet:** it needs the listing's `appointments` attribute, and production's attribute catalogue is empty (all eleven groups read "This group has no attributes" in admin). Unblocked by TASK-291 (seed Yelp's attributes); then declare it on a test listing and check Book → the book page.
