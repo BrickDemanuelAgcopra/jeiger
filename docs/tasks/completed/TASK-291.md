@@ -1,10 +1,11 @@
 - [x] TASK-291 · 2026-12-14 · TAX-3, BIZ-2 · Yelp amenities and per-category services seeded, scoped per attribute · files: see Built below (commit a8809432; save fix 3ebf215b) · verification: CI runs 49172719313 (a8809432) and 49201062674 (3ebf215b) green; released v0.7.117 (deploy run 49199281785) and v0.7.118 (deploy run 49203858800); on prod `GET /taxonomy/attributes` serves 102 attributes (dietary 0) and `?categoryId=` scopes Barbers vs Filipino restaurants correctly; browser walk on jeiger.com 2026-12-14 with Barbers temporarily primary on the test listing: the editor asked only the barber set, saved Online appointments = Yes, Walk-ins welcome and Haircut + Haircut and shave (read back from the API and on reload), and /biz/brick-agcopra showed "Services offered" and "Amenities and more" with Book in the action row; every answer then cleared (DELETE path) and the categories restored to Pickleball Courts only.
 
 Opened as: TASK-291 · TAX-3, BIZ-2 · **Seed Yelp's amenities and services checkboxes.** The attribute catalogue
-      (`attribute_groups → attributes → attribute_options`, `category_attribute_groups`) ships its 11 groups
-      empty (`apps/api/src/modules/taxonomy/seed/attribute-group-defaults.ts`: "no document names one"), so a
-      listing's Amenities and Services boxes offer nothing. The owner asked (2026-12-12) for Yelp's own lists to
-      be seeded; PRD §12 q1499 records it. Yelp's published sources are the document the seeder lacked.
+(`attribute_groups → attributes → attribute_options`, `category_attribute_groups`) ships its 11 groups
+empty (`apps/api/src/modules/taxonomy/seed/attribute-group-defaults.ts`: "no document names one"), so a
+listing's Amenities and Services boxes offer nothing. The owner asked (2026-12-12) for Yelp's own lists to
+be seeded; PRD §12 q1499 records it. Yelp's published sources are the document the seeder lacked.
+
 - **Scope:**
   1. **Research, cited:** the attribute names and values Yelp publishes: the Places/Fusion business-details
      `attributes` (https://docs.developer.yelp.com/reference/v3_business_info), the search filters
