@@ -64,3 +64,13 @@ Part: Part G
   under "Amenities"; `dietary` is the menu dish-mark vocabulary, q885), held by a seed test.
 - **Verified locally (2026-12-13):** `typecheck` and `lint` exit 0 for contracts, api, web, business and mobile;
   prettier exit 0 on every touched file. Tests run on CI only.
+- **Walk on v0.7.117 (2026-12-14):** deploy run 49199281785 succeeded. `GET /taxonomy/attributes` serves 102 attributes,
+  `dietary` 0. Scoping is right on prod: `?categoryId=` Barbers gives `services_barbers`, `appointments`,
+  `by_appointment_only` (By appointment only / Walk-ins welcome) and no reservations or outdoor seating; Filipino
+  restaurants give `reservations`, `outdoor_seating` and `vegan_options` and no barber services. With Barbers made
+  primary on the test listing, the dashboard editor asked exactly the barber set. **Every save failed** with 400
+  `whitelistValidation` "property value should not exist": `PutAttributeDto.value` had no class-validator
+  decorator, so `forbidNonWhitelisted` refused the only field. Answering an attribute had never worked, and nobody
+  noticed because the prod catalogue was empty. Fixed with `@IsDefined()`, held by
+  `apps/api/test/modules/business/attribute-put-pipe.test.ts` through the real `createValidationPipe()`. The public
+  sections and Book (TASK-296) still need the next release's walk.

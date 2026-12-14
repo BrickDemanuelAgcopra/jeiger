@@ -23,6 +23,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsDefined,
   IsEmail,
   IsISO8601,
   IsIn,
@@ -180,6 +181,11 @@ export class PutAttributeDto {
       'Shaped by the attribute’s `TAX-3` type: a boolean, a number, a string, one option id, ' +
       'or a list of option ids. Validated against the live catalogue.',
   })
+  // The service checks the shape against the attribute's type. This decorator
+  // only lists `value` for the global pipe: an undecorated property is refused
+  // by `forbidNonWhitelisted`, which refused every answer until TASK-291's
+  // v0.7.117 walk found it.
+  @IsDefined()
   value!: unknown;
 }
 
