@@ -198,6 +198,16 @@ describe('every utility the source names resolves', () => {
       'create-date-event',
       'fifty-fifty',
       'data-testid',
+      // `RpsFacePart`, and the SVG attribute the sleeping `z`s grow by.
+      'eyes-open',
+      'eyes-happy',
+      'eyes-shut',
+      'eyes-x',
+      'mouth-smile',
+      'mouth-open',
+      'mouth-sad',
+      'mouth-o',
+      'font-size',
     ]);
 
     // The value of an `icon:` key (`icon: 'calendar-heart'`) is an `IconName`,

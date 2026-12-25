@@ -15,7 +15,7 @@
 
 import type { RpsHandKind } from '@jeiger/contracts';
 
-import { RPS_FACE, type RpsCharacterMood } from './rps-character.js';
+import { RPS_FACE, type RpsFacePart, type RpsCharacterMood } from './rps-character.js';
 import { fingerShape, palmPath, RPS_HAND_POSE, RPS_SKIN, thumbTransform } from './rps-hand-pose.js';
 
 export type RpsRigAct =
@@ -102,7 +102,7 @@ interface Target {
   snore: number;
 }
 
-const FACE_PARTS = [
+const FACE_PARTS: readonly RpsFacePart[] = [
   'eyes-open',
   'eyes-happy',
   'eyes-shut',
@@ -111,7 +111,7 @@ const FACE_PARTS = [
   'mouth-open',
   'mouth-sad',
   'mouth-o',
-] as const;
+];
 
 /** One beat of the pump: "rock", "paper", "scissors". */
 export const RIG_BEAT_S = 0.4;

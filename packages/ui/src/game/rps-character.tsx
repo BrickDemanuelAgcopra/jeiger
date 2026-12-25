@@ -1,3 +1,5 @@
+'use client';
+
 import { useId, type ComponentProps, type CSSProperties } from 'react';
 import type { RpsHandKind } from '@jeiger/contracts';
 
@@ -31,8 +33,19 @@ export interface RpsCharacterProps extends Omit<ComponentProps<'svg'>, 'children
 const INK = 'var(--color-regolith-0)';
 const BONE = 'var(--color-bone)';
 
+/** The parts of a face that come and go, by their `data-part`. */
+export type RpsFacePart =
+  | 'eyes-open'
+  | 'eyes-happy'
+  | 'eyes-shut'
+  | 'eyes-x'
+  | 'mouth-smile'
+  | 'mouth-open'
+  | 'mouth-sad'
+  | 'mouth-o';
+
 /** Which face parts each mood shows. `RpsRig` cross-fades between the same rows. */
-export const RPS_FACE: Readonly<Record<RpsCharacterMood, readonly string[]>> = {
+export const RPS_FACE: Readonly<Record<RpsCharacterMood, readonly RpsFacePart[]>> = {
   idle: ['eyes-open', 'mouth-smile'],
   happy: ['eyes-happy', 'mouth-open'],
   asleep: ['eyes-shut', 'mouth-smile'],
@@ -43,7 +56,7 @@ const STAR_POINTS =
   'M0 -13 L3.6 -4.2 L13 -3.6 L5.8 2.4 L8.2 11.6 L0 6.4 L-8.2 11.6 L-5.8 2.4 L-13 -3.6 L-3.6 -4.2Z';
 
 function Face({ mood }: { mood: RpsCharacterMood }) {
-  const shown = (part: string) => (RPS_FACE[mood].includes(part) ? 1 : 0);
+  const shown = (part: RpsFacePart) => (RPS_FACE[mood].includes(part) ? 1 : 0);
   const line = { fill: 'none', stroke: INK, strokeWidth: 7, strokeLinecap: 'round' } as const;
   return (
     <g data-part="face" transform="translate(0 -5)">
