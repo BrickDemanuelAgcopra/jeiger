@@ -1,22 +1,62 @@
 /**
- * The face-off's motion (PRD §12 q1345): the keys light in turn from the
- * Commit and stop at the result, never faster than three times a second per
- * key (WCAG 2.3.1); a win rains the winner's sign and a draw rains nothing;
- * disposing leaves nothing behind.
+ * The face-off's motion (PRD §12 q1345, q1502): the keys light in turn from
+ * the Commit and stop at the result, never faster than three times a second
+ * per key (WCAG 2.3.1); a win explodes for the server's winner and a draw
+ * explodes nothing; the loser is gone afterwards and both are back for the
+ * next round; disposing leaves nothing running.
+ *
+ * jsdom draws no canvas, so the hall paints on a context that ignores it.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RpsHandKind } from '@jeiger/contracts';
 
-import { FaceOffMotion } from '@/components/play/face-off-motion';
+import { BURST_AT_MS, FaceOffMotion, ROUND_MS, type Shot } from '@/components/play/face-off-motion';
+import { Hall, type HallLook } from '@/components/play/hall';
 
-function coin(kind: RpsHandKind): HTMLElement {
-  const el = document.createElement('span');
-  el.dataset['slot'] = 'rps-signal-coin';
-  el.dataset['kind'] = kind;
-  el.hidden = true;
-  return el;
+const shades = { deep: '#111111', low: '#222222', mid: '#333333', high: '#444444' };
+const LOOK: HallLook = {
+  me: shades,
+  opponent: { ...shades, mid: '#555555' },
+  ink: '#000000',
+  dusk: '#101010',
+  light: '#ffffff',
+  plinth: '#202020',
+  ring: null,
+  ringColour: '#ffffff',
+};
+
+/** A 2D context that takes every call: what is asserted is what the hall was asked to do. */
+function context(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
+  const values: Record<PropertyKey, unknown> = { canvas };
+  return new Proxy(values, {
+    get: (held, name) =>
+      name in held ? held[name] : () => ({ addColorStop: () => undefined, width: 0 }),
+    set: (held, name, value) => {
+      held[name] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
 }
+
+const WORDS = {
+  rock: 'Rock',
+  paper: 'Paper',
+  scissors: 'Scissors',
+  shoot: 'Shoot!',
+  win: 'You win',
+  loss: 'They win',
+  draw: 'Same!',
+};
+
+const LOST: Shot = {
+  me: { kind: 'paper', act: 'lose', mood: 'dizzy' },
+  opponent: { kind: 'scissors', act: 'win', mood: 'happy' },
+};
+const DRAWN: Shot = {
+  me: { kind: 'rock', act: 'draw', mood: 'idle' },
+  opponent: { kind: 'rock', act: 'draw', mood: 'idle' },
+};
 
 function build() {
   const arena = document.createElement('div');
@@ -36,23 +76,42 @@ function build() {
     el.setAttribute('data-ring-coin', '');
     ring.appendChild(el);
   }
-  const rain = document.createElement('div');
+  const canvas = () => document.createElement('canvas');
+  const hall = Hall.on(canvas(), canvas(), LOOK, false);
+  if (hall === null) throw new Error('the stand-in context was not used');
+  const explode = vi.spyOn(hall, 'explode');
+  const svg = () => document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const seats = { me: document.createElement('div'), opponent: document.createElement('div') };
+  const call = document.createElement('span');
   const motion = new FaceOffMotion({
     keysRoot: arena,
-    me: document.createElement('div'),
-    opponent: document.createElement('div'),
+    stage: document.createElement('div'),
+    seats,
+    characters: { me: svg(), opponent: svg() },
     ring,
-    rain,
-    drops: { rock: coin('rock'), paper: coin('paper'), scissors: coin('scissors') },
+    call,
+    hall,
+    words: WORDS,
   });
-  return { motion, keys, rain };
+  motion.resize();
+  return { motion, keys, explode, seats, call };
 }
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    return context(this) as never;
+  });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 describe('FaceOffMotion', () => {
-  it('lights the keys in turn once armed, and stops when the signs land', () => {
+  it('lights the keys in turn once armed, and stops when the winner is out', () => {
     const { motion, keys } = build();
     expect(keys.rock).not.toHaveBeenCalled();
 
@@ -62,7 +121,8 @@ describe('FaceOffMotion', () => {
       expect(keys[kind]).toHaveBeenCalled();
     }
 
-    motion.land('me', 'paper');
+    motion.play(LOST);
+    vi.advanceTimersByTime(BURST_AT_MS + 100);
     const after = keys.rock.mock.calls.length + keys.paper.mock.calls.length;
     vi.advanceTimersByTime(1_000);
     expect(keys.rock.mock.calls.length + keys.paper.mock.calls.length).toBe(after);
@@ -72,7 +132,7 @@ describe('FaceOffMotion', () => {
   it('never lights one key more than three times a second', () => {
     const { motion, keys } = build();
     motion.setArmed(true);
-    motion.swing();
+    motion.play(LOST);
     vi.advanceTimersByTime(3_000);
     for (const kind of ['rock', 'paper', 'scissors'] as const) {
       expect(keys[kind].mock.calls.length).toBeLessThanOrEqual(3 * 3);
@@ -80,20 +140,44 @@ describe('FaceOffMotion', () => {
     motion.dispose();
   });
 
-  it('rains the winner’s sign, and nothing on a draw', () => {
-    const won = build();
-    won.motion.land('opponent', 'scissors');
-    vi.advanceTimersByTime(60);
-    const drops = [...won.rain.querySelectorAll<HTMLElement>('[data-slot="rps-signal-coin"]')];
-    expect(drops.length).toBeGreaterThan(0);
-    expect(drops.every((el) => el.dataset['kind'] === 'scissors' && !el.hidden)).toBe(true);
-    won.motion.dispose();
-    expect(won.rain.children).toHaveLength(0);
+  it('calls the beats, explodes for the server’s winner and leaves only them standing', () => {
+    const { motion, explode, seats, call } = build();
+    motion.play(LOST);
+    vi.advanceTimersByTime(50);
+    expect(call).toHaveTextContent('Rock');
+    vi.advanceTimersByTime(BURST_AT_MS - 200);
+    expect(explode).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1_600);
+    expect(explode).toHaveBeenCalledExactlyOnceWith('opponent');
+    expect(call).toHaveTextContent('They win');
+    expect(seats.me.style.visibility).toBe('hidden');
+    expect(seats.opponent.style.visibility).toBe('');
 
-    const drawn = build();
-    drawn.motion.land(null, null);
+    vi.advanceTimersByTime(ROUND_MS - BURST_AT_MS);
+    motion.settle();
     vi.advanceTimersByTime(2_000);
-    expect(drawn.rain.children).toHaveLength(0);
-    drawn.motion.dispose();
+    expect(seats.me.style.visibility).toBe('');
+    motion.dispose();
+  });
+
+  it('explodes nothing on a draw', () => {
+    const { motion, explode, seats, call } = build();
+    motion.play(DRAWN);
+    vi.advanceTimersByTime(BURST_AT_MS);
+    expect(call).toHaveTextContent('Same!');
+    expect(explode).not.toHaveBeenCalled();
+    expect(seats.me.style.visibility).toBe('');
+    expect(seats.opponent.style.visibility).toBe('');
+    motion.dispose();
+  });
+
+  it('leaves nothing running once disposed', () => {
+    const { motion } = build();
+    motion.setArmed(true);
+    motion.play(LOST);
+    vi.advanceTimersByTime(500);
+    motion.dispose();
+    vi.advanceTimersByTime(50);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

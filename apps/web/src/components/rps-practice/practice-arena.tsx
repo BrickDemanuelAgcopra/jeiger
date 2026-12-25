@@ -26,14 +26,15 @@ import { playPracticeRound } from '@/actions/rps-practice.actions';
 import { useReducedMotion } from '@/lib/client/use-reduced-motion';
 import { arenaCosmeticsOf } from '@/lib/game/cosmetics';
 import { poseFor } from '@/lib/game/scene-pose';
-import { SWING_HOLD_MS } from '@/components/play/face-off';
+import { ROUND_MS } from '@/components/play/face-off';
 import { RpsArena3D } from '@/components/play/rps-arena-3d';
+import { useToldScores } from '@/components/play/use-told-scores';
 
 /** The house thinks for a moment, as a second player would. */
 const HOUSE_COMMITS_MS = 1_100;
 const REVEAL_MS = 700;
-/** After the signs, the next window opens. */
-const NEXT_ROUND_MS = SWING_HOLD_MS + 1_800;
+/** Once the round has been played out, the next window opens. */
+const NEXT_ROUND_MS = ROUND_MS;
 const SEALED = '0'.repeat(64);
 
 interface Round {
@@ -96,6 +97,8 @@ export function PracticeArena({ now }: { readonly now: number }) {
     }),
     [round, scores, t],
   );
+
+  const told = useToldScores(view, !reducedMotion);
 
   const pose = useMemo(
     () => poseFor(view, 60, now, round.myCommit === 'none' ? null : round.pick, lookup),
@@ -190,13 +193,14 @@ export function PracticeArena({ now }: { readonly now: number }) {
         compose={compose}
         onMessage={onMessage}
         onUnavailable={() => setUnavailable(true)}
+        onStage={told.onStage}
         description={t('score', { mine: scores.me, theirs: scores.opponent })}
       />
       <p
         className="px-4 pb-3 text-center type-label text-foreground-subtle"
         data-testid="practice-score"
       >
-        {failed ? t('failed') : t('score', { mine: scores.me, theirs: scores.opponent })}
+        {failed ? t('failed') : t('score', { mine: told.scores.me, theirs: told.scores.opponent })}
       </p>
     </div>
   );

@@ -199,10 +199,10 @@ describe('PlayArena — which arena', () => {
     expect(document.querySelector('canvas')).toBeNull();
   });
 
-  it('falls back to 2D when the device has no WebGL 2 (jsdom has none)', async () => {
+  it('falls back to 2D when the browser gives no canvas (jsdom has none)', async () => {
     const room = new FakeRoom();
     renderArena(room);
-    // The first render tries the canvas; `createScene` finds no context and says so.
+    // The first render tries the hall; it finds no 2D context and says so.
     await waitFor(() =>
       expect(screen.getByTestId('play-arena')).toHaveAttribute('data-render-mode', '2d'),
     );
@@ -436,7 +436,7 @@ describe('PlayArena — a move', () => {
   });
 
   it('draws both badges and plays the winner’s victory animation at the end (P102c)', async () => {
-    // Motion allowed; jsdom has no WebGL 2, so this is still the 2D arena.
+    // Motion allowed; jsdom has no canvas, so this is still the 2D arena.
     setReducedMotion(false);
     const room = new FakeRoom();
     const crown: CosmeticItem = {

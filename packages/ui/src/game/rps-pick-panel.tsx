@@ -21,6 +21,11 @@ export interface RpsPickPanelProps extends Omit<React.ComponentProps<'div'>, 'on
   /** Sound and haptic hooks. Props, so this package causes no side effects. */
   onSound?: (feedback: RpsFeedback) => void;
   onHaptic?: (feedback: RpsFeedback) => void;
+  /**
+   * Told which tile is chosen, so an arena can draw it. The viewer's own
+   * screen only: nothing is sent until Commit, and then only its hash.
+   */
+  onPick?: (pick: RpsHandKind | null) => void;
   /** The tile size. The 2D arena draws 100; a scene with its own hands can go smaller. */
   tileSize?: number;
 }
@@ -61,6 +66,7 @@ export function RpsPickPanel({
   emotes,
   onSound,
   onHaptic,
+  onPick,
   tileSize = TILE,
   className,
   ...props
@@ -81,6 +87,14 @@ export function RpsPickPanel({
       setPick(null);
     }
   }, [cycle]);
+
+  const tellPick = useRef(onPick);
+  useEffect(() => {
+    tellPick.current = onPick;
+  });
+  useEffect(() => {
+    tellPick.current?.(pick);
+  }, [pick]);
 
   const committed = state.myCommit !== 'none';
 
@@ -120,6 +134,7 @@ export function RpsPickPanel({
                 order={index}
                 size={tileSize}
                 selected={pick === hand}
+                passedOver={pick !== null && pick !== hand}
                 locked={committed}
                 onSelect={choose}
                 name={groupName}

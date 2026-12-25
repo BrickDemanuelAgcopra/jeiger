@@ -14,8 +14,8 @@
  * draws the default night arena and offers the four free emotes, which is
  * exactly what the room shows and relays for such a seat.
  *
- * The scene is WebGL, which cannot read a CSS variable, so the default glow
- * and the danger red are hex here, as the stub's were.
+ * The default glow and the danger red are hex here, as the stub's were: the
+ * hall reads its colours back resolved, and the pose stays plain data.
  */
 
 import {

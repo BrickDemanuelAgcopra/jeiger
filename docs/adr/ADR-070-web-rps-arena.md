@@ -1,6 +1,6 @@
 # ADR-070 — The web arena: a scene that decides nothing, drawn without React Three Fiber
 
-**Status** Accepted · 2026-09-17 · P62 · TASK-062
+**Status** Accepted · 2026-09-17 · P62 · TASK-062 · §1 (`three`) superseded for the web by TASK-298 (PRD §12 q1502, 2026-12-25)
 **References** PRD RPS-2 · RPS-3 · RPS-5 · RPS-6 · PDD §9.2 · PDD §9.3 · PDD §21 (`rps.render_mode`) ·
 ADR-012 §5 (the design system's game layer) · ADR-066 (the RPS domain) · ADR-067 (the room is a view) ·
 ADR-068 (timers and notifications) · ADR-069 (the challenge lifecycle) · PRD §12 q336–q340, q351–q354

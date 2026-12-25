@@ -97,14 +97,15 @@ describe('pick tile characters (TASK-154, PRD §12 q1251)', () => {
     expect(character('paper')).toHaveAttribute('data-mood', 'happy');
     expect(burstIn('paper')).not.toBeNull();
     expect(burstIn('rock')).toBeNull();
-    expect(character('rock')).toHaveAttribute('data-mood', 'idle');
+    // The two passed over doze off (q1502).
+    expect(character('rock')).toHaveAttribute('data-mood', 'asleep');
 
     await user.click(screen.getByRole('radio', { name: 'Pick scissors' }));
     expect(burstIn('paper')).toBeNull();
     expect(burstIn('scissors')).not.toBeNull();
   });
 
-  it('keeps the chosen one happy once the pick is committed, the others smiling', async () => {
+  it('keeps the chosen one happy once the pick is committed, the others dozing', async () => {
     const user = userEvent.setup();
     const { rerender } = render(
       <RpsPickPanel state={cycleOpen} compose={compose} onMessage={() => undefined} />,
@@ -120,7 +121,7 @@ describe('pick tile characters (TASK-154, PRD §12 q1251)', () => {
     );
     expect(screen.getByRole('button', { name: 'Committed' })).toBeInTheDocument();
     expect(character('rock')).toHaveAttribute('data-mood', 'happy');
-    expect(character('scissors')).toHaveAttribute('data-mood', 'idle');
+    expect(character('scissors')).toHaveAttribute('data-mood', 'asleep');
     expect(burstIn('scissors')).toBeNull();
   });
 });

@@ -32,7 +32,7 @@
  * `rules.renderMode` (`rps.render_mode`) says what the platform wants; the
  * device may still say no. 2D is drawn when the rule says so, when the viewer
  * prefers reduced motion (WCAG 2.3.3 — a scene that idles and tweens is
- * motion), when WebGL 2 is missing, or when the viewer chose it (a remembered
+ * motion), when the browser gives no canvas, or when the viewer chose it (a remembered
  * preference, not a rule). PRD §12 q353.
  *
  * ## Each seat's cosmetics
@@ -91,8 +91,9 @@ import {
 } from '@/lib/game/sound';
 import { arenaCosmeticsOf } from '@/lib/game/cosmetics';
 import { toResolution, toViewState, type ArenaPresentation } from '@/lib/game/view-state';
-import { SWING_HOLD_MS } from '@/components/play/face-off';
+import { ROUND_HOLD_MS } from '@/components/play/face-off';
 import { RpsArena3D } from '@/components/play/rps-arena-3d';
+import { useToldScores } from '@/components/play/use-told-scores';
 import { useRpsRoom, type UseRpsRoomOptions } from '@/components/play/use-rps-room';
 
 export interface PlayArenaProps {
@@ -181,7 +182,7 @@ export function PlayArena({
   // page opens the sheet when the room announces the decision.
   const [sheetOpen, setSheetOpen] = useState(game.outcome !== undefined);
   /*
-   * TASK-154: in the 3D arena the characters swing and shoot before the result
+   * TASK-154: in the 3D arena the characters play the round out before the result
    * is told, so the sheet waits out the reveal clip instead of covering it. The
    * 2D arena and reduced motion open it at once. `sheetHold` is set below, once
    * the arena is chosen; the room's handler reads it through the ref.
@@ -278,17 +279,17 @@ export function PlayArena({
 
   /* --------------------------------------------------------- which arena */
   const reducedMotion = useReducedMotion();
-  const [webglMissing, setWebglMissing] = useState(false);
+  const [canvasMissing, setCanvasMissing] = useState(false);
   const prefer2d = prefer2dPreference.use();
   const { mode: renderMode, canDraw3d } = chooseRenderMode({
     rule: game.rules.renderMode,
     reducedMotion,
-    glUnavailable: webglMissing,
+    glUnavailable: canvasMissing,
     prefer2d,
   });
-  const onUnavailable = useCallback(() => setWebglMissing(true), []);
+  const onUnavailable = useCallback(() => setCanvasMissing(true), []);
   useEffect(() => {
-    sheetHold.current = renderMode === '3d' && !reducedMotion ? SWING_HOLD_MS : 0;
+    sheetHold.current = renderMode === '3d' && !reducedMotion ? ROUND_HOLD_MS : 0;
   }, [renderMode, reducedMotion]);
 
   /* --------------------------------------------------------- the view */
@@ -311,6 +312,7 @@ export function PlayArena({
       ),
     [game, room.snapshot, presentation, renderMode, announced, decided, localPick, lookup],
   );
+  const told = useToldScores(view, renderMode === '3d' && !reducedMotion);
 
   const cycleSeconds = useMemo(() => {
     const opens = room.snapshot?.opensAt ?? game.currentCycle?.opensAt ?? null;
@@ -472,6 +474,7 @@ export function PlayArena({
           emotes={emotes}
           onSound={play}
           onUnavailable={onUnavailable}
+          onStage={told.onStage}
           description={t('scene.description', {
             phase: view.phase,
             cycle: view.cycleNo,
@@ -494,7 +497,11 @@ export function PlayArena({
       )}
 
       {!terminal ? (
-        <RpsHud state={view} reminders={game.rules.reminders} actions={hudActions} />
+        <RpsHud
+          state={{ ...view, scores: told.scores }}
+          reminders={game.rules.reminders}
+          actions={hudActions}
+        />
       ) : null}
 
       {connectionLine !== null ? (

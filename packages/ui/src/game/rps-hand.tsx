@@ -1,9 +1,10 @@
 'use client';
 
-import type { CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
 import type { RpsHandKind } from '@jeiger/contracts';
 import { cn } from '../lib/cn.js';
-import { RpsBurst, RpsCharacter } from './rps-character.js';
+import { RpsBurst, RpsCharacter, type RpsCharacterMood } from './rps-character.js';
+import { runRig, RpsRig, type RpsRigAct } from './rps-rig.js';
 
 export interface RpsHandProps {
   kind: RpsHandKind;
@@ -28,11 +29,14 @@ export interface RpsHandProps {
   /**
    * Where the tile sits in its pick row (0, 1, 2). A control with an `order`
    * builds in one after the other — a line that snaps open into its panel —
-   * and its character breathes and blinks, hops and laughs on hover or focus,
-   * and pops out of the frame with a burst when chosen while the others doze
-   * (TASK-154, PRD §12 q1251). Reduced motion keeps the poses, not the moves.
+   * and its character breathes, blinks and follows the pointer, crouches when
+   * hovered, and swells to twice its size with a burst when chosen while the
+   * others doze (TASK-154, TASK-298; PRD §12 q1251, q1502). Reduced motion
+   * keeps the poses, not the moves.
    */
   order?: number;
+  /** Another tile in the row is the chosen one: this one dozes. */
+  passedOver?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -82,6 +86,7 @@ export function RpsHand({
   name,
   label,
   order,
+  passedOver = false,
   className,
   'data-testid': testId,
 }: RpsHandProps) {
@@ -96,6 +101,7 @@ export function RpsHand({
       locked={locked}
       hidden={hidden}
       animated={interactive && order !== undefined}
+      passedOver={passedOver}
     />
   );
 
@@ -157,18 +163,25 @@ function Tile({
   locked,
   hidden,
   animated,
+  passedOver,
 }: Pick<RpsHandProps, 'kind' | 'selected' | 'locked' | 'hidden'> & {
   size: number;
   animated: boolean;
+  passedOver: boolean;
 }) {
   const depth = Math.round(size * 0.1);
+  const character = useTileRig(kind, animated, selected === true, passedOver, locked === true);
 
   return (
     <span
       aria-hidden
       className={cn(
         'relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none',
-        animated ? 'origin-bottom animate-tile-build' : '',
+        /* Its own layer: a character redrawn every frame would otherwise make the
+           browser repaint the page around it, and any glass over that page. */
+        animated ? 'origin-bottom animate-tile-build will-change-transform' : '',
+        // A swollen character stands in front of its neighbours.
+        animated && selected ? 'z-1' : '',
       )}
       style={{ width: size + depth, height: size + depth }}
     >
@@ -198,15 +211,15 @@ function Tile({
         ) : (
           <>
             <span className={cn('absolute inset-[6%] rounded-[18%]', FACE[kind])} />
-            {/* TASK-154: the hand is a character. Its moods and moves are CSS
-                keyed to this tile's state (styles/tokens.css); the burst plays
-                once each time this tile becomes the chosen one. */}
+            {/* TASK-154: the hand is a character, moved by its rig (TASK-298);
+                the burst plays once each time this tile becomes the chosen one. */}
             <RpsCharacter
+              ref={character}
               kind={kind}
               size={Math.round(size * 0.9)}
-              mood={selected ? 'happy' : 'idle'}
+              mood={selected ? 'happy' : passedOver ? 'asleep' : 'idle'}
               still={!animated}
-              className="relative"
+              className="relative origin-[50%_95%]"
             />
             {animated && selected ? <RpsBurst key={kind} /> : null}
           </>
@@ -214,4 +227,97 @@ function Tile({
       </span>
     </span>
   );
+}
+
+/** Whether this browser wants spatial motion; `false` where it cannot say. */
+function motionWelcome(): boolean {
+  return (
+    typeof globalThis.matchMedia === 'function' &&
+    globalThis.matchMedia('(prefers-reduced-motion: no-preference)').matches
+  );
+}
+
+/**
+ * Gives a pick tile's character its motion, and the tile's state as acts.
+ *
+ * The rig writes to the drawing, never to React state, and only while the tile
+ * is a control in a row. It is not created under reduced motion, where the
+ * drawing keeps the mood React gave it.
+ */
+function useTileRig(
+  kind: RpsHandKind,
+  animated: boolean,
+  selected: boolean,
+  passedOver: boolean,
+  locked: boolean,
+): React.RefObject<SVGSVGElement | null> {
+  const svg = useRef<SVGSVGElement>(null);
+  const rig = useRef<RpsRig | null>(null);
+  const perked = useRef(false);
+
+  const act: RpsRigAct = selected ? 'swell' : passedOver ? 'doze' : 'rest';
+  const mood: RpsCharacterMood = selected ? 'happy' : passedOver ? 'asleep' : 'idle';
+
+  // What the tile is doing now, for a rig made after it began.
+  const now = useRef({ act, mood });
+  useEffect(() => {
+    now.current = { act, mood };
+    perked.current = false;
+    rig.current?.set(act, mood);
+  }, [act, mood]);
+
+  useEffect(() => {
+    const el = svg.current;
+    if (!animated || el === null || !motionWelcome()) return;
+    const made = new RpsRig(el, kind, { tile: true });
+    made.set(now.current.act, now.current.mood);
+    rig.current = made;
+    const stop = runRig(made);
+    return () => {
+      stop();
+      rig.current = null;
+    };
+  }, [animated, kind]);
+
+  useEffect(() => {
+    const el = svg.current;
+    const tile = el?.closest('[data-slot="rps-hand"]');
+    if (!animated || el === null || !(tile instanceof HTMLElement)) return;
+    const perk = (): void => {
+      if (selected || locked || perked.current) return;
+      perked.current = true;
+      rig.current?.set('hop', 'happy');
+    };
+    const settle = (): void => {
+      if (!perked.current) return;
+      perked.current = false;
+      rig.current?.set(act, mood);
+    };
+    const follow = (event: PointerEvent): void => {
+      const box = el.getBoundingClientRect();
+      const x = event.clientX - (box.x + box.width / 2);
+      const y = event.clientY - (box.y + box.height / 2);
+      const far = Math.max(1, Math.hypot(x, y));
+      const much = Math.min(1, far / 110) / far;
+      rig.current?.lookAt([x * much, y * much]);
+    };
+    const away = (): void => {
+      settle();
+      rig.current?.lookAt(null);
+    };
+    tile.addEventListener('pointerenter', perk);
+    tile.addEventListener('pointermove', follow, { passive: true });
+    tile.addEventListener('pointerleave', away);
+    tile.addEventListener('focusin', perk);
+    tile.addEventListener('focusout', settle);
+    return () => {
+      tile.removeEventListener('pointerenter', perk);
+      tile.removeEventListener('pointermove', follow);
+      tile.removeEventListener('pointerleave', away);
+      tile.removeEventListener('focusin', perk);
+      tile.removeEventListener('focusout', settle);
+    };
+  }, [animated, selected, locked, act, mood]);
+
+  return svg;
 }

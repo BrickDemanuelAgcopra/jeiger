@@ -3943,6 +3943,15 @@
     "more": "Show older games",
     "leaderboardLink": "Leaderboard",
     "practiceLink": "Practice",
+    "call": {
+      "rock": "Rock",
+      "paper": "Paper",
+      "scissors": "Scissors",
+      "shoot": "Shoot!",
+      "win": "You win",
+      "loss": "They win",
+      "draw": "Same!"
+    },
     "practice": {
       "title": "Practice",
       "description": "Pick a hand and press Commit to play the house. Nothing is at stake and nothing is saved.",

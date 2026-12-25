@@ -3943,6 +3943,15 @@
     "more": "Ver partidas anteriores",
     "leaderboardLink": "Clasificación",
     "practiceLink": "Practicar",
+    "call": {
+      "rock": "Piedra",
+      "paper": "Papel",
+      "scissors": "Tijera",
+      "shoot": "¡Ya!",
+      "win": "Ganas tú",
+      "loss": "Gana tu rival",
+      "draw": "¡Igual!"
+    },
     "practice": {
       "title": "Práctica",
       "description": "Elige una mano y pulsa Commit para jugar contra la casa. No hay nada en juego y nada se guarda.",

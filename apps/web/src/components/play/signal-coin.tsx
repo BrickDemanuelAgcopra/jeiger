@@ -25,7 +25,6 @@ export interface SignalCoinProps {
   readonly style?: CSSProperties;
   readonly hidden?: boolean;
   readonly 'data-ring-coin'?: string;
-  readonly 'data-drop-template'?: RpsHandKind;
 }
 
 export function SignalCoin({ kind, mood = 'idle', className, style, ...props }: SignalCoinProps) {

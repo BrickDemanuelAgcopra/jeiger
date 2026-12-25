@@ -1,46 +1,55 @@
 /**
- * The face-off's motion (PRD §12 q1345): springs, not keyframes.
+ * The face-off's motion (PRD §12 q1345, q1502): springs, not keyframes.
  *
- * The owner called the CSS pump "mechanical": every state change restarted a
- * keyframe from frame 0, every beat was the same, and the body moved as one
- * block. Here every moving value is a damped spring that leaves from where it
- * is, so nothing snaps:
+ * One frame loop moves everything in the arena that is not React's:
  *
- * - **The swing.** On a decided cycle both fists swing in toward each other
- *   three times, 45°, 55° and 65°, rooted at the base (the wrapper's
- *   `transform-origin` is its bottom edge). A shear channel trails the swing's
- *   speed, so the top of the body bends behind and wobbles straight: elastic,
- *   base planted. Then the hold, the throw with a smear stretch, and the signs.
- * - **The ring.** Six glossy coins of the three signs orbit over the seats,
- *   stepping round like a carousel. They appear only once this viewer has
- *   committed (the Commit press), spin the matching sign to the front on each
- *   beat (always rock, paper, scissors: they never hint at a pick), and
- *   whirl away before the throw.
+ * - **The two characters** (`RpsRig`). A chosen hand swells to twice its size
+ *   and says hello; a sealed one dozes as a fist. Poke one, or drag it and let
+ *   go; their eyes follow the pointer.
+ * - **The round.** On a decided cycle both fists jump on "rock, paper,
+ *   scissors", bigger each time, and throw. The two signs shove each other
+ *   back and forth, clash, strain and burst into little signs that rain on the
+ *   floor, and the winner climbs out of the smoke. On a draw nobody bursts:
+ *   they bounce apart.
+ * - **The hall** (`hall.ts`) they stand in, whose camera leans with the pointer.
+ * - **The ring.** Six glossy coins of the three signs orbit over the seats
+ *   from this viewer's Commit until the round starts, in turn, so they never
+ *   hint at a pick.
  * - **The keys.** From the commit until the winner is declared, the three
  *   pick tiles light in their own colours one after another, like a piano.
  *   Round-robin, so one key lights at most about three times a second
- *   (WCAG 2.3.1).
- * - **The rain.** When a seat wins a cycle, tiny coins of its sign fall over
- *   the arena, each looping in its own small circle.
+ *   (WCAG 2.3.1). The arena itself flashes twice in a round, over two seconds
+ *   apart.
  *
- * Imperative on purpose: sixty writes a second to a handful of `transform`s
- * through React state would re-render the arena every frame. The component
- * owns the DOM; this only writes `style`. Never created under reduced motion.
+ * Imperative on purpose: sixty writes a second through React state would
+ * re-render the arena every frame. The component owns the DOM; this writes
+ * `style`, the drawings' own attributes and one word of text. It is told who
+ * won. Never created under reduced motion.
  */
 
-import { RPS_HANDS, type RpsHandKind } from '@jeiger/contracts';
+import { RPS_HANDS, type RpsHandKind, type SeatView } from '@jeiger/contracts';
+import { FRAME_GAP_MS, RIG_BEAT_S, RIG_SHOVE_S, RIG_THROW_S, RpsRig, stepRigs } from '@jeiger/ui';
 
-/** The three beats, each a touch quicker than the last. */
-export const BEATS_MS = [620, 540, 470] as const;
-const SWING_DEG = [45, 55, 65] as const;
-/** Drawn back before the throw: the moment of tension. */
-const HOLD_MS = 340;
-/** The throw's smear: the signs swap in at its fastest frame. */
-const SMEAR_MS = 70;
-/** From a decided cycle to the two signs on screen. */
-export const SWING_MS = BEATS_MS.reduce((sum, beat) => sum + beat, 0) + HOLD_MS + SMEAR_MS;
-/** When the throw starts, inside {@link SWING_MS}. */
-const THROW_AT_MS = SWING_MS - SMEAR_MS;
+import type { Hall, HallLook, Side } from '@/components/play/hall';
+
+const BEAT_MS = RIG_BEAT_S * 1_000;
+const SHOVE_MS = RIG_SHOVE_S * 1_000;
+/** Three beats, then drawn down for the throw. */
+export const PUMP_UP_MS = BEAT_MS * 3 + 240;
+/** When the shoving starts: the throw has landed. */
+const TUSSLE_AT_MS = PUMP_UP_MS + RIG_THROW_S * 1_000;
+/** Two shoves and two clashes, then they part (a draw) or strain and burst. */
+export const DRAWN_AT_MS = TUSSLE_AT_MS + SHOVE_MS * 4;
+export const BURST_AT_MS = DRAWN_AT_MS + 500;
+/** The smoke has it to itself for a moment before the winner climbs out. */
+const EMERGE_AT_MS = BURST_AT_MS + 220;
+/** Long enough to look at who won, then the seats follow the live pose again. */
+export const SHOW_WINNER_MS = 2_800;
+export const SHOW_DRAW_MS = 2_200;
+/** A decided cycle to the result card: the winner is out and has bounced twice. */
+export const ROUND_HOLD_MS = EMERGE_AT_MS + 1_500;
+/** The longest a round holds the seats. */
+export const ROUND_MS = BURST_AT_MS + SHOW_WINNER_MS;
 
 const RING_COINS = 6;
 const SLOT = (Math.PI * 2) / RING_COINS;
@@ -48,8 +57,15 @@ const SLOT = (Math.PI * 2) / RING_COINS;
 export const COIN_PX = 112;
 /** How much bigger the coin at the front of the ring grows (half again). */
 const FRONT_GROW = 0.5;
-const RAIN_DROPS = 46;
-const MIN_KEY_GAP_MS = 115;
+const RING_GAP_MS = 520;
+/** Between keys: three of them, so one lights about twice a second. */
+const KEY_GAP_MS = 170;
+/** How big they stand between rounds, against the 2 they grow to. */
+export const AT_EASE = 1.3;
+/** A character's box in px at scale 1, and where in it the feet are. */
+export const SEAT_PX = { width: 165, feetX: 82.5, feetY: 191 } as const;
+/** The drawing is 240 units across. */
+const UNITS_PER_PX = 240 / SEAT_PX.width;
 
 interface Spring {
   v: number;
@@ -67,98 +83,68 @@ function step(s: Spring, h: number): void {
   s.v += s.vel * h;
 }
 
-function aim(s: Spring, t: number, k: number, c: number): void {
-  s.t = t;
-  s.k = k;
-  s.c = c;
-}
-
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 
-/** A seat's body: rooted at its base, so `rot` is a lean and `kx` a bend. */
-class Body {
-  readonly rot = spring(0);
-  readonly sx = spring(1);
-  readonly sy = spring(1);
-  readonly y = spring(0);
-  readonly kx = spring(0, 300, 15);
-
-  constructor(
-    readonly el: HTMLElement,
-    /** +1 leans right (the viewer's seat, on the left); -1 leans left. */
-    readonly side: 1 | -1,
-  ) {}
-
-  to(target: { rot?: number; sx?: number; sy?: number; y?: number }, k: number, c: number): void {
-    if (target.rot !== undefined) aim(this.rot, target.rot, k, c);
-    if (target.sx !== undefined) aim(this.sx, target.sx, k, c);
-    if (target.sy !== undefined) aim(this.sy, target.sy, k, c);
-    if (target.y !== undefined) aim(this.y, target.y, k, c);
-  }
-
-  frame(h: number): void {
-    // The bend trails the swing's speed, then springs back straight.
-    this.kx.t = clamp(this.rot.vel * 0.035, -22, 22);
-    for (const s of [this.rot, this.sx, this.sy, this.y, this.kx]) step(s, h);
-    const { side } = this;
-    this.el.style.transform =
-      `translateY(${this.y.v.toFixed(2)}px) rotate(${(side * this.rot.v).toFixed(2)}deg) ` +
-      `skewX(${(side * this.kx.v).toFixed(2)}deg) scale(${this.sx.v.toFixed(4)}, ${this.sy.v.toFixed(4)})`;
-  }
-}
-
 interface Coin {
   readonly el: HTMLElement;
-  readonly kind: RpsHandKind;
   readonly pop: Spring;
   readonly wobble: number;
 }
 
-interface Drop {
-  readonly el: HTMLElement;
-  readonly x: number;
-  y: number;
-  vy: number;
-  readonly r: number;
-  readonly w: number;
-  readonly phase: number;
-  readonly spin: number;
-  age: number;
+/** The words over the arena: said to the eye only, the HUD and the card say it in full. */
+export interface FaceOffWords extends Readonly<Record<RpsHandKind, string>> {
+  readonly shoot: string;
+  readonly win: string;
+  readonly loss: string;
+  readonly draw: string;
 }
 
 export interface FaceOffMotionParts {
   /** Where the pick keys are looked up: the arena, so the panel's tiles are found too. */
   readonly keysRoot: HTMLElement;
-  readonly me: HTMLElement;
-  readonly opponent: HTMLElement;
+  /** The box the hall is painted in. */
+  readonly stage: HTMLElement;
+  readonly seats: Readonly<Record<Side, HTMLElement>>;
+  readonly characters: Readonly<Record<Side, SVGSVGElement>>;
   readonly ring: HTMLElement;
-  readonly rain: HTMLElement;
-  /** One hidden coin per sign, cloned for each drop of rain. */
-  readonly drops: Readonly<Record<RpsHandKind, HTMLElement>>;
+  readonly call: HTMLElement;
+  readonly hall: Hall;
+  readonly words: FaceOffWords;
 }
 
-export type Side = 'me' | 'opponent';
+/** Both seats' signs and which of them the server says won, if either. */
+export interface Shot {
+  readonly me: SeatView;
+  readonly opponent: SeatView;
+}
+
+const SIDES = ['me', 'opponent'] as const;
 
 export class FaceOffMotion {
-  private readonly bodies: Record<Side, Body>;
+  private readonly rigs: Record<Side, RpsRig>;
   private readonly coins: Coin[];
   private readonly base = spring(Math.PI / 2, 110, 13);
   private readonly show = spring(0, 140, 18);
   private ringAuto = false;
-  private ringGap = 520;
   private ringNext = 0;
-  private readonly drops: Drop[] = [];
   private armed = false;
   private keysOn = false;
-  private keyGap = 170;
   private keyIndex = 0;
   private readonly keyLast = new Map<RpsHandKind, number>();
   private keyTimer: ReturnType<typeof setTimeout> | undefined;
   private timers: ReturnType<typeof setTimeout>[] = [];
   private frameId = 0;
   private last = 0;
+  private frames = 0;
   private disposed = false;
+  private playing = false;
+  private live: Shot | null = null;
+  private picked: RpsHandKind | null = null;
+  private calledAt = 0;
+  /** The pointer in the stage's own px, and when it last moved. */
+  private pointer = { x: 0, y: 0, at: Number.NEGATIVE_INFINITY };
+  private readonly cleanups: (() => void)[] = [];
   /** The site's sticky header, which the ring keeps clear of. */
   private readonly header: HTMLElement | null =
     typeof document === 'undefined'
@@ -168,129 +154,216 @@ export class FaceOffMotion {
   private drop = 0;
 
   constructor(private readonly parts: FaceOffMotionParts) {
-    this.bodies = { me: new Body(parts.me, 1), opponent: new Body(parts.opponent, -1) };
-    this.coins = [...parts.ring.querySelectorAll<HTMLElement>('[data-ring-coin]')].map((el, i) => ({
+    this.rigs = {
+      me: new RpsRig(parts.characters.me, 'rock', { gaze: [0.8, -0.3], first: true }),
+      opponent: new RpsRig(parts.characters.opponent, 'rock', {
+        gaze: [0.8, 0.3],
+        mirrored: true,
+      }),
+    };
+    this.coins = [...parts.ring.querySelectorAll<HTMLElement>('[data-ring-coin]')].map((el) => ({
       el,
-      kind: RPS_HANDS[i % 3] ?? 'rock',
       pop: spring(1, 420, 16),
       wobble: rand(0, 10),
     }));
+    for (const side of SIDES) this.hold(side);
+    const follow = (event: PointerEvent): void => {
+      const box = parts.stage.getBoundingClientRect();
+      this.pointer = { x: event.clientX - box.x, y: event.clientY - box.y, at: performance.now() };
+    };
+    globalThis.addEventListener('pointermove', follow, { passive: true });
+    this.cleanups.push(() => globalThis.removeEventListener('pointermove', follow));
+    parts.hall.home();
     if (typeof requestAnimationFrame === 'function') {
       this.frameId = requestAnimationFrame(this.frame);
     }
   }
 
-  /** The viewer has committed (or a cycle is being swung): the ring and the keys play. */
+  /** What the seats do between rounds: the live pose, and this viewer's unsent choice. */
+  follow(live: Shot, picked: RpsHandKind | null): void {
+    const chosen = picked !== this.picked;
+    this.live = live;
+    this.picked = picked;
+    if (!this.playing) this.rest(chosen);
+  }
+
+  setLook(look: HallLook): void {
+    this.parts.hall.setLook(look);
+  }
+
+  /** The viewer has committed (or a round is playing): the ring and the keys play. */
   setArmed(armed: boolean): void {
     if (armed === this.armed) return;
     this.armed = armed;
-    if (armed) {
-      this.show.t = 1;
-      this.ringAuto = true;
-      this.ringGap = 520;
-      this.ringNext = 0;
-      this.startKeys();
-    } else {
-      this.show.t = 0;
-      this.ringAuto = false;
-      this.stopKeys();
-    }
+    this.show.t = armed && !this.playing ? 1 : 0;
+    this.ringAuto = armed && !this.playing;
+    this.ringNext = 0;
+    if (armed) this.startKeys();
+    else this.stopKeys();
   }
 
-  /** A cycle was decided: three swings, the hold, then the throw. */
-  swing(): void {
+  /** A cycle was decided: play it. `shot` is the server's result, seat by seat. */
+  play(shot: Shot): void {
     this.clearTimers();
+    this.playing = true;
     this.setArmed(true);
-    this.ringAuto = false;
-    const { me, opponent } = this.bodies;
-    let at = 0;
-    BEATS_MS.forEach((beat, i) => {
-      const deg = SWING_DEG[i] ?? 45;
-      this.after(at, () => {
-        this.keyGap = 150 - i * 15;
-        const coin = this.bringToFront(RPS_HANDS[i] ?? 'rock');
-        this.base.k = 170 + i * 50;
-        this.after(beat * 0.64, () => {
-          coin.pop.vel += 9 * (1 + i * 0.25);
-          this.strike(coin.kind, true);
-        });
-      });
-      for (const [body, delay] of [
-        [me, 0],
-        [opponent, 18],
-      ] as const) {
-        this.after(at + delay, () => body.to({ rot: -6, sy: 0.93, sx: 1.05 }, 520, 26));
-        // Damped to about 0.62, so it peaks at `deg`, not past it.
-        const k = 300 + i * 90;
-        this.after(at + delay + beat * 0.22, () =>
-          body.to({ rot: deg / 1.08, sy: 1.07, sx: 0.95 }, k, 1.24 * Math.sqrt(k)),
-        );
-        this.after(at + delay + beat * 0.64, () =>
-          body.to({ rot: deg * 0.92, sy: 0.9, sx: 1.08 }, 900, 30),
-        );
-        this.after(at + delay + beat * 0.76, () =>
-          body.to({ rot: 4, sy: 1, sx: 1 }, 260 + i * 60, 14),
-        );
-      }
-      at += beat;
-    });
-    this.after(at, () => {
-      for (const body of [me, opponent]) body.to({ rot: -12, sy: 0.9, sx: 1.06 }, 420, 22);
-      // The ring whirls and gathers in, out of the throw's way.
-      this.base.k = 60;
-      this.base.t += Math.PI * 2;
-      this.show.t = 0;
-    });
-    this.after(THROW_AT_MS, () => {
-      for (const body of [me, opponent]) body.to({ rot: 58, sy: 1.3, sx: 0.82 }, 2400, 66);
-    });
-  }
-
-  /** The signs are on screen: settle, stop the keys, rain the winner's sign. */
-  land(winner: Side | null, winnerKind: RpsHandKind | null): void {
-    this.clearTimers();
-    this.armed = false;
+    // The coins gather in and leave; the characters need the room.
     this.show.t = 0;
     this.ringAuto = false;
-    this.base.k = 110;
-    this.stopKeys();
-    for (const body of Object.values(this.bodies)) {
-      body.to({ rot: 0, sy: 1, sx: 1, y: 0 }, 300, 11);
-      body.sy.vel -= 2.2;
-      body.sx.vel += 1.6;
+    const { hall, words } = this.parts;
+    const winner = SIDES.find((side) => shot[side].act === 'win') ?? null;
+    hall.square();
+    for (const side of SIDES) {
+      const rig = this.rigs[side];
+      rig.drawn = winner === null;
+      rig.size = 2;
+      rig.set('pump', 'idle', 'rock');
     }
-    if (winner === null) return;
-    const won = this.bodies[winner];
-    const lost = this.bodies[winner === 'me' ? 'opponent' : 'me'];
-    this.after(160, () => {
-      won.to({ sy: 0.82, sx: 1.14, y: 4 }, 1100, 38);
+    RPS_HANDS.forEach((kind, i) => {
+      this.after(BEAT_MS * i, () => this.say(words[kind]));
+      this.after(BEAT_MS * (i + 0.9), () => {
+        hall.stamp(BEAT_MS * (i + 0.9) * 0.001);
+        this.strike(kind, true);
+      });
     });
-    this.after(280, () => {
-      won.to({ sy: 1, sx: 1, y: 0 }, 300, 9);
-      won.y.vel -= 520;
-      won.sy.vel += 2.4;
+    this.after(PUMP_UP_MS, () => {
+      this.say(words.shoot);
+      hall.thrown();
+      for (const side of SIDES) this.rigs[side].set('tussle', 'idle', shot[side].kind);
     });
-    this.after(200, () => lost.to({ rot: 9, sy: 0.92, sx: 1.04, y: 4 }, 120, 16));
-    if (winnerKind !== null) this.rain(winnerKind);
+    // Each touch lands about a quarter of a second into its shove.
+    [1, 1, 1.6, 2.2].forEach((hard, i) => {
+      this.after(TUSSLE_AT_MS + SHOVE_MS * i + 230, () => {
+        hall.spark(hard);
+        if (i === 2) this.say('');
+      });
+    });
+    if (winner === null) {
+      this.after(DRAWN_AT_MS, () => {
+        this.stopKeys();
+        hall.apart();
+        this.say(words.draw);
+        for (const side of SIDES) this.rigs[side].set('draw', 'idle');
+      });
+      return;
+    }
+    this.after(BURST_AT_MS, () => {
+      this.stopKeys();
+      hall.explode(winner);
+      for (const side of SIDES) {
+        const rig = this.rigs[side];
+        rig.size = 0;
+        rig.glow = 0;
+        rig.place('grow', 0);
+        rig.set('gone', 'idle');
+      }
+    });
+    this.after(EMERGE_AT_MS, () => {
+      const rig = this.rigs[winner];
+      hall.crown(winner);
+      rig.size = 2;
+      rig.place('grow', 0.1, 9);
+      rig.place('lean', winner === 'me' ? -150 : 150);
+      rig.place('y', 30);
+      rig.set('emerge', 'happy');
+      this.say(winner === 'me' ? words.win : words.loss);
+    });
   }
 
-  /** Back to the live pose: everything home. */
+  /** The round is over: back to the live pose. */
   settle(): void {
-    for (const body of Object.values(this.bodies)) body.to({ rot: 0, sy: 1, sx: 1, y: 0 }, 160, 18);
+    this.clearTimers();
+    this.playing = false;
+    this.armed = false;
+    this.stopKeys();
+    this.show.t = 0;
+    this.ringAuto = false;
+    this.say('');
+    for (const side of SIDES) {
+      const rig = this.rigs[side];
+      if (rig.scale < 0.2) rig.place('grow', 0.05);
+      rig.drawn = false;
+    }
+    this.rest(true);
+  }
+
+  /** The stage changed size. */
+  resize(): void {
+    this.parts.hall.resize(this.parts.stage.clientWidth, this.parts.stage.clientHeight);
   }
 
   dispose(): void {
     this.disposed = true;
     this.clearTimers();
     this.stopKeys();
+    for (const clean of this.cleanups) clean();
     if (this.frameId !== 0 && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this.frameId);
     }
-    for (const drop of this.drops) drop.el.remove();
-    this.drops.length = 0;
   }
 
   /* ------------------------------------------------------------------ */
+
+  /** Put both seats where the live pose has them. */
+  private rest(again: boolean): void {
+    const { live, picked } = this;
+    if (live === null) return;
+    // Only an open, unsent choice: once sealed the pose says so, and it is a fist.
+    const choosing = picked !== null && live.me.act === 'idle';
+    this.parts.hall.home(choosing);
+    for (const side of SIDES) {
+      const rig = this.rigs[side];
+      const view = live[side];
+      if (side === 'me' && choosing) {
+        if (again) rig.set('hop', 'idle', picked);
+        rig.size = 2;
+        rig.set('swell', 'happy', picked);
+      } else {
+        rig.size = AT_EASE;
+        rig.set(LIVE_ACT[view.act], view.mood, view.kind);
+      }
+    }
+  }
+
+  /** A character can be poked, or pulled about and let go. */
+  private hold(side: Side): void {
+    const el = this.parts.seats[side];
+    const rig = this.rigs[side];
+    const mirror = side === 'opponent' ? -1 : 1;
+    let from: { x: number; y: number; moved: boolean } | null = null;
+    const down = (event: PointerEvent): void => {
+      from = { x: event.clientX, y: event.clientY, moved: false };
+      el.setPointerCapture(event.pointerId);
+    };
+    const move = (event: PointerEvent): void => {
+      if (from === null) return;
+      const scale = UNITS_PER_PX / Math.max(0.2, this.parts.hall.seat(side).scale * rig.scale);
+      const [x, y] = [(event.clientX - from.x) * scale, (event.clientY - from.y) * scale];
+      if (Math.hypot(x, y) > 7) from.moved = true;
+      if (from.moved) rig.drag = { x: pull(x) * mirror, y: Math.min(6, pull(y)) };
+    };
+    const up = (): void => {
+      if (from === null) return;
+      if (!from.moved) rig.poke();
+      from = null;
+      rig.drag = null;
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    this.cleanups.push(() => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    });
+  }
+
+  private say(word: string): void {
+    this.parts.call.textContent = word;
+    this.calledAt = performance.now();
+  }
 
   private after(ms: number, run: () => void): void {
     this.timers.push(setTimeout(run, ms));
@@ -299,23 +372,6 @@ export class FaceOffMotion {
   private clearTimers(): void {
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
-  }
-
-  /** The nearest coin of `kind` ahead of the front, always turning the same way. */
-  private bringToFront(kind: RpsHandKind): Coin {
-    let best: { coin: Coin; hop: number } | null = null;
-    this.coins.forEach((coin, i) => {
-      if (coin.kind !== kind) return;
-      const tau = Math.PI * 2;
-      const hop = (((Math.PI / 2 - (this.base.t + i * SLOT)) % tau) + tau) % tau;
-      if (best === null || hop < best.hop) best = { coin, hop };
-    });
-    const found = best as { coin: Coin; hop: number } | null;
-    if (found === null) {
-      return { el: this.parts.ring, kind, pop: spring(1), wobble: 0 };
-    }
-    this.base.t += found.hop;
-    return found.coin;
   }
 
   private keysFor(kind: RpsHandKind): HTMLElement[] {
@@ -357,12 +413,11 @@ export class FaceOffMotion {
   private startKeys(): void {
     if (this.keysOn) return;
     this.keysOn = true;
-    this.keyGap = 170;
     const tick = (): void => {
       if (!this.keysOn) return;
       this.strike(RPS_HANDS[this.keyIndex % 3] ?? 'rock');
       this.keyIndex += 1;
-      this.keyTimer = setTimeout(tick, Math.max(this.keyGap, MIN_KEY_GAP_MS));
+      this.keyTimer = setTimeout(tick, KEY_GAP_MS);
     };
     tick();
   }
@@ -372,47 +427,66 @@ export class FaceOffMotion {
     clearTimeout(this.keyTimer);
   }
 
-  private rain(kind: RpsHandKind): void {
-    const template = this.parts.drops[kind];
-    const width = this.parts.rain.clientWidth;
-    for (let n = 0; n < RAIN_DROPS; n += 1) {
-      this.after(n * 38 + rand(0, 30), () => {
-        const el = template.cloneNode(true) as HTMLElement;
-        const size = rand(13, 20);
-        el.hidden = false;
-        el.removeAttribute('data-drop-template');
-        el.style.width = `${size}px`;
-        el.style.height = `${size}px`;
-        this.parts.rain.appendChild(el);
-        this.drops.push({
-          el,
-          x: rand(0, width),
-          y: rand(-60, -10),
-          vy: rand(70, 130),
-          r: rand(6, 16),
-          w: rand(3, 6) * (Math.random() < 0.5 ? -1 : 1),
-          phase: rand(0, Math.PI * 2),
-          spin: rand(-200, 200),
-          age: 0,
-        });
-      });
-    }
-  }
-
   private readonly frame = (now: number): void => {
     if (this.disposed) return;
-    const dt = this.last === 0 ? 1 / 60 : Math.min(0.05, (now - this.last) / 1000);
+    if (now - this.last < FRAME_GAP_MS) {
+      this.frameId = requestAnimationFrame(this.frame);
+      return;
+    }
+    const dt = this.last === 0 ? 1 / 60 : Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    const h = dt / 4;
-    for (const body of Object.values(this.bodies)) for (let i = 0; i < 4; i += 1) body.frame(h);
-    this.ringFrame(now, h);
-    this.rainFrame(dt);
+    this.frames += 1;
+    const { hall, stage } = this.parts;
+    const watching = now - this.pointer.at < 2_500;
+    this.watch(watching);
+    stepRigs(
+      SIDES.map((side) => this.rigs[side]),
+      dt,
+    );
+    const lean = watching
+      ? clamp(this.pointer.x / Math.max(1, stage.clientWidth) - 0.5, -0.7, 0.7)
+      : 0;
+    // A quiet room repaints every other frame; the characters never slow down.
+    hall.frame(dt, lean, watching || hall.busy || this.frames % 2 === 0);
+    for (const side of SIDES) {
+      const at = hall.seat(side);
+      placeSeat(this.parts.seats[side], at.x, at.y, at.scale * this.rigs[side].scale);
+    }
+    this.callFrame(now);
+    this.ringFrame(now, dt / 4);
     this.frameId = requestAnimationFrame(this.frame);
   };
 
+  /** Both characters look at the pointer while it is about. */
+  private watch(watching: boolean): void {
+    for (const side of SIDES) {
+      const rig = this.rigs[side];
+      if (!watching) {
+        rig.lookAt(null);
+        continue;
+      }
+      const at = this.parts.hall.seat(side);
+      const x = this.pointer.x - at.x;
+      const y = this.pointer.y - (at.y - 90 * at.scale * rig.scale);
+      const far = Math.max(1, Math.hypot(x, y));
+      const much = Math.min(1, far / 110) / far;
+      rig.lookAt([x * much, y * much]);
+    }
+  }
+
+  /** The word pops in, tilts and settles. */
+  private callFrame(now: number): void {
+    const a = (now - this.calledAt) / 1000;
+    const size = 1 + Math.exp(-a * 9) * Math.cos(a * 24) * 0.55;
+    const tilt = -4 + Math.exp(-a * 7) * Math.sin(a * 22) * 9;
+    const { style } = this.parts.call;
+    style.transform = `scale(${size.toFixed(3)}) rotate(${tilt.toFixed(2)}deg)`;
+    style.opacity = clamp(a * 18, 0, 1).toFixed(2);
+  }
+
   private ringFrame(now: number, h: number): void {
     if (this.ringAuto && now > this.ringNext) {
-      this.ringNext = now + this.ringGap;
+      this.ringNext = now + RING_GAP_MS;
       this.base.t += SLOT;
     }
     for (let i = 0; i < 4; i += 1) {
@@ -470,28 +544,32 @@ export class FaceOffMotion {
       coin.el.style.opacity = String(Math.min(1, shown * 1.4) * (0.6 + 0.4 * depth));
     }
   }
-
-  private rainFrame(dt: number): void {
-    const height = this.parts.rain.clientHeight;
-    for (let i = this.drops.length - 1; i >= 0; i -= 1) {
-      const drop = this.drops[i];
-      if (drop === undefined) continue;
-      drop.age += dt;
-      drop.vy = Math.min(drop.vy + 90 * dt, 190);
-      drop.y += drop.vy * dt;
-      const a = drop.phase + drop.age * drop.w;
-      const x = drop.x + Math.cos(a) * drop.r;
-      const y = drop.y + Math.sin(a) * drop.r;
-      const fade = Math.min(1, drop.age * 4) * clamp((height - y) / 60, 0, 1);
-      drop.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${(drop.spin * drop.age).toFixed(0)}deg)`;
-      drop.el.style.opacity = fade.toFixed(2);
-      if (y > height + 20) {
-        drop.el.remove();
-        this.drops.splice(i, 1);
-      }
-    }
-  }
 }
+
+/**
+ * Stand a seat with its feet at a point. Sized by its width rather than scaled:
+ * the seat is a layer of its own, and a scaled layer is a blurred one.
+ */
+export function placeSeat(el: HTMLElement, x: number, y: number, scale: number): void {
+  const { style } = el;
+  const width = `${(SEAT_PX.width * scale).toFixed(1)}px`;
+  if (style.width !== width) style.width = width;
+  style.transform = `translate(${(x - SEAT_PX.feetX * scale).toFixed(2)}px, ${(y - SEAT_PX.feetY * scale).toFixed(2)}px)`;
+  style.visibility = scale < 0.02 ? 'hidden' : '';
+}
+
+/** How far a pulled character comes along: less and less, never past 70. */
+const pull = (v: number): number => Math.sign(v) * 70 * (1 - Math.exp(-Math.abs(v) / 90));
+
+/** The rig's act for each thing the live pose can say about a seat. */
+const LIVE_ACT = {
+  idle: 'rest',
+  sealed: 'doze',
+  pump: 'rest',
+  win: 'win',
+  lose: 'lose',
+  draw: 'draw',
+} as const;
 
 /** Each key's colour when it lights: the sign's own (`RpsCharacter`'s bodies). */
 const KEY_COLOUR: Readonly<Record<RpsHandKind, string>> = {

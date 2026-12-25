@@ -1395,3 +1395,11 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   replaced what the owner meant to type (owner, 2026-12-07: "this happened already before"). A field the browser
   should fill names its token (`email`, `current-password`, `new-password`, `one-time-code`, `tel`, `address-line1`,
   `postal-code`…); never pass `autoComplete="on"` to a field holding a business's own content.
+- **A character drawn every frame, and measuring it (`packages/ui` `RpsRig`, `apps/web` face-off, TASK-298).** Motion
+  that must start from the live pose is an imperative spring rig writing to `data-part`s; React renders the drawing
+  once and never touches it again (`key` the still and moving versions apart). Anything redrawn every frame gets its
+  **own layer** (`will-change: transform`) and is **sized by width, not `scale()`**, or the promoted layer blurs. Cap
+  the redraw (`FRAME_GAP_MS`; a resting character draws half as often): a 165 Hz screen otherwise asks an integrated
+  GPU for more frames than it can raster, and the site's glass re-blurs under each one. Resizing a canvas empties it,
+  so repaint in the resize. Time it in real Chrome with the GPU on, back to back with a reference: headless Chromium
+  renders in software (three times slower), and one machine's readings drift between runs.

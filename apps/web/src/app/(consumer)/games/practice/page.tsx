@@ -2,8 +2,8 @@
  * `/games/practice` — Rock-Paper-Scissors against the house, with nothing at
  * stake (PRD §12 q1345).
  *
- * The real arena's face-off — the swing, the ring of coins, the keys and the
- * rain — can otherwise only be seen inside a Date Event's challenge, which
+ * The real arena's face-off — the hall, the ring of coins, the keys and the
+ * explosion (q1502) — can otherwise only be seen inside a Date Event's challenge, which
  * needs two people and a match. This page draws the same components; each
  * round is resolved on the server (`playPracticeRound`) and nothing is
  * stored. Signed-in only, like the arena itself.

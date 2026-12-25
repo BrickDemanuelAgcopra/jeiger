@@ -253,6 +253,17 @@ export {
   type RpsCharacterMood,
   type RpsCharacterProps,
 } from './game/rps-character.js';
+export { RPS_HAND_POSE, RPS_SKIN, type RpsHandPose } from './game/rps-hand-pose.js';
+export {
+  FRAME_GAP_MS,
+  RIG_BEAT_S,
+  RIG_SHOVE_S,
+  RIG_THROW_S,
+  RpsRig,
+  stepRigs,
+  type RpsRigAct,
+  type RpsRigOptions,
+} from './game/rps-rig.js';
 export { ArenaFloor, type ArenaFloorProps, type ArenaTone } from './game/arena-floor.js';
 export { RpsHud, type RpsHudProps } from './game/rps-hud.js';
 export { RpsArena2D, type RpsArena2DProps, type RpsFeedback } from './game/rps-arena-2d.js';

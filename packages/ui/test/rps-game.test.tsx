@@ -41,6 +41,7 @@ import { RpsHistoryRow } from '../src/game/rps-history-row.js';
 import { RpsHud } from '../src/game/rps-hud.js';
 import { RpsResultSheet } from '../src/game/rps-result-sheet.js';
 import { RpsVictoryBurst } from '../src/game/rps-victory-burst.js';
+import { RpsRig, stepRigs } from '../src/game/rps-rig.js';
 import type { RpsMessageComposer } from '../src/game/messages.js';
 
 /**
@@ -143,7 +144,12 @@ describe('RpsCharacter (TASK-154)', () => {
         'mouth-smile',
         'mouth-open',
         'mouth-sad',
-        'bang',
+        'mouth-o',
+        'shades',
+        'stars',
+        'snore',
+        'finger',
+        'thumb',
       ]) {
         expect(svg?.querySelector(`[data-part="${part}"]`), `${kind} ${part}`).not.toBeNull();
       }
@@ -151,12 +157,32 @@ describe('RpsCharacter (TASK-154)', () => {
     }
   });
 
-  it('carries its mood and stillness as attributes the stylesheet reads', () => {
+  it('carries its mood and stillness as attributes, and draws the face of its mood', () => {
     const { container } = render(<RpsCharacter kind="paper" mood="dizzy" still size={40} />);
     const svg = container.querySelector('[data-slot="rps-character"]');
     expect(svg).toHaveAttribute('data-mood', 'dizzy');
     expect(svg).toHaveAttribute('data-still');
     expect(svg).toHaveAttribute('width', '40');
+    expect(svg?.querySelector('[data-part="eyes-x"]')).toHaveAttribute('opacity', '1');
+    expect(svg?.querySelector('[data-part="eyes-open"]')).toHaveAttribute('opacity', '0');
+  });
+
+  it('is moved by its rig from one sign and face to another, by springs', () => {
+    const { container } = render(<RpsCharacter kind="rock" />);
+    const svg = container.querySelector<SVGSVGElement>('[data-slot="rps-character"]');
+    if (svg === null) throw new Error('no character');
+    const rig = new RpsRig(svg, 'rock');
+    rig.step(1 / 60);
+    expect(rig.quiet).toBe(true);
+    const before = svg.querySelector('[data-part="finger"]')?.outerHTML;
+    const resting = rig.scale;
+
+    rig.size = 2;
+    rig.set('swell', 'happy', 'paper');
+    expect(rig.quiet).toBe(false);
+    for (let i = 0; i < 180; i += 1) stepRigs([rig], 1 / 60);
+    expect(rig.scale).toBeGreaterThan(resting * 1.7);
+    expect(svg.querySelector('[data-part="finger"]')?.outerHTML).not.toBe(before);
   });
 
   it('bursts fourteen bits and a starburst, hidden from a reader', () => {

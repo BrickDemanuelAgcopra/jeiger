@@ -1,30 +1,28 @@
 'use client';
 
 /**
- * The two hands of the 3D arena, as cartoon characters over the scene
- * (TASK-154, PRD §12 q1251; the motion, q1345).
+ * The two hands of the 3D arena and the hall they stand in (TASK-154, PRD §12
+ * q1251; the springs, q1345; the round and the hall, TASK-298, q1502).
  *
- * The canvas is the stage — floor, grid, the pick-window ring — and these
- * stand on it, one per seat, the opponent's mirrored to face the viewer's.
- * `rps-face-off.ts` in `@jeiger/contracts` (shared with the phone) says what
- * each does; this only adds the clock. When a new cycle result arrives both
- * fists swing in toward each other for `SWING_MS`, then the two signs show for
- * `SHOW_MS` (the winner bursts and its sign rains), then the seats follow the
- * live pose again. A page opened on a result already decided does not replay
- * it. Under reduced motion there is no swing, and the stylesheet stops every
- * move.
+ * Two canvases hold the hall (`hall.ts`), one behind the characters and one in
+ * front, and the characters stand between them, one per seat, the opponent's
+ * mirrored to face the viewer's. `rps-face-off.ts` in `@jeiger/contracts`
+ * (shared with the phone) says what each seat may show; this only adds the
+ * clock. When a new cycle result arrives both fists pump (`pump`), the two
+ * signs are thrown and shove each other about (`clash`), then the result
+ * stands (`show`) before the seats follow the live pose again. A page opened
+ * on a result already decided does not replay it. Under reduced motion there
+ * is no round: the hall is one still picture and the signs simply appear.
  *
- * How it moves is `face-off-motion.ts`: springs written straight to `style`,
- * so the bodies bend and settle rather than restart a keyframe. The ring of
- * coins over the seats plays once this viewer has committed (`armed`), and
- * never shows anything but the three signs in turn.
+ * How it moves is `face-off-motion.ts`, written straight to the DOM.
  *
- * Decoration: `aria-hidden` and no pointer events. A screen reader has the
- * arena's description sentence and the HUD; the picks are made in
- * `RpsPickPanel` below.
+ * Decoration: `aria-hidden`. A screen reader has the arena's description
+ * sentence and the HUD; the picks are made in `RpsPickPanel` below. A pointer
+ * may poke or drag a character, which changes nothing.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   RPS_HANDS,
   SHOW_MS,
@@ -34,27 +32,45 @@ import {
   type RpsHandKind,
   type SeatView,
 } from '@jeiger/contracts';
-import { RpsBurst, RpsCharacter } from '@jeiger/ui';
+import { RpsCharacter } from '@jeiger/ui';
 
 import type { ScenePose } from '@/lib/game/scene-pose';
-import { COIN_PX, FaceOffMotion, SWING_MS, type Side } from '@/components/play/face-off-motion';
+import {
+  AT_EASE,
+  BURST_AT_MS,
+  COIN_PX,
+  DRAWN_AT_MS,
+  FaceOffMotion,
+  placeSeat,
+  PUMP_UP_MS,
+  ROUND_HOLD_MS,
+  ROUND_MS,
+  SEAT_PX,
+  SHOW_DRAW_MS,
+  SHOW_WINNER_MS,
+  type FaceOffWords,
+} from '@/components/play/face-off-motion';
+import { Hall, type Side } from '@/components/play/hall';
+import { hallColours, resolveLook } from '@/components/play/hall-look';
 import { SignalCoin } from '@/components/play/signal-coin';
 
-export { SWING_MS };
-/** The swing, then the signs long enough to be seen, then the result card. */
-export const SWING_HOLD_MS = SWING_MS + 1_400;
+export { ROUND_HOLD_MS, ROUND_MS };
 
-export type FaceOffStage = 'live' | 'pump' | 'show';
+export type FaceOffStage = 'live' | 'pump' | 'clash' | 'show';
 
 export interface FaceOffProps {
   readonly pose: ScenePose;
   /** The server's newest decided cycle, from this viewer's side (`cycles.at(-1)`). */
   readonly result: RpsCycleResult | undefined;
   readonly reducedMotion: boolean;
+  /** What this viewer has chosen and not yet committed. Never the opponent's. */
+  readonly picked?: RpsHandKind | null;
   /** This viewer has committed this cycle, or the reveal is running: the ring and the keys play. */
   readonly armed?: boolean;
-  /** Told each stage, so the arena can keep the pick keys on screen through the swing. */
+  /** Told each stage, so the arena can keep the pick keys on screen through the round. */
   readonly onStage?: (stage: FaceOffStage) => void;
+  /** This browser gives no canvas: the page draws the 2D arena instead. */
+  readonly onUnavailable?: () => void;
 }
 
 /** The ring's six coins, in the order the motion reads them: the three signs, twice. */
@@ -63,99 +79,198 @@ const RING = Array.from({ length: 6 }, (_, i) => ({
   kind: RPS_HANDS[i % 3] ?? 'rock',
 }));
 
-export function FaceOff({ pose, result, reducedMotion, armed = false, onStage }: FaceOffProps) {
+export function FaceOff({
+  pose,
+  result,
+  reducedMotion,
+  picked = null,
+  armed = false,
+  onStage,
+  onUnavailable,
+}: FaceOffProps) {
+  const t = useTranslations('games.call');
   const [stage, setStage] = useState<FaceOffStage>('live');
   // The cycle on screen when this arena opened: not replayed.
   const seen = useRef(result?.cycleNo ?? 0);
   const cycleNo = result?.cycleNo ?? 0;
+  const drawn = result?.outcome === 'draw';
 
   useEffect(() => {
     if (cycleNo <= seen.current) return;
     seen.current = cycleNo;
-    const swing = reducedMotion ? 0 : SWING_MS;
-    setStage(swing === 0 ? 'show' : 'pump');
-    const toShow = setTimeout(() => setStage('show'), swing);
-    const toLive = setTimeout(() => setStage('live'), swing + SHOW_MS);
+    setStage(reducedMotion ? 'show' : 'pump');
+    const shown = drawn ? DRAWN_AT_MS : BURST_AT_MS;
+    const timers = reducedMotion
+      ? [setTimeout(() => setStage('live'), SHOW_MS)]
+      : [
+          setTimeout(() => setStage('clash'), PUMP_UP_MS),
+          setTimeout(() => setStage('show'), shown),
+          setTimeout(() => setStage('live'), shown + (drawn ? SHOW_DRAW_MS : SHOW_WINNER_MS)),
+        ];
     return () => {
-      clearTimeout(toShow);
-      clearTimeout(toLive);
+      for (const timer of timers) clearTimeout(timer);
     };
-  }, [cycleNo, reducedMotion]);
+  }, [cycleNo, drawn, reducedMotion]);
+
+  const shot = useMemo(() => (result === undefined ? null : seatsForResult(result)), [result]);
+  const live = useMemo(
+    () => ({ me: seatView(pose.me, false), opponent: seatView(pose.opponent, false) }),
+    [pose.me, pose.opponent],
+  );
+  const words: FaceOffWords = useMemo(
+    () => ({
+      rock: t('rock'),
+      paper: t('paper'),
+      scissors: t('scissors'),
+      shoot: t('shoot'),
+      win: t('win'),
+      loss: t('loss'),
+      draw: t('draw'),
+    }),
+    [t],
+  );
 
   /* ------------------------------------------------------------ the motion */
   const root = useRef<HTMLDivElement>(null);
-  const meBody = useRef<HTMLDivElement>(null);
-  const opponentBody = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLCanvasElement>(null);
+  const front = useRef<HTMLCanvasElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
+  const seatMe = useRef<HTMLDivElement>(null);
+  const seatOpponent = useRef<HTMLDivElement>(null);
   const ring = useRef<HTMLDivElement>(null);
-  const rain = useRef<HTMLDivElement>(null);
+  const call = useRef<HTMLSpanElement>(null);
   const motion = useRef<FaceOffMotion | null>(null);
+  const still = useRef<(() => void) | null>(null);
+
+  const unavailable = useRef(onUnavailable);
+  const tell = useRef(onStage);
+  // What is on now, for a motion made after it began.
+  const now = useRef({ pose, live, picked, armed: armed && stage === 'live' });
+  useEffect(() => {
+    unavailable.current = onUnavailable;
+    tell.current = onStage;
+    now.current = { pose, live, picked, armed: armed && stage === 'live' };
+  });
 
   useEffect(() => {
-    const el = root.current;
-    if (reducedMotion || el === null) return;
-    const me = meBody.current;
-    const opponent = opponentBody.current;
-    const ringEl = ring.current;
-    const rainEl = rain.current;
-    const template = (kind: RpsHandKind): HTMLElement | null =>
-      el.querySelector<HTMLElement>(`[data-drop-template="${kind}"]`);
-    const rock = template('rock');
-    const paper = template('paper');
-    const scissors = template('scissors');
+    const parts = {
+      stage: root.current,
+      back: back.current,
+      front: front.current,
+      probe: probe.current,
+      me: seatMe.current,
+      opponent: seatOpponent.current,
+      ring: ring.current,
+      call: call.current,
+    };
+    const { stage: el, me, opponent } = parts;
+    const [glove, rival] = [me?.querySelector('svg'), opponent?.querySelector('svg')];
     if (
+      el === null ||
+      parts.back === null ||
+      parts.front === null ||
+      parts.probe === null ||
       me === null ||
       opponent === null ||
-      ringEl === null ||
-      rainEl === null ||
-      rock === null ||
-      paper === null ||
-      scissors === null
+      parts.ring === null ||
+      parts.call === null ||
+      !glove ||
+      !rival
     ) {
       return;
     }
-    const handle = new FaceOffMotion({
-      keysRoot: el.closest<HTMLElement>('[data-slot="rps-arena-3d"]') ?? el,
-      me,
-      opponent,
-      ring: ringEl,
-      rain: rainEl,
-      drops: { rock, paper, scissors },
-    });
-    motion.current = handle;
-    return () => {
-      motion.current = null;
-      handle.dispose();
-    };
-  }, [reducedMotion]);
-
-  const tell = useRef(onStage);
-  useEffect(() => {
-    tell.current = onStage;
-  });
-  const landed = useRef(0);
-  useEffect(() => {
-    tell.current?.(stage);
-    const handle = motion.current;
-    if (handle === null) return;
-    if (stage === 'pump') {
-      handle.swing();
-    } else if (stage === 'show' && result !== undefined && landed.current !== result.cycleNo) {
-      landed.current = result.cycleNo;
-      const shot = seatsForResult(result);
-      const winner: Side | null =
-        shot.me.act === 'win' ? 'me' : shot.opponent.act === 'win' ? 'opponent' : null;
-      handle.land(winner, winner === null ? null : shot[winner].kind);
-    } else if (stage === 'live') {
-      handle.settle();
+    const colours = resolveLook(hallColours(now.current.pose), parts.probe);
+    const hall = Hall.on(parts.back, parts.front, colours, reducedMotion);
+    if (hall === null) {
+      unavailable.current?.();
+      return;
     }
-  }, [stage, result]);
+    const seats: Record<Side, HTMLElement> = { me, opponent };
+    let refit: () => void;
+    let handle: FaceOffMotion | null = null;
+    if (reducedMotion) {
+      // One picture, repainted when the room or its size changes.
+      still.current = () => {
+        hall.frame(3, 0);
+        for (const side of ['me', 'opponent'] as const) {
+          const at = hall.seat(side);
+          placeSeat(seats[side], at.x, at.y, at.scale * AT_EASE);
+        }
+      };
+      refit = () => {
+        hall.resize(el.clientWidth, el.clientHeight);
+        still.current?.();
+      };
+    } else {
+      handle = new FaceOffMotion({
+        keysRoot: el.closest<HTMLElement>('[data-slot="rps-arena-3d"]') ?? el,
+        stage: el,
+        seats,
+        characters: { me: glove, opponent: rival },
+        ring: parts.ring,
+        call: parts.call,
+        hall,
+        words,
+      });
+      handle.follow(now.current.live, now.current.picked);
+      handle.setArmed(now.current.armed);
+      motion.current = handle;
+      refit = () => handle?.resize();
+    }
+    refit();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refit);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      motion.current = null;
+      still.current = null;
+      handle?.dispose();
+    };
+  }, [reducedMotion, words]);
+
+  // Only the room's colours and the pick window: a new second must not restart a seat.
+  const colours = useMemo(() => hallColours(pose), [pose]);
+  const paintKey = JSON.stringify(colours);
+  useEffect(() => {
+    if (probe.current === null) return;
+    motion.current?.setLook(resolveLook(JSON.parse(paintKey), probe.current));
+    still.current?.();
+  }, [paintKey]);
 
   useEffect(() => {
-    motion.current?.setArmed((armed && stage === 'live') || stage === 'pump');
+    motion.current?.follow(live, picked);
+  }, [live, picked]);
+
+  const played = useRef(0);
+  const was = useRef<FaceOffStage>('live');
+  useEffect(() => {
+    const changed = was.current !== stage;
+    was.current = stage;
+    tell.current?.(stage);
+    if (stage === 'pump' && shot !== null && played.current !== cycleNo) {
+      played.current = cycleNo;
+      motion.current?.play(shot);
+    } else if (stage === 'live' && changed) {
+      motion.current?.settle();
+    }
+  }, [stage, shot, cycleNo]);
+
+  useEffect(() => {
+    if (stage === 'live') motion.current?.setArmed(armed);
   }, [armed, stage]);
 
-  const shot = stage === 'show' && result !== undefined ? seatsForResult(result) : null;
-  const pumping = stage === 'pump';
+  /** What each seat is, in words the page and its tests can read. */
+  const views =
+    stage === 'pump'
+      ? { me: seatView(pose.me, true), opponent: seatView(pose.opponent, true) }
+      : stage !== 'live' && shot !== null
+        ? shot
+        : reducedMotion && picked !== null
+          ? { ...live, me: { ...live.me, kind: picked, mood: 'happy' as const } }
+          : live;
+  // Moving, the words are the motion's to write; still, the result is said once.
+  const said =
+    reducedMotion && stage === 'show' && result !== undefined ? words[result.outcome] : null;
 
   return (
     <div
@@ -163,8 +278,29 @@ export function FaceOff({ pose, result, reducedMotion, armed = false, onStage }:
       aria-hidden
       data-slot="rps-face-off"
       data-stage={stage}
-      className="pointer-events-none absolute inset-0"
+      className="@container pointer-events-none absolute inset-0 overflow-hidden will-change-transform"
     >
+      <canvas ref={back} className="absolute inset-0 size-full" />
+      <span ref={probe} className="hidden" />
+
+      <Seat
+        ref={seatMe}
+        view={views.me}
+        deciding={stage === 'clash'}
+        moving={!reducedMotion}
+        testId="face-off-me"
+      />
+      <Seat
+        ref={seatOpponent}
+        view={views.opponent}
+        deciding={stage === 'clash'}
+        moving={!reducedMotion}
+        mirrored
+        testId="face-off-opponent"
+      />
+
+      <canvas ref={front} className="absolute inset-0 size-full" />
+
       {/* The ring: six coins, positioned and shown by the motion; hidden until armed. */}
       <div
         ref={ring}
@@ -189,75 +325,62 @@ export function FaceOff({ pose, result, reducedMotion, armed = false, onStage }:
         ))}
       </div>
 
-      <div className="absolute inset-x-0 bottom-[14%] flex items-end justify-between px-[6%]">
-        <Seat
-          view={shot?.me ?? seatView(pose.me, pumping)}
-          glow={pose.hands.me}
-          body={meBody}
-          swinging={!reducedMotion}
-          testId="face-off-me"
-        />
-        <Seat
-          view={shot?.opponent ?? seatView(pose.opponent, pumping)}
-          glow={pose.hands.opponent}
-          body={opponentBody}
-          swinging={!reducedMotion}
-          mirrored
-          testId="face-off-opponent"
-        />
+      {/* "Rock", "Paper", "Scissors", "Shoot!" and who took it, one at a time. */}
+      <div className="absolute inset-x-0 top-[6%] text-center">
+        <span
+          key={reducedMotion ? 'still' : 'moving'}
+          ref={call}
+          data-testid="face-off-call"
+          className="inline-block font-display text-[clamp(2.25rem,9cqw,3.75rem)] font-extrabold leading-none tracking-tight text-bone"
+          style={{
+            textShadow: '0 5px 0 var(--color-regolith-0)',
+            WebkitTextStroke: '10px var(--color-regolith-0)',
+            paintOrder: 'stroke fill',
+          }}
+        >
+          {said}
+        </span>
       </div>
-
-      {/* The rain falls here; the motion clones a template coin per drop. */}
-      <div ref={rain} className="absolute inset-0 overflow-hidden" />
-      {RPS_HANDS.map((kind) => (
-        <SignalCoin
-          key={kind}
-          kind={kind}
-          mood="happy"
-          hidden
-          data-drop-template={kind}
-          className="absolute left-0 top-0"
-          style={{ margin: '-10px 0 0 -10px', fontSize: '2px', boxShadow: 'none' }}
-        />
-      ))}
     </div>
   );
 }
 
 function Seat({
+  ref,
   view,
-  glow,
-  body,
-  swinging,
+  deciding,
+  moving,
   mirrored = false,
   testId,
 }: {
+  readonly ref: React.RefObject<HTMLDivElement | null>;
   readonly view: SeatView;
-  readonly glow: string;
-  readonly body: React.RefObject<HTMLDivElement | null>;
-  readonly swinging: boolean;
+  /** The signs are out and nobody has won yet: say so rather than name a winner early. */
+  readonly deciding: boolean;
+  readonly moving: boolean;
   readonly mirrored?: boolean;
   readonly testId: string;
 }) {
   return (
     <div
-      className="relative w-[34%] max-w-56"
-      data-rps-act={view.act}
-      data-rps-swing={swinging ? '' : undefined}
+      ref={ref}
+      className="pointer-events-auto absolute left-0 top-0 touch-pan-y cursor-grab will-change-transform active:cursor-grabbing"
+      data-rps-act={deciding ? 'clash' : view.act}
+      data-rps-kind={view.kind}
       data-testid={testId}
-      style={{ color: glow }}
+      style={{
+        width: SEAT_PX.width,
+        visibility: 'hidden',
+      }}
     >
-      {/* Rooted at its base: the swing turns about the bottom edge. */}
-      <div ref={body} className="origin-bottom">
-        <RpsCharacter
-          kind={view.kind}
-          mood={view.mood}
-          size={224}
-          className={mirrored ? 'h-auto w-full -scale-x-100' : 'h-auto w-full'}
-        />
-      </div>
-      {/* Played once, each time this seat starts winning a cycle. */}
-      {view.act === 'win' ? <RpsBurst key={`${view.kind}-win`} /> : null}
+      {/* Moving, the rig owns the drawing and React never touches it again;
+          still, the drawing is the view. The key keeps the two apart. */}
+      <RpsCharacter
+        key={moving ? 'moving' : 'still'}
+        kind={moving ? 'rock' : view.kind}
+        mood={moving ? 'idle' : view.mood}
+        className={mirrored ? 'block h-auto w-full -scale-x-100' : 'block h-auto w-full'}
+      />
     </div>
   );
 }

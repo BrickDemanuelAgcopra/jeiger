@@ -1,5 +1,5 @@
 /**
- * `poseFor` — the scene as a table, without a WebGL context (P62 · TASK-062).
+ * `poseFor` — the scene as a table, without a canvas (P62 · TASK-062).
  */
 
 import { describe, expect, it } from 'vitest';

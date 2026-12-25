@@ -1,7 +1,8 @@
-import type { ComponentProps, CSSProperties } from 'react';
+import { useId, type ComponentProps, type CSSProperties } from 'react';
 import type { RpsHandKind } from '@jeiger/contracts';
 
 import { cn } from '../lib/cn.js';
+import { fingerShape, palmPath, RPS_HAND_POSE, RPS_SKIN, thumbTransform } from './rps-hand-pose.js';
 
 /**
  * How the character looks right now. Each mood only swaps parts — eyes and
@@ -19,7 +20,7 @@ export interface RpsCharacterProps extends Omit<ComponentProps<'svg'>, 'children
   mood?: RpsCharacterMood;
   /** Rendered width and height in px. */
   size?: number;
-  /** No idle loops (breathing, blinking): for a row of small chips. */
+  /** A small chip that never moves: the glove alone, without its legs. */
   still?: boolean;
 }
 
@@ -28,313 +29,130 @@ export interface RpsCharacterProps extends Omit<ComponentProps<'svg'>, 'children
  * arena, not by the surface under it, and its face stays legible on either.
  */
 const INK = 'var(--color-regolith-0)';
-const COLOR = {
-  rock: {
-    body: 'var(--color-ember-500)',
-    lite: 'var(--color-ember-300)',
-    deep: 'var(--color-ember-700)',
-  },
-  paper: {
-    body: 'var(--color-regolith-800)',
-    lite: 'var(--color-regolith-900)',
-    deep: 'var(--color-regolith-600)',
-  },
-  scissors: {
-    body: 'var(--color-uv-500)',
-    lite: 'var(--color-uv-300)',
-    deep: 'var(--color-uv-700)',
-  },
-} as const;
+const BONE = 'var(--color-bone)';
 
-function Shine({ x, y, rx, ry }: { x: number; y: number; rx: number; ry: number }) {
-  return (
-    <ellipse
-      cx={x}
-      cy={y}
-      rx={rx}
-      ry={ry}
-      fill="var(--color-bone)"
-      opacity={0.28}
-      transform={`rotate(-25 ${x} ${y})`}
-    />
-  );
-}
+/** Which face parts each mood shows. `RpsRig` cross-fades between the same rows. */
+export const RPS_FACE: Readonly<Record<RpsCharacterMood, readonly string[]>> = {
+  idle: ['eyes-open', 'mouth-smile'],
+  happy: ['eyes-happy', 'mouth-open'],
+  asleep: ['eyes-shut', 'mouth-smile'],
+  dizzy: ['eyes-x', 'mouth-sad'],
+};
 
-/** Eyes (open, shut, crossed), cheeks and three mouths; CSS shows the mood's. */
-function Face({
-  x,
-  y,
-  gap = 32,
-  brow = false,
-  cheeks = true,
-}: {
-  x: number;
-  y: number;
-  gap?: number;
-  brow?: boolean;
-  cheeks?: boolean;
-}) {
-  const left = x - gap / 2;
-  const right = x + gap / 2;
-  const stroke = { stroke: INK, strokeWidth: 4.5, strokeLinecap: 'round' as const, fill: 'none' };
+const STAR_POINTS =
+  'M0 -13 L3.6 -4.2 L13 -3.6 L5.8 2.4 L8.2 11.6 L0 6.4 L-8.2 11.6 L-5.8 2.4 L-13 -3.6 L-3.6 -4.2Z';
+
+function Face({ mood }: { mood: RpsCharacterMood }) {
+  const shown = (part: string) => (RPS_FACE[mood].includes(part) ? 1 : 0);
+  const line = { fill: 'none', stroke: INK, strokeWidth: 7, strokeLinecap: 'round' } as const;
   return (
-    <>
-      {brow ? (
-        <>
-          <path d={`M${left - 9} ${y - 17} L${left + 7} ${y - 11}`} {...stroke} />
-          <path d={`M${right + 9} ${y - 17} L${right - 7} ${y - 11}`} {...stroke} />
-        </>
-      ) : null}
-      <g data-part="eyes">
-        <g data-part="eyes-open">
-          <ellipse cx={left} cy={y} rx={6} ry={8.5} fill={INK} />
-          <ellipse cx={right} cy={y} rx={6} ry={8.5} fill={INK} />
-          <circle cx={left + 2} cy={y - 3} r={2.2} fill="var(--color-bone)" />
-          <circle cx={right + 2} cy={y - 3} r={2.2} fill="var(--color-bone)" />
-        </g>
+    <g data-part="face" transform="translate(0 -5)">
+      <g fill="var(--c-blush)" opacity={0.5}>
+        <ellipse cx={76} cy={176} rx={11} ry={7} />
+        <ellipse cx={164} cy={176} rx={11} ry={7} />
       </g>
-      <g data-part="eyes-shut" {...stroke} strokeWidth={4}>
-        <path d={`M${left - 7} ${y + 1} Q${left} ${y + 6} ${left + 7} ${y + 1}`} />
-        <path d={`M${right - 7} ${y + 1} Q${right} ${y + 6} ${right + 7} ${y + 1}`} />
+      <g data-part="eyes-open" opacity={shown('eyes-open')}>
+        {[99, 141].map((x) => (
+          <g key={x} data-part="eye" data-x={x} transform={`translate(${x} 148)`}>
+            <ellipse rx={19} ry={22} fill={BONE} />
+            <g data-part="pupil">
+              <ellipse rx={12.5} ry={15} fill={INK} />
+              <circle cx={4.5} cy={-6} r={5} fill={BONE} />
+              <circle cx={-4} cy={6} r={2.4} fill={BONE} />
+            </g>
+          </g>
+        ))}
       </g>
-      <g data-part="eyes-x" {...stroke} strokeWidth={4}>
-        <path
-          d={`M${left - 6} ${y - 6} L${left + 6} ${y + 6} M${left + 6} ${y - 6} L${left - 6} ${y + 6}`}
-        />
-        <path
-          d={`M${right - 6} ${y - 6} L${right + 6} ${y + 6} M${right + 6} ${y - 6} L${right - 6} ${y + 6}`}
-        />
+      <g data-part="eyes-happy" opacity={shown('eyes-happy')} {...line} strokeWidth={8}>
+        <path d="M84 156 Q98 134 112 156 M128 156 Q142 134 156 156" />
       </g>
-      {cheeks ? (
-        <>
-          <ellipse
-            cx={left - 10}
-            cy={y + 13}
-            rx={7}
-            ry={4.5}
-            fill="var(--color-ember-300)"
-            opacity={0.6}
-          />
-          <ellipse
-            cx={right + 10}
-            cy={y + 13}
-            rx={7}
-            ry={4.5}
-            fill="var(--color-ember-300)"
-            opacity={0.6}
-          />
-        </>
-      ) : null}
+      <g data-part="eyes-shut" opacity={shown('eyes-shut')} {...line}>
+        <path d="M85 150 Q98 162 111 150 M129 150 Q142 162 155 150" />
+      </g>
+      <g data-part="eyes-x" opacity={shown('eyes-x')} {...line}>
+        <path d="M88 139 L108 159 M108 139 L88 159 M132 139 L152 159 M152 139 L132 159" />
+      </g>
       <path
         data-part="mouth-smile"
-        d={`M${x - 13} ${y + 15} Q${x} ${y + 27} ${x + 13} ${y + 15}`}
-        {...stroke}
+        opacity={shown('mouth-smile')}
+        d="M107 178 Q120 191 133 178"
+        {...line}
       />
+      <g data-part="mouth-open" opacity={shown('mouth-open')}>
+        <path d="M98 173 Q120 178 142 173 Q142 204 120 204 Q98 204 98 173 Z" fill={INK} />
+        <path
+          d="M107 197 Q120 184 133 197 Q127 204 120 204 Q113 204 107 197Z"
+          fill="var(--color-ember-500)"
+        />
+        <path d="M104 175.5 Q120 179 136 175.5 L135 181 Q120 184 105 181 Z" fill={BONE} />
+      </g>
       <path
         data-part="mouth-sad"
-        d={`M${x - 12} ${y + 24} Q${x - 6} ${y + 17} ${x} ${y + 22} Q${x + 6} ${y + 27} ${x + 12} ${y + 20}`}
-        {...stroke}
+        opacity={shown('mouth-sad')}
+        d="M103 187 q6 -9 12 -2 t12 0 t11 -2"
+        {...line}
       />
-      <g data-part="mouth-open">
+      <ellipse data-part="mouth-o" opacity={0} cx={120} cy={183} rx={7.5} ry={9} fill={INK} />
+      <g data-part="shades" opacity={0}>
         <path
-          d={`M${x - 17} ${y + 13} Q${x} ${y + 15} ${x + 17} ${y + 13} Q${x + 15} ${y + 38} ${x} ${y + 38} Q${x - 15} ${y + 38} ${x - 17} ${y + 13} Z`}
+          d="M70 136 H170 V141 Q169 167 148 167 Q128 167 125 146 H115 Q112 167 92 167 Q71 167 70 141 Z"
           fill={INK}
         />
-        <ellipse cx={x} cy={y + 32} rx={9} ry={5.5} fill="var(--color-ember-300)" />
-      </g>
-    </>
-  );
-}
-
-function Rock() {
-  const c = COLOR.rock;
-  return (
-    <>
-      <g data-part="body">
-        <rect x={76} y={168} width={48} height={22} rx={10} fill={c.deep} />
-        <g data-part="flex">
-          <rect x={38} y={66} width={124} height={112} rx={40} fill={c.body} />
-          <circle cx={60} cy={72} r={20} fill={c.body} />
-          <circle cx={88} cy={64} r={21} fill={c.body} />
-          <circle cx={117} cy={64} r={21} fill={c.body} />
-          <circle cx={143} cy={73} r={19} fill={c.body} />
-          <path
-            d="M74 60 Q78 74 74 84 M103 56 Q107 70 103 82 M131 60 Q134 72 131 84"
-            stroke={c.deep}
-            strokeWidth={4}
-            fill="none"
-            strokeLinecap="round"
-            opacity={0.55}
-          />
-          <Shine x={66} y={86} rx={14} ry={8} />
-          <rect x={46} y={140} width={88} height={34} rx={17} fill={c.lite} />
-          <path
-            d="M60 150 Q90 146 120 150"
-            stroke={c.deep}
-            strokeWidth={3}
-            fill="none"
-            strokeLinecap="round"
-            opacity={0.35}
-          />
-          <Face x={100} y={104} gap={36} brow cheeks={false} />
-        </g>
-      </g>
-      <g data-part="bang" fill={c.lite}>
-        <rect x={160} y={18} width={10} height={30} rx={5} transform="rotate(14 165 33)" />
-        <circle cx={160} cy={58} r={6} />
-      </g>
-    </>
-  );
-}
-
-function Paper() {
-  const c = COLOR.paper;
-  return (
-    <>
-      <g data-part="body">
-        <rect x={78} y={172} width={44} height={20} rx={10} fill={c.deep} />
-        <g data-part="wave">
-          <rect
-            x={48}
-            y={26}
-            width={25}
-            height={86}
-            rx={12.5}
-            fill={c.body}
-            transform="rotate(-10 60 110)"
-          />
-          <rect
-            x={77}
-            y={12}
-            width={25}
-            height={96}
-            rx={12.5}
-            fill={c.body}
-            transform="rotate(-3 89 108)"
-          />
-          <rect
-            x={106}
-            y={16}
-            width={25}
-            height={92}
-            rx={12.5}
-            fill={c.body}
-            transform="rotate(4 118 108)"
-          />
-          <rect
-            x={133}
-            y={36}
-            width={23}
-            height={76}
-            rx={11.5}
-            fill={c.body}
-            transform="rotate(12 144 112)"
-          />
-        </g>
-        <rect
-          x={16}
-          y={104}
-          width={26}
-          height={62}
-          rx={13}
-          fill={c.body}
-          transform="rotate(-42 29 135)"
-        />
-        <rect x={42} y={88} width={118} height={96} rx={42} fill={c.body} />
         <path
-          d="M64 100 L64 108 M92 94 L92 104 M120 96 L120 106 M144 104 L144 112"
-          stroke={c.deep}
-          strokeWidth={4}
-          strokeLinecap="round"
+          d="M80 142 l14 0 l-9 17 q-6 -5 -5 -17Z M134 142 h14 l-9 17 q-6 -5 -5 -17Z"
+          fill={BONE}
+          opacity={0.32}
         />
-        <Shine x={70} y={118} rx={14} ry={8} />
-        <Face x={101} y={134} gap={34} />
       </g>
-      <g data-part="bang">
-        <path d="M164 22 l5 12 13 1 -10 8 3 13 -11 -7 -11 7 3 -13 -10 -8 13 -1z" fill={c.lite} />
-      </g>
-    </>
+    </g>
   );
 }
 
-function Scissors() {
-  const c = COLOR.scissors;
+/** The skinny legs and trainers, planted under the glove. */
+function Legs() {
   return (
     <>
-      <g data-part="body">
-        <rect x={78} y={170} width={44} height={22} rx={10} fill={c.deep} />
-        <g data-part="snip-a">
-          <rect
-            x={64}
-            y={12}
-            width={27}
-            height={104}
-            rx={13.5}
-            fill={c.body}
-            transform="rotate(-15 78 112)"
-          />
-          <Shine x={66} y={34} rx={6} ry={12} />
-        </g>
-        <g data-part="snip-b">
-          <rect
-            x={104}
-            y={10}
-            width={27}
-            height={106}
-            rx={13.5}
-            fill={c.body}
-            transform="rotate(15 118 112)"
-          />
-          <Shine x={118} y={32} rx={6} ry={12} />
-        </g>
-        <rect x={44} y={94} width={118} height={88} rx={38} fill={c.body} />
-        <circle cx={146} cy={104} r={17} fill={c.body} />
-        <circle cx={156} cy={128} r={15} fill={c.body} />
+      {[
+        ['l', 94],
+        ['r', 146],
+      ].map(([side, x]) => (
         <path
-          d="M140 116 Q148 120 152 114 M148 140 Q156 142 160 136"
-          stroke={c.deep}
-          strokeWidth={3.5}
+          key={side}
+          data-part="leg"
+          d={`M${x} 214 L${x} 258`}
           fill="none"
-          strokeLinecap="round"
-          opacity={0.6}
-        />
-        <rect
-          x={30}
-          y={122}
-          width={44}
-          height={26}
-          rx={13}
-          fill={c.lite}
-          transform="rotate(-12 52 135)"
-        />
-        <Shine x={70} y={112} rx={13} ry={7} />
-        <Face x={104} y={132} gap={34} />
-      </g>
-      <g data-part="bang">
-        <path
-          d="M28 30 q8 10 0 20 q-8 10 0 20"
-          stroke={c.lite}
-          strokeWidth={5}
-          fill="none"
+          stroke="var(--c-lo)"
+          strokeWidth={15}
           strokeLinecap="round"
         />
-        <circle cx={44} cy={22} r={5} fill={c.lite} />
-      </g>
+      ))}
+      {[88, 148].map((x) => (
+        <g key={x} data-part="shoe" transform={`translate(${x} 270)`}>
+          <path d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z" fill="var(--c-shoe)" />
+          <rect x={-20} y={-3} width={51} height={10} rx={5} fill={BONE} />
+          <path
+            d="M3 -17 L-3 -12 M10 -13 L5 -8"
+            stroke={BONE}
+            strokeWidth={3.4}
+            strokeLinecap="round"
+          />
+        </g>
+      ))}
     </>
   );
 }
 
-const DRAW = { rock: Rock, paper: Paper, scissors: Scissors } as const;
+/** The outer fingers sit behind the middle two. */
+const FINGER_ORDER = [0, 3, 1, 2] as const;
 
 /**
- * Rock, paper and scissors as cartoon characters (TASK-154, PRD §12 q1251).
+ * Rock, paper and scissors as cartoon gloves with a face, legs and trainers
+ * (TASK-298, PRD §12 q1502; the first cast was TASK-154, q1251).
  *
- * The owner's call after the 3D hands: drawn hands with faces, in the
- * arena's colours, carried by their motion. This component only draws; every
- * movement is CSS in `styles/tokens.css`, keyed to the `data-part`s here and
- * to its ancestors' state — a hovered or chosen pick tile, an arena seat that
- * pumps, wins or loses — so the same character serves the pick row, the 2D
- * arena, the result sheet and the 3D arena's face-off.
+ * One glove for all three signs: the same palm, four fingers and a thumb,
+ * posed by `RPS_HAND_POSE`. That is what lets a fist open into paper on the
+ * throw. This component only draws, in a pose that already reads; whatever
+ * moves it is `RpsRig`, which writes to the `data-part`s here.
  *
  * **Decoration.** Every place it appears, the signal and the outcome are also
  * in words, so it is `aria-hidden` (WCAG 1.4.1). It never decides anything:
@@ -347,24 +165,128 @@ export function RpsCharacter({
   size = 120,
   still = false,
   className,
+  style,
   ...props
 }: RpsCharacterProps) {
-  const Drawing = DRAW[kind];
+  // Gradient ids are document-wide; two gloves on a page must not share one.
+  const id = `rps${useId().replace(/[^\w-]/gu, '')}`;
+  const pose = RPS_HAND_POSE[kind];
   return (
     <svg
       data-slot="rps-character"
       data-kind={kind}
       data-mood={mood}
       data-still={still ? '' : undefined}
-      viewBox="0 0 200 200"
+      viewBox={still ? '14 6 212 228' : '0 0 240 290'}
       width={size}
       height={size}
       aria-hidden
       focusable={false}
       className={cn('shrink-0 overflow-visible', className)}
+      style={{ ...(RPS_SKIN[kind] as CSSProperties), ...style }}
       {...props}
     >
-      <Drawing />
+      <defs>
+        <radialGradient id={`${id}b`} cx=".34" cy=".24" r=".9">
+          <stop offset="0" stopColor="var(--c-hi)" />
+          <stop offset=".42" stopColor="var(--c-mid)" />
+          <stop offset="1" stopColor="var(--c-lo)" />
+        </radialGradient>
+        <linearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stopColor="var(--c-hi)" />
+          <stop offset=".5" stopColor="var(--c-mid)" />
+          <stop offset="1" stopColor="var(--c-lo)" />
+        </linearGradient>
+      </defs>
+      {still ? null : (
+        <>
+          <ellipse data-part="shadow" cx={120} cy={278} rx={62} ry={9} fill={INK} opacity={0.38} />
+          <Legs />
+        </>
+      )}
+      <g data-part="body">
+        {FINGER_ORDER.map((i) => {
+          const [extension, angle] = pose.fingers[i] ?? [0, 0];
+          const shape = fingerShape(i, extension, angle);
+          return (
+            <g key={i} data-part="finger" data-i={i} transform={shape.transform}>
+              <rect
+                x={-16.5}
+                y={shape.y}
+                width={33}
+                height={shape.height}
+                rx={16.5}
+                fill={`url(#${id}f)`}
+              />
+              <rect
+                x={-9}
+                y={shape.shineY}
+                width={6.5}
+                height={shape.shineHeight}
+                rx={3.2}
+                fill={BONE}
+                opacity={0.5}
+              />
+            </g>
+          );
+        })}
+        <path data-part="palm" d={palmPath(0)} fill={`url(#${id}b)`} />
+        <path
+          data-part="rim"
+          d="M179 166 C178 200 156 216 124 217"
+          fill="none"
+          stroke="var(--c-hi)"
+          strokeWidth={5}
+          strokeLinecap="round"
+          opacity={0.5}
+        />
+        <path
+          data-part="creases"
+          d="M89.5 104 v13 M120.5 102 v14 M151 104 v13"
+          fill="none"
+          stroke="var(--c-deep)"
+          strokeWidth={4.5}
+          strokeLinecap="round"
+          opacity={kind === 'rock' ? 0.55 : 0.22}
+        />
+        <ellipse
+          cx={74}
+          cy={121}
+          rx={13}
+          ry={6.5}
+          transform="rotate(-34 74 121)"
+          fill={BONE}
+          opacity={0.62}
+        />
+        <Face mood={mood} />
+        <g data-part="thumb" transform={thumbTransform(pose.thumb)}>
+          <rect
+            x={-14}
+            y={-67}
+            width={34}
+            height={84}
+            rx={17}
+            fill="var(--c-deep)"
+            opacity={0.45}
+          />
+          <rect x={-17} y={-70} width={34} height={84} rx={17} fill={`url(#${id}f)`} />
+          <rect x={-9} y={-61} width={6.5} height={22} rx={3.2} fill={BONE} opacity={0.5} />
+        </g>
+      </g>
+      {still ? null : (
+        <>
+          <g data-part="stars" opacity={0}>
+            {['a', 'b', 'c', 'd'].map((star, i) => (
+              <path key={star} d={STAR_POINTS} fill={i % 2 ? BONE : 'var(--color-ember-300)'} />
+            ))}
+          </g>
+          <g data-part="snore" opacity={0} fill={BONE} fontWeight={800}>
+            {['a', 'b', 'c'].map((z) => (
+              <text key={z}>z</text>
+            ))}
+          </g>
+        </>
+      )}
     </svg>
   );
 }

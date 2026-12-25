@@ -5,8 +5,8 @@
  * with the phone since P63 · TASK-063; what the contracts answer is SKUs —
  * the arena, and since P102c each hand's glow — and this wrapper resolves
  * them against the catalogue (`lib/game/cosmetics.ts`) so
- * `use-three-scene.ts` can read colours off the pose. Pure, so the scene's
- * every state is a unit test without a WebGL context.
+ * `hall-look.ts` can read colours off the pose. Pure, so the scene's every
+ * state is a unit test without a canvas.
  */
 
 import {
