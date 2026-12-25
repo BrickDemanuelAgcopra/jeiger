@@ -49,6 +49,10 @@ const WORDS = {
   draw: 'Same!',
 };
 
+const WAITING: Shot = {
+  me: { kind: 'rock', act: 'idle', mood: 'idle' },
+  opponent: { kind: 'rock', act: 'idle', mood: 'idle' },
+};
 const LOST: Shot = {
   me: { kind: 'paper', act: 'lose', mood: 'dizzy' },
   opponent: { kind: 'scissors', act: 'win', mood: 'happy' },
@@ -97,6 +101,7 @@ function build() {
     words: WORDS,
   });
   motion.resize();
+  motion.follow(WAITING, null);
   return { motion, hall, keys, explode, seats, call };
 }
 
