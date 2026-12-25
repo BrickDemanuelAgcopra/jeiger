@@ -156,6 +156,8 @@ export class Hall {
 
   /** Fit the room to `width` × `height` css px. */
   resize(width: number, height: number): void {
+    // Not laid out yet: dividing by nothing would leave every spring at NaN.
+    if (width <= 0 || height <= 0) return;
     this.unit = Math.min(width / MIN_WIDTH, height / MIN_HEIGHT);
     this.width = width / this.unit;
     this.height = height / this.unit;

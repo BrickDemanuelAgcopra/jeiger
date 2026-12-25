@@ -21,11 +21,15 @@ import {
 import type { ScenePose } from '@/lib/game/scene-pose';
 
 const hidden = { kind: null, sealed: false, shown: false, lit: 'none' } as const;
-const pose = {
+const pose: ScenePose = {
   me: hidden,
   opponent: hidden,
-  hands: { me: '#f60', opponent: '#a8f' },
-} as unknown as ScenePose;
+  ring: null,
+  urgent: false,
+  mood: 'waiting',
+  skin: { id: 'default', floor: '#111111', grid: '#222222', glow: '#ff6600', accent: '#aa88ff' },
+  hands: { me: '#ff6600', opponent: '#aa88ff' },
+};
 
 const result = (cycleNo: number): RpsCycleResult => ({
   cycleNo,

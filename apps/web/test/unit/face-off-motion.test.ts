@@ -83,9 +83,12 @@ function build() {
   const svg = () => document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   const seats = { me: document.createElement('div'), opponent: document.createElement('div') };
   const call = document.createElement('span');
+  // jsdom lays nothing out, and a hall with no size stands nobody anywhere.
+  const stage = document.createElement('div');
+  Object.defineProperties(stage, { clientWidth: { value: 390 }, clientHeight: { value: 420 } });
   const motion = new FaceOffMotion({
     keysRoot: arena,
-    stage: document.createElement('div'),
+    stage,
     seats,
     characters: { me: svg(), opponent: svg() },
     ring,
@@ -94,7 +97,7 @@ function build() {
     words: WORDS,
   });
   motion.resize();
-  return { motion, keys, explode, seats, call };
+  return { motion, hall, keys, explode, seats, call };
 }
 
 beforeEach(() => {
@@ -168,6 +171,15 @@ describe('FaceOffMotion', () => {
     expect(explode).not.toHaveBeenCalled();
     expect(seats.me.style.visibility).toBe('');
     expect(seats.opponent.style.visibility).toBe('');
+    motion.dispose();
+  });
+
+  it('is not broken by a stage measured before it is laid out', () => {
+    const { motion, hall, seats } = build();
+    hall.resize(0, 0);
+    vi.advanceTimersByTime(500);
+    expect(seats.me.style.transform).not.toContain('NaN');
+    expect(seats.me.style.visibility).toBe('');
     motion.dispose();
   });
 
