@@ -42,6 +42,14 @@
         "buildType": "apk"
       }
     },
+    "play-internal": {
+      "extends": "preview",
+      "distribution": "store",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      }
+    },
     "production": {
       "distribution": "store",
       "channel": "production",
