@@ -41,7 +41,8 @@ import { RpsHistoryRow } from '../src/game/rps-history-row.js';
 import { RpsHud } from '../src/game/rps-hud.js';
 import { RpsResultSheet } from '../src/game/rps-result-sheet.js';
 import { RpsVictoryBurst } from '../src/game/rps-victory-burst.js';
-import { RpsRig, stepRigs } from '../src/game/rps-rig.js';
+import { BOUT_CLINCH_S, BOUT_S, RPS_BOUT, RPS_MOVES } from '../src/game/rps-bout.js';
+import { RIG_THROW_S, RpsRig, stepRigs } from '../src/game/rps-rig.js';
 import type { RpsMessageComposer } from '../src/game/messages.js';
 
 /**
@@ -80,6 +81,27 @@ function arena(state: RpsViewState, onMessage: (message: RpsClientMessage) => vo
     />
   );
 }
+
+/** How many blows a side of the bout lands, or throws and sees ducked. */
+const count = (by: 'first' | 'second', ducked: boolean) =>
+  RPS_BOUT.filter((blow) => blow.by === by && (blow.ducked ?? false) === ducked).length;
+
+/** One character boxing, and what its front foot and its eyes are doing. */
+const fighter = (first: boolean) => {
+  const { container } = render(<RpsCharacter kind="rock" />);
+  const svg = container.querySelector<SVGSVGElement>('[data-slot="rps-character"]');
+  if (svg === null) throw new Error('no character');
+  const rig = new RpsRig(svg, 'rock', { first });
+  rig.set('fight', 'idle', 'rock');
+  const lean = () =>
+    Number(
+      /rotate\((-?[\d.]+)\)/u.exec(
+        svg.querySelectorAll('[data-part="shoe"]')[1]?.getAttribute('transform') ?? '',
+      )?.[1],
+    );
+  const crosses = () => Number(svg.querySelector('[data-part="eyes-x"]')?.getAttribute('opacity'));
+  return { rig, lean, crosses };
+};
 
 describe('the fixture set is the inventory', () => {
   it('covers every phase of the state machine', () => {
@@ -183,6 +205,35 @@ describe('RpsCharacter (TASK-154)', () => {
     for (let i = 0; i < 180; i += 1) stepRigs([rig], 1 / 60);
     expect(rig.scale).toBeGreaterThan(resting * 1.7);
     expect(svg.querySelector('[data-part="finger"]')?.outerHTML).not.toBe(before);
+  });
+
+  it('boxes for five to ten seconds, and never gives the result away', () => {
+    expect(BOUT_S).toBeGreaterThanOrEqual(5);
+    expect(BOUT_S).toBeLessThanOrEqual(10);
+    expect(count('first', false)).toBe(count('second', false));
+    expect(count('first', true)).toBe(count('second', true));
+    for (const { at, move } of RPS_BOUT) {
+      expect(at + RPS_MOVES[move].lands).toBeLessThan(BOUT_CLINCH_S);
+    }
+  });
+
+  it('throws its kick, and sees crosses when a hard one lands', () => {
+    const [leads, answers] = [fighter(true), fighter(false)];
+    const kick = RPS_BOUT.find((blow) => blow.move === 'kick' && blow.by === 'first');
+    if (kick === undefined) throw new Error('nobody kicks');
+    const lands = RIG_THROW_S + kick.at + RPS_MOVES.kick.lands;
+    const until = (seconds: number) => {
+      for (let i = 0; i < Math.round(seconds * 90); i += 1) {
+        stepRigs([leads.rig, answers.rig], 1 / 90);
+      }
+    };
+    until(lands + 0.05);
+    // Sole first: the kicking shoe is turned most of the way over.
+    expect(leads.lean()).toBeLessThan(-50);
+    expect(Math.abs(answers.lean())).toBeLessThan(30);
+    until(0.15);
+    expect(answers.crosses()).toBeGreaterThan(0.8);
+    expect(leads.crosses()).toBeLessThan(0.2);
   });
 
   it('bursts fourteen bits and a starburst, hidden from a reader', () => {

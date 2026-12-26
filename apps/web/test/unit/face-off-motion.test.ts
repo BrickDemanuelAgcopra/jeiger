@@ -10,6 +10,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RpsHandKind } from '@jeiger/contracts';
+import { RPS_BOUT } from '@jeiger/ui';
 
 import { BURST_AT_MS, FaceOffMotion, ROUND_MS, type Shot } from '@/components/play/face-off-motion';
 import { Hall, type HallLook } from '@/components/play/hall';
@@ -22,6 +23,16 @@ const LOOK: HallLook = {
   dusk: '#101010',
   light: '#ffffff',
   plinth: '#202020',
+  house: {
+    low: '#202020',
+    step: '#262626',
+    edge: '#404040',
+    rail: '#808080',
+    aisle: '#303030',
+    wear: [['#303030', '#404040']],
+    skin: ['#a08070'],
+    hair: ['#000000'],
+  },
   ring: null,
   ringColour: '#ffffff',
 };
@@ -44,6 +55,7 @@ const WORDS = {
   paper: 'Paper',
   scissors: 'Scissors',
   shoot: 'Shoot!',
+  fight: 'Fight!',
   win: 'You win',
   loss: 'They win',
   draw: 'Same!',
@@ -102,7 +114,7 @@ function build() {
   });
   motion.resize();
   motion.follow(WAITING, null);
-  return { motion, hall, keys, explode, seats, call };
+  return { motion, hall, keys, explode, seats, call, stage };
 }
 
 beforeEach(() => {
@@ -165,6 +177,38 @@ describe('FaceOffMotion', () => {
     motion.settle();
     vi.advanceTimersByTime(2_000);
     expect(seats.me.style.visibility).toBe('');
+    motion.dispose();
+  });
+
+  it('stages the same bout whoever the server says won', () => {
+    const WON: Shot = { me: LOST.opponent, opponent: LOST.me };
+    const [lost, won, drawn] = [LOST, WON, DRAWN].map((shot) => {
+      const { motion, hall, call } = build();
+      const land = vi.spyOn(hall, 'land');
+      const cheer = vi.spyOn(hall, 'cheer');
+      motion.play(shot);
+      vi.advanceTimersByTime(BURST_AT_MS - 5_000);
+      // The bout is on and nobody has been named.
+      expect(call).not.toHaveTextContent(/win|same/iu);
+      vi.advanceTimersByTime(4_000);
+      motion.dispose();
+      return { landed: land.mock.calls, cheered: cheer.mock.calls };
+    });
+    expect(lost?.landed).toHaveLength(RPS_BOUT.filter((blow) => blow.ducked !== true).length);
+    expect(won).toEqual(lost);
+    expect(drawn).toEqual(lost);
+  });
+
+  it('scrolls back to an arena the Commit left off screen, and leaves one in view alone', () => {
+    const scrollBy = vi.spyOn(globalThis, 'scrollBy').mockImplementation(() => undefined);
+    const { motion, stage } = build();
+    const top = vi.spyOn(stage, 'getBoundingClientRect');
+    top.mockReturnValue({ top: 120 } as DOMRect);
+    motion.play(LOST);
+    expect(scrollBy).not.toHaveBeenCalled();
+    top.mockReturnValue({ top: -300 } as DOMRect);
+    motion.play(LOST);
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: -308, behavior: 'smooth' });
     motion.dispose();
   });
 

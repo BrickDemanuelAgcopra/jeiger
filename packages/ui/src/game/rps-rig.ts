@@ -15,6 +15,15 @@
 
 import type { RpsHandKind } from '@jeiger/contracts';
 
+import {
+  BOUT_CLINCH_S,
+  BOUT_S,
+  BOUT_SIZE,
+  RPS_BOUT,
+  RPS_MOVES,
+  type Keys,
+  type RpsBlow,
+} from './rps-bout.js';
 import { RPS_FACE, type RpsFacePart, type RpsCharacterMood } from './rps-character.js';
 import { fingerShape, palmPath, RPS_HAND_POSE, RPS_SKIN, thumbTransform } from './rps-hand-pose.js';
 
@@ -29,8 +38,8 @@ export type RpsRigAct =
   | 'doze'
   /** "Rock, paper, scissors": three jumps, bigger each time. */
   | 'pump'
-  /** The throw, two shoves each way, a clash, then swelling to bursting. */
-  | 'tussle'
+  /** The throw, the bout (`rps-bout.ts`), then swelling to bursting. */
+  | 'fight'
   /** The winner, up out of the smoke. */
   | 'emerge'
   | 'win'
@@ -45,14 +54,13 @@ export interface RpsRigOptions {
   readonly tile?: boolean;
   /** Drawn mirrored, so "left" for the eyes is the other way. */
   readonly mirrored?: boolean;
-  /** Shoves first in the tussle. */
+  /** Leads in the bout. */
   readonly first?: boolean;
   /** Where its eyes rest, each -1..1: an arena seat watches the other one. */
   readonly gaze?: readonly [x: number, y: number];
 }
 
 type Channel = [position: number, velocity: number];
-type Keys = readonly (readonly [at: number, value: number])[];
 
 const TAU = Math.PI * 2;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -100,6 +108,14 @@ interface Target {
   shades: number;
   stars: number;
   snore: number;
+  /** Boxing: thumb tucked in, light on its feet. */
+  guard: number;
+  /** Which foot is up, -1..1. */
+  step: number;
+  /** How far the thumb has shot out, in the drawing's units. */
+  punch: number;
+  /** How far the front leg is out, 0..1. */
+  kick: number;
 }
 
 const FACE_PARTS: readonly RpsFacePart[] = [
@@ -115,10 +131,8 @@ const FACE_PARTS: readonly RpsFacePart[] = [
 
 /** One beat of the pump: "rock", "paper", "scissors". */
 export const RIG_BEAT_S = 0.4;
-/** The throw inside `tussle`, before the shoving starts. */
+/** The throw inside `fight`, before the bout starts. */
 export const RIG_THROW_S = 0.42;
-/** One shove or clash inside `tussle`. */
-export const RIG_SHOVE_S = 0.46;
 
 let made = 0;
 
@@ -231,7 +245,7 @@ export class RpsRig {
     this.time += dt;
     this.since += dt;
     const target = this.target();
-    if (this.act !== 'tussle') this.glow *= Math.exp(-dt * 9);
+    if (this.act !== 'fight') this.glow *= Math.exp(-dt * 9);
     if (this.startled > 0) {
       this.startled -= dt;
       if (target.mood !== 'dizzy') {
@@ -271,6 +285,10 @@ export class RpsRig {
       shades: 0,
       stars: 0,
       snore: 0,
+      guard: 0,
+      step: 0,
+      punch: 0,
+      kick: 0,
     };
     switch (this.act) {
       case 'rest':
@@ -294,8 +312,8 @@ export class RpsRig {
       case 'pump':
         this.pump(to, a);
         break;
-      case 'tussle':
-        this.tussle(to, a);
+      case 'fight':
+        this.fight(to, a);
         break;
       case 'emerge':
         this.celebrate(to, a, true);
@@ -371,7 +389,8 @@ export class RpsRig {
     to.gasp = true;
   }
 
-  private tussle(to: Target, a: number): void {
+  private fight(to: Target, a: number): void {
+    to.grow = track(a, FIGHT_GROW);
     if (a < RIG_THROW_S) {
       to.hz = 13;
       to.y = track(a, THROW_Y);
@@ -381,53 +400,67 @@ export class RpsRig {
       return;
     }
     const s = a - RIG_THROW_S;
-    const turn = Math.floor(s / RIG_SHOVE_S);
-    const p = s - turn * RIG_SHOVE_S;
-    to.hz = 10;
-    to.busy = 0.8;
-    if (turn < 2) {
-      if (turn === (this.options.first === true ? 0 : 1)) {
-        to.x = track(p, SHOVE_X);
-        to.lean = track(p, SHOVE_LEAN);
-        to.squash = track(p, SHOVE_SQUASH);
-        to.puff = track(p, SHOVE_PUFF);
-        to.mood = 'happy';
-      } else {
-        to.x = track(p, SHOVED_X);
-        to.lean = track(p, SHOVED_LEAN);
-        to.squash = track(p, SHOVED_SQUASH);
-        to.gasp = p > 0.2;
-      }
-    } else if (turn < 4) {
-      // Both at once, the second time harder.
-      const hard = turn - 1;
-      to.x = track(p, [
-        [0, 0],
-        [0.13, -28 * hard],
-        [0.24, 11],
-        [0.36, -16],
-        [0.46, 0],
-      ]);
-      to.lean = track(p, [
-        [0, 0],
-        [0.13, -13 * hard],
-        [0.24, 15],
-        [0.36, -9],
-        [0.46, 0],
-      ]);
-      to.squash = track(p, CLASH_SQUASH);
-      to.y = -14 * hard * Math.sin(Math.PI * clamp((p - 0.06) / 0.17, 0, 1));
-      to.gasp = p > 0.2;
-    } else if (!this.drawn) {
-      const strain = clamp((s - 4 * RIG_SHOVE_S) / 0.5, 0, 1);
-      to.x = 4 + Math.sin(a * 70) * 4 * strain;
-      to.lean = 9 + Math.sin(a * 61) * 3 * strain;
-      to.grow = this.size + 0.42 * strain * strain;
+    const mine = this.options.first === true ? 'first' : 'second';
+    // On its toes between blows: bouncing, swaying, leaning in.
+    const beat = s * 4.7 + (mine === 'first' ? 0 : 1.3);
+    to.hz = 11;
+    to.guard = 1;
+    to.step = Math.sin(beat);
+    to.y = -9 * Math.abs(Math.sin(beat));
+    to.squash = 1 + 0.05 * Math.sin(beat * 2 + 0.6);
+    to.lean = 4 + 4 * Math.sin(beat * 0.5);
+    to.x = 6 * Math.sin(beat * 0.5 + 0.8);
+    for (const blow of RPS_BOUT) {
+      const p = s - blow.at;
+      if (p < 0 || p > 1) continue;
+      if (blow.by === 'both' || blow.by === mine) this.throwBlow(to, blow, p);
+      if (blow.by === mine) continue;
+      if (blow.ducked === true) {
+        to.squash *= track(p, DUCK_SQUASH);
+        to.x += track(p, DUCK_X);
+        to.gasp ||= p < 0.5;
+      } else this.takeBlow(to, blow, p);
+    }
+    if (s > BOUT_CLINCH_S && !this.drawn) {
+      const strain = clamp((s - BOUT_CLINCH_S) / (BOUT_S - BOUT_CLINCH_S), 0, 1);
+      to.x = 6 + Math.sin(a * 70) * 4 * strain;
+      to.y = 0;
+      to.lean = 8 + Math.sin(a * 61) * 3 * strain;
+      to.grow = mix(BOUT_SIZE, this.size + 0.3, strain * strain);
       to.puff = 34 * strain;
       to.squash = 1 - 0.06 * strain;
+      to.punch = 0;
+      to.kick = 0;
+      to.mood = 'idle';
       to.gasp = true;
       this.glow = strain * strain * 0.9;
     }
+  }
+
+  private throwBlow(to: Target, blow: RpsBlow, p: number): void {
+    const move = RPS_MOVES[blow.move];
+    if (p >= move.lasts) return;
+    to.x += track(p, move.x);
+    to.y = to.y * 0.3 + track(p, move.y ?? STILL);
+    to.lean += track(p, move.lean);
+    to.squash *= track(p, move.squash ?? UPRIGHT);
+    to.punch = track(p, move.punch ?? STILL);
+    to.kick = track(p, move.kick ?? STILL);
+    if (p > move.lands - 0.12) to.mood = 'happy';
+  }
+
+  /** Knocked back, and seeing crosses for a moment if it was a hard one. */
+  private takeBlow(to: Target, blow: RpsBlow, p: number): void {
+    const { hit, lands } = RPS_MOVES[blow.move];
+    const q = p - lands - 0.03;
+    if (q <= 0 || q >= 0.55) return;
+    const much = track(q, KNOCK);
+    to.x += hit.x * much;
+    to.lean += hit.lean * much;
+    to.y += (hit.lift ?? 0) * Math.sin(Math.PI * clamp(q / 0.45, 0, 1));
+    to.squash *= 1 - hit.squash * track(q, KNOCK_SQUASH);
+    to.mood = hit.stuns === true && q < 0.32 ? 'dizzy' : 'idle';
+    to.gasp = true;
   }
 
   /** The winner's bouncing, which calms down; `emerge` first climbs out of the smoke. */
@@ -487,13 +520,16 @@ export class RpsRig {
       `translate(${(120 + x).toFixed(2)} ${(238 + y + Math.max(0, y) * 0.2).toFixed(2)}) ` +
         `rotate(${lean.toFixed(2)}) scale(${wide.toFixed(4)} ${squash.toFixed(4)}) translate(-120 -238)`,
     );
-    this.drawLegs({ x, y, up, air, squash, wide, lean, lagY, vy });
+    const guard = this.spring('guard', to.guard, 5, 1, dt);
+    const kick = this.spring('kick', to.kick, 15, 0.62, dt);
+    const step = guard * to.step;
+    this.drawLegs({ x, y, up, air, squash, wide, lean, lagY, vy, guard, kick, step });
     this.drawFingers(to, lagX, lagY, dt);
     this.drawFace(to, lagX, lagY, dt);
     this.drawExtras(to, x, y, lean, dt);
   }
 
-  /** The feet stay planted for small moves and trail on a jump. */
+  /** The feet stay planted for small moves, trail on a jump, step in a bout, and kick. */
   private drawLegs(b: {
     x: number;
     y: number;
@@ -504,20 +540,34 @@ export class RpsRig {
     lean: number;
     lagY: number;
     vy: number;
+    guard: number;
+    kick: number;
+    step: number;
   }): void {
     [-24, 24].forEach((off, i) => {
-      const footX = 120 + off * 1.08 + b.x * b.air;
-      const footY = 270 + b.up * 0.86 + b.lagY * 0.5 * b.air;
+      const side = i === 0 ? -1 : 1;
+      let footX = 120 + off * (1.08 + 0.2 * b.guard) + b.x * Math.max(b.air, b.guard * 0.5);
+      let footY =
+        270 + b.up * 0.86 + b.lagY * 0.5 * b.air - 9 * Math.max(0, side * b.step) * (1 - b.air);
+      // Off the ground the toes turn out, more on the way down.
+      let toe = side * b.air * (7 + clamp(b.vy * 0.015, -5, 9));
+      // The front leg kicks: the foot goes out to the other one, sole first.
+      const out = i === 1 ? b.kick : 0;
+      footX = mix(footX, 120 + b.x + 118, out);
+      footY = mix(footY, 182 + b.y, out);
+      toe = mix(toe, -80, out);
+      const turned = (toe * Math.PI) / 180;
+      const ankleX = footX + Math.sin(turned) * 18;
+      const ankleY = footY - Math.cos(turned) * 18;
       const hipX = 120 + off * 0.8 * b.wide + b.x + b.lean * 0.3;
       const hipY = 238 - 24 * b.squash + b.y;
-      const kneeX = (hipX + footX) / 2 + (i === 0 ? -5 : 5) * (1.3 - b.squash) * 4;
+      const kneeX = (hipX + ankleX) / 2 + side * 5 * (1.3 - b.squash) * 4;
+      const kneeY = (hipY + ankleY) / 2 + 12 * out;
       this.legs[i]?.setAttribute(
         'd',
-        `M${hipX.toFixed(2)} ${hipY.toFixed(2)} Q${kneeX.toFixed(2)} ${((hipY + footY) / 2).toFixed(2)} ` +
-          `${footX.toFixed(2)} ${(footY - 18).toFixed(2)}`,
+        `M${hipX.toFixed(2)} ${hipY.toFixed(2)} Q${kneeX.toFixed(2)} ${kneeY.toFixed(2)} ` +
+          `${ankleX.toFixed(2)} ${ankleY.toFixed(2)}`,
       );
-      // Off the ground the toes turn out, more on the way down.
-      const toe = Math.sign(off) * b.air * (7 + clamp(b.vy * 0.015, -5, 9));
       this.shoes[i]?.setAttribute(
         'transform',
         `translate(${footX.toFixed(2)} ${footY.toFixed(2)}) rotate(${toe.toFixed(2)})`,
@@ -564,10 +614,13 @@ export class RpsRig {
     });
     const wag =
       kind === 'paper' ? 3 * Math.sin(t * 1.7) + to.busy * 11 * Math.sin(t * 12) : lagY * 0.4;
+    // In a bout every sign tucks its thumb in, and punches with it.
+    const thumb = this.spring('thumb', to.guard > 0 ? TUCKED : pose.thumb + wag, 6, 0.42, dt);
+    const punch = this.spring('punch', to.punch, 15, 0.6, dt);
     this.attr(
       'thumb',
       'transform',
-      thumbTransform(this.spring('thumb', pose.thumb + wag, 6, 0.42, dt)),
+      `translate(${punch.toFixed(2)} ${(punch * -0.35).toFixed(2)}) ${thumbTransform(thumb)}`,
     );
   }
 
@@ -794,58 +847,36 @@ const THROW_LEAN: Keys = [
   [0.13, 6],
   [0.4, 0],
 ];
-const SHOVE_X: Keys = [
-  [0, 0],
-  [0.12, -26],
-  [0.23, 27],
-  [0.32, 16],
-  [0.46, 0],
+/** The thumb across the palm, as rock holds it. */
+const TUCKED = 82;
+const STILL: Keys = [[0, 0]];
+const UPRIGHT: Keys = [[0, 1]];
+const FIGHT_GROW: Keys = [
+  [0.3, 2],
+  [0.62, BOUT_SIZE],
 ];
-const SHOVE_LEAN: Keys = [
-  [0, 0],
-  [0.12, -15],
-  [0.23, 23],
-  [0.32, 16],
-  [0.46, 0],
+const DUCK_SQUASH: Keys = [
+  [0.04, 1],
+  [0.18, 0.56],
+  [0.36, 0.6],
+  [0.5, 1],
 ];
-const SHOVE_SQUASH: Keys = [
+const DUCK_X: Keys = [
+  [0.04, 0],
+  [0.18, -16],
+  [0.5, 0],
+];
+const KNOCK: Keys = [
+  [0, 0.2],
+  [0.07, 1],
+  [0.2, 0.72],
+  [0.5, 0],
+];
+const KNOCK_SQUASH: Keys = [
   [0, 1],
-  [0.12, 0.84],
-  [0.21, 1.12],
-  [0.27, 0.92],
-  [0.46, 1],
-];
-const SHOVE_PUFF: Keys = [
-  [0.05, 0],
-  [0.14, 14],
-  [0.3, 0],
-];
-const SHOVED_X: Keys = [
-  [0, 0],
-  [0.19, 2],
-  [0.28, -44],
-  [0.46, -8],
-];
-const SHOVED_LEAN: Keys = [
-  [0, 0],
-  [0.2, 4],
-  [0.31, -27],
-  [0.46, -4],
-];
-const SHOVED_SQUASH: Keys = [
-  [0, 1],
-  [0.22, 1],
-  [0.27, 0.8],
-  [0.37, 1.12],
-  [0.46, 1],
-];
-const CLASH_SQUASH: Keys = [
-  [0, 1],
-  [0.13, 0.86],
-  [0.22, 1.08],
-  [0.27, 0.76],
-  [0.37, 1.14],
-  [0.46, 1],
+  [0.12, 0.3],
+  [0.24, -0.4],
+  [0.42, 0],
 ];
 const EMERGE_Y: Keys = [
   [0, 40],

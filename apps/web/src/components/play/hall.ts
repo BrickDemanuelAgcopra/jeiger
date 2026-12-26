@@ -1,11 +1,11 @@
 /**
- * The hall the two hands play in (TASK-298, TASK-300; PRD §12 q1502): a dark
- * studio with a round stage, three rings of light running back behind it, and
- * everything that flies about in it.
+ * The hall the two hands play in (TASK-298, TASK-301; PRD §12 q1502, q1504): a
+ * dark arena on fight night. A round stage under a rig of lamps, bleachers full
+ * of people round it (`hall-crowd.ts`), and everything that flies about in it.
  *
- * It is quiet on purpose. The room is near black and takes its colour only from
- * light — a wash behind each seat, a pool at its feet, the rings and the stage's
- * edge — so the two characters are the brightest things in it.
+ * The room itself is near black and takes its colour only from light: a wash
+ * from each seat's corner, a pool at its feet, the beams and the stage's edge.
+ * So the two characters stay the brightest things in it, crowd and all.
  *
  * It looks 3D because it is laid out in 3D: every point is a place — x to the
  * right, y up, z away — put through one perspective camera (`project`), so the
@@ -24,6 +24,8 @@
 import { RPS_HANDS } from '@jeiger/contracts';
 import { RPS_HAND_POSE } from '@jeiger/ui';
 
+import { Crowd, type Room } from '@/components/play/hall-crowd';
+
 export type Side = 'me' | 'opponent';
 
 /** One half of the room: darkest to lightest. */
@@ -32,6 +34,20 @@ export interface Shades {
   readonly low: string;
   readonly mid: string;
   readonly high: string;
+}
+
+/** What the bleachers and the people on them are made of. */
+export interface HouseLook {
+  /** The benches, every other row a step lighter, and the light along them. */
+  readonly low: string;
+  readonly step: string;
+  readonly edge: string;
+  readonly rail: string;
+  readonly aisle: string;
+  /** Plain clothes, each with its trim; a corner's fans wear that seat's colours. */
+  readonly wear: readonly (readonly [cloth: string, trim: string])[];
+  readonly skin: readonly string[];
+  readonly hair: readonly string[];
 }
 
 export interface HallLook {
@@ -44,6 +60,7 @@ export interface HallLook {
   /** The white of the lamps. */
   readonly light: string;
   readonly plinth: string;
+  readonly house: HouseLook;
   /** How much of the pick window is left, 0..1; `null` when none is open. */
   readonly ring: number | null;
   readonly ringColour: string;
@@ -62,16 +79,15 @@ const EYE = 2.3;
 const STAGE_Y = 0.2;
 const STAGE_Z = 4.6;
 const STAGE_R = 2.05;
-/** The rings of light behind the stage, far to near: how far back, and how bright. */
-const RINGS = [
-  [15, 0.16],
-  [10.6, 0.34],
-  [7.6, 1],
-] as const;
-const RING_R = 2.75;
+/** The lamps over the stage: how far across, left to right. */
+const LAMPS = [-2.6, -1.3, 0, 1.3, 2.6] as const;
 /** A character at this depth is drawn at its own size. */
 const SEAT_Z = 4.3;
 const SEAT_SCALE = FOCAL / SEAT_Z;
+/** A character's drawing is 240 units across and 278 down to its feet; one of them is this much here. */
+const DRAWN = 165 / 240;
+const DRAWN_FEET = 278;
+const BLOW_S = 0.26;
 /** Past this the two canvases together cost more than they show. */
 const MOST_PIXELS = 1_600_000;
 
@@ -106,7 +122,18 @@ interface Puff {
   age: number;
 }
 
+/** A blow landing: where, in the room's units, and how hard. */
+interface Blow {
+  readonly x: number;
+  readonly y: number;
+  readonly hard: number;
+  readonly turn: number;
+  t: number;
+}
+
 export class Hall {
+  private readonly crowd: Crowd;
+  private blows: Blow[] = [];
   private readonly channels = new Map<string, Channel>();
   private readonly places: Record<Side, readonly [x: number, z: number]> = {
     me: [-1, SEAT_Z],
@@ -143,6 +170,7 @@ export class Hall {
   ) {
     this.look = look;
     this.sprites = signSprites(look);
+    this.crowd = new Crowd(look, calm);
   }
 
   /** `null` when this browser gives no 2D context: the caller draws the 2D arena. */
@@ -159,6 +187,7 @@ export class Hall {
   setLook(look: HallLook): void {
     const recoloured =
       look.me.mid !== this.look.me.mid || look.opponent.mid !== this.look.opponent.mid;
+    this.crowd.setLook(look, recoloured || look.ink !== this.look.ink);
     this.look = look;
     if (recoloured) this.sprites = signSprites(look);
   }
@@ -170,6 +199,7 @@ export class Hall {
     this.unit = Math.min(width / MIN_WIDTH, height / MIN_HEIGHT);
     this.width = width / this.unit;
     this.height = height / this.unit;
+    this.crowd.resize(this.width / MIN_WIDTH);
     const density = Math.min(
       2,
       globalThis.devicePixelRatio || 1,
@@ -187,6 +217,7 @@ export class Hall {
   /** Both apart on the platform, the camera level. */
   home(picking = this.picking): void {
     this.picking = picking;
+    this.crowd.cheer(picking ? 0.42 : 0.2);
     this.playing = false;
     this.winner = null;
     const apart = clamp((this.width / MIN_WIDTH) * 0.98, 0.98, 1.5);
@@ -198,14 +229,49 @@ export class Hall {
   square(): void {
     this.playing = true;
     this.winner = null;
-    this.places.me = [-0.98, SEAT_Z];
-    this.places.opponent = [0.98, SEAT_Z];
+    this.crowd.cheer(0.5);
+    this.meet([-0.98, SEAT_Z], [0.98, SEAT_Z]);
+  }
+
+  /** Where the two of them have worked their way to. */
+  meet(me: readonly [x: number, z: number], opponent: readonly [x: number, z: number]): void {
+    this.places.me = me;
+    this.places.opponent = opponent;
+  }
+
+  /** How loud the house is, 0..1. */
+  cheer(loud: number): void {
+    this.crowd.cheer(loud);
+  }
+
+  /**
+   * A blow lands on `on`, or between them when it is `null`: a star where they
+   * touch, a jolt, and the house reacts. `height` is where on the drawing, 0 at
+   * its top; `size` how big the character stands.
+   */
+  land(on: Side | null, height: number, size: number, hard: boolean): void {
+    const [x, y, k] = this.feet(on ?? 'me');
+    const unit = (DRAWN * k * size) / SEAT_SCALE;
+    this.blows.push({
+      x: on === null ? (x + this.feet('opponent')[0]) / 2 : x + (on === 'me' ? 1 : -1) * 62 * unit,
+      y: y - (DRAWN_FEET - height) * unit,
+      hard: hard ? 1 : 0.62,
+      turn: rand(0, TAU),
+      t: 0,
+    });
+    this.shake = hard ? 8 : 4;
+    this.crowd.gasp(hard ? 0.3 : 0.12);
+    if (on === null) this.ripples.push({ x: 0, z: SEAT_Z, t: 0, much: 2 });
+    const chips = hard ? 3 : 0;
+    for (let i = 0; i < chips; i += 1) {
+      this.toss([rand(-0.4, 0.4), 1.9, 4.1], [rand(-2.4, 2.4), rand(1.5, 4), rand(-0.5, 0.5)], 0.2);
+    }
   }
 
   /** Bounced apart: nobody won. */
   apart(): void {
-    this.places.me = [-1.15, 4.5];
-    this.places.opponent = [1.15, 4.5];
+    this.crowd.cheer(0.55);
+    this.meet([-1.05, 4.5], [1.05, 4.5]);
   }
 
   /** The winner takes the middle and the room takes its colour. */
@@ -217,6 +283,7 @@ export class Hall {
   /** Both landed a beat of the pump. */
   stamp(hard: number): void {
     this.shake = 2 + hard * 2;
+    this.crowd.cheer(0.5 + hard * 0.16);
     for (const x of [-0.98, 0.98])
       this.ripples.push({ x, z: SEAT_Z, t: 0, much: 0.6 + hard * 0.5 });
   }
@@ -225,25 +292,13 @@ export class Hall {
   thrown(): void {
     this.flash = 0.35;
     this.shake = 6;
-  }
-
-  /** They touched: a few signs fly off and the floor jumps. */
-  spark(hard: number): void {
-    this.shake = 3.5 * hard;
-    this.ripples.push({ x: 0, z: SEAT_Z, t: 0, much: hard });
-    for (let i = 0; i < 7 * hard; i += 1) {
-      const a = rand(0, TAU);
-      this.toss(
-        [0, 1.7, 4.2],
-        [Math.cos(a) * rand(1.5, 3.5), rand(1, 4.5), Math.sin(a) * 1.5],
-        0.27,
-      );
-    }
+    this.crowd.cheer(0.85);
   }
 
   /** Both burst: smoke, two rings, and little signs that then rain. */
   explode(winner: Side): void {
     this.winner = winner;
+    this.crowd.cheer(1);
     this.flash = 1;
     this.shake = 12;
     this.raining = 1.7;
@@ -310,6 +365,7 @@ export class Hall {
     this.clock += dt;
     this.settle(dt, lean);
     this.move(dt);
+    this.crowd.step(dt);
     if (paint) this.paint();
   }
 
@@ -320,7 +376,9 @@ export class Hall {
     const feet = this.playing ? this.height - 86 : this.height * 0.84;
     const horizon = feet - (EYE - STAGE_Y) * SEAT_SCALE;
     this.horizon = this.spring('horizon', horizon, 1.5, 0.8, dt);
-    const drift = this.calm ? 0 : lean * 0.75 + 0.2 * Math.sin(this.clock * 0.43);
+    const drift = this.calm
+      ? 0
+      : lean * (this.playing ? 0.25 : 0.75) + 0.2 * Math.sin(this.clock * 0.43);
     this.lean = this.spring('lean', drift, 1.2, 1, dt);
     this.spring('seam', this.winner === null ? 0 : this.winner === 'me' ? 40 : -40, 1.6, 0.75, dt);
     for (const side of ['me', 'opponent'] as const) {
@@ -335,6 +393,8 @@ export class Hall {
   private move(dt: number): void {
     for (const ripple of this.ripples) ripple.t += dt;
     this.ripples = this.ripples.filter((ripple) => ripple.t < 1.3);
+    for (const blow of this.blows) blow.t += dt;
+    this.blows = this.blows.filter((blow) => blow.t < BLOW_S);
     for (const shock of this.shocks) shock.t += dt;
     this.shocks = this.shocks.filter((shock) => shock.t < 0.55);
     for (const puff of this.puffs) puff.age += dt;
@@ -413,6 +473,12 @@ export class Hall {
     ];
   }
 
+  /** Where a seat stands on the stage. */
+  private feet(side: Side): Point {
+    const [x, z] = this.places[side];
+    return this.project(this.at(`${side}X`, x), STAGE_Y, this.at(`${side}Z`, z));
+  }
+
   private shadesAt(x: number): Shades {
     return x < this.at('seam', 0) ? this.look.me : this.look.opponent;
   }
@@ -457,72 +523,113 @@ export class Hall {
     }
     // Left alone while it is empty: a canvas nobody touches costs nothing.
     const covering =
-      this.hands.length > 0 || this.puffs.length > 0 || this.shocks.length > 0 || this.flash > 0.02;
+      this.hands.length > 0 ||
+      this.puffs.length > 0 ||
+      this.shocks.length > 0 ||
+      this.blows.length > 0 ||
+      this.flash > 0.02;
     if (covering || this.covered) front.clearRect(0, 0, this.width, this.height);
     this.covered = covering;
+    const room = this.room();
     this.paintRoom();
-    this.paintRings();
+    this.crowd.paint(room);
+    this.paintLight();
+    this.paintFloor(room);
+    this.paintLamps();
     this.paintStage();
     this.paintRipples();
     this.paintHands();
+    this.paintBlows();
     this.paintBlast();
   }
 
-  /** The wall, washed by each seat's light, and the floor it stands on. */
+  /** The hall as its crowd needs it. */
+  private room(): Room {
+    return {
+      g: this.back,
+      project: (x, y, z) => this.project(x, y, z),
+      width: this.width,
+      height: this.height,
+      won: clamp(this.at('seam', 0) / 40, -1, 1),
+    };
+  }
+
+  /** The dark above and behind the bleachers. */
   private paintRoom(): void {
     const { back: g, look, width, height, horizon } = this;
     g.fillStyle = look.ink;
     g.fillRect(0, 0, width, height);
     const [sx, sy] = this.shaken();
     g.translate(sx, sy);
-    const wide = Math.max(230, width * 0.36);
+    this.light(width / 2, horizon - 40, Math.max(330, width * 0.45), 300, look.dusk, 0.5);
+  }
+
+  /** Each seat's light over its half of the house; the winner's takes all of it. */
+  private paintLight(): void {
+    const { back: g, look, width, horizon } = this;
+    const reach = Math.max(270, width * 0.5);
+    g.globalCompositeOperation = 'screen';
     for (const side of ['me', 'opponent'] as const) {
-      // The winner's light comes in behind the winner.
-      const off = 3.4 * (2 - Math.max(1, this.share(side)));
-      const [x, y] = this.project(side === 'me' ? -off : off, 2.5, 9);
-      this.light(x, y, wide, wide * 0.9, look[side].low, 0.27 * this.share(side));
+      const x = side === 'me' ? -10 : width + 10;
+      this.light(x, horizon - 20, reach, 300, look[side].low, 0.27 * this.share(side));
     }
-    // Where the wall meets the floor: only a glow, never a line.
-    this.light(width / 2, horizon + 24, Math.max(260, width * 0.3), 74, look.dusk, 0.36);
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /** The floor between the front row and the stage, and the barrier round it. */
+  private paintFloor(room: Room): void {
+    const { back: g, look, width, height } = this;
+    const edge = this.crowd.floor(room);
+    g.save();
+    g.beginPath();
+    for (const [x, y] of edge) g.lineTo(x, y);
+    g.lineTo(width + 40, height + 40);
+    g.lineTo(-40, height + 40);
+    g.closePath();
+    g.clip();
+    g.fillStyle = look.plinth;
+    g.fillRect(-40, 0, width + 80, height + 40);
+    const [x, y] = this.project(0, 0, STAGE_Z);
+    this.light(x, y, Math.max(330, width * 0.34), 190, look.house.aisle, 0.7);
     // The room ends in the dark of the page under it, not at an edge.
     const end = g.createLinearGradient(0, height - 130, 0, height - 6);
     end.addColorStop(0, clearOf(look.ink));
     end.addColorStop(1, look.ink);
     g.fillStyle = end;
-    g.fillRect(-30, height - 130, width + 60, 160);
+    g.fillRect(-40, height - 130, width + 80, 180);
+    g.restore();
+    this.crowd.barrier(room, this.across(width / 2, width / 2));
   }
 
-  /** Three rings of light, one behind another, and each one's shine on the floor. */
-  private paintRings(): void {
-    const { back: g } = this;
-    const breath = this.calm ? 1 : 0.94 + 0.06 * Math.sin(this.clock * 0.9);
-    for (const [z, bright] of RINGS) {
-      const [x, y, k] = this.project(0, RING_R, z);
-      const radius = RING_R * k;
-      g.strokeStyle = this.across(x, radius);
-      for (const [thick, alpha] of [
-        [26, 0.045],
-        [13, 0.075],
-        [5, 0.16],
-        [1.6, 0.92],
-      ] as const) {
-        g.globalAlpha = alpha * bright * breath;
-        g.lineWidth = (thick * k) / 55;
-        g.beginPath();
-        g.arc(x, y, radius, 0, TAU);
-        g.stroke();
-      }
-      const floor = this.project(0, 0, z)[1];
-      const shine = g.createLinearGradient(0, floor, 0, floor + radius * 0.7);
-      shine.addColorStop(0, this.look.light);
-      shine.addColorStop(1, clearOf(this.look.light));
-      g.strokeStyle = shine;
-      g.globalAlpha = 0.16 * bright;
-      g.lineWidth = (3 * k) / 55;
+  /** The rig over the stage: five lamps, and their beams through the haze. */
+  private paintLamps(): void {
+    const { back: g, look, horizon } = this;
+    const [middle, stage] = this.project(0, STAGE_Y, STAGE_Z);
+    const noise = this.crowd.noise;
+    const wide = clamp(this.width / MIN_WIDTH, 1, 1.8);
+    g.globalCompositeOperation = 'screen';
+    LAMPS.forEach((across, i) => {
+      const x = this.width / 2 + (across * wide - this.lean) * 62;
+      const y = Math.max(14, horizon - 190 + Math.abs(across) * 7);
+      const colour = across === 0 ? look.light : this.shadesAt(across < 0 ? -0.5 : 0.5).high;
+      const swing = this.calm ? 0 : Math.sin(this.clock * 0.6 + i * 1.7) * (12 + noise * 30);
+      const to = middle - across * 26 + swing;
+      const beam = g.createLinearGradient(x, y, to, stage);
+      beam.addColorStop(0, colour);
+      beam.addColorStop(1, clearOf(colour));
+      g.fillStyle = beam;
+      g.globalAlpha = 0.18 + noise * 0.1;
       g.beginPath();
-      g.ellipse(x, floor + radius * 0.5, radius, radius * 0.5, 0, 0, TAU);
-      g.stroke();
-    }
+      g.moveTo(x - 4, y);
+      g.lineTo(x + 4, y);
+      g.lineTo(to + 62, stage + 20);
+      g.lineTo(to - 62, stage + 20);
+      g.closePath();
+      g.fill();
+      this.light(x, y, 20, 20, colour, 0.6);
+      this.light(x, y, 7, 7, look.light, 1);
+    });
+    g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
   }
 
@@ -641,6 +748,38 @@ export class Hall {
       g.drawImage(sprite, -size / 2, -size / 2, size, size);
       g.restore();
       g.globalAlpha = 1;
+    }
+  }
+
+  /** A star where they touched, in front of both. */
+  private paintBlows(): void {
+    const { front: g, look } = this;
+    for (const { x, y, hard, turn, t } of this.blows) {
+      const p = t / BLOW_S;
+      const size = (1 - (1 - p) ** 3) * 46 * hard + 10;
+      g.save();
+      g.translate(x, y);
+      g.rotate(turn);
+      g.globalAlpha = 1 - p * p;
+      for (const [grow, colour] of [
+        [1.28, look.me.mid],
+        [1, look.light],
+      ] as const) {
+        g.beginPath();
+        for (let i = 0; i < 18; i += 1) {
+          const reach = size * grow * (i % 2 === 1 ? 0.5 : i % 4 === 0 ? 1.1 : 0.86);
+          g.lineTo(Math.cos((i * TAU) / 18) * reach, Math.sin((i * TAU) / 18) * reach);
+        }
+        g.closePath();
+        g.fillStyle = colour;
+        g.fill();
+      }
+      g.strokeStyle = look.light;
+      g.lineWidth = 3 * (1 - p);
+      g.beginPath();
+      g.arc(0, 0, size * 1.7, 0, TAU);
+      g.stroke();
+      g.restore();
     }
   }
 

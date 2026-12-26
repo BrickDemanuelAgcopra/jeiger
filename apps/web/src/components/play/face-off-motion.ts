@@ -7,18 +7,20 @@
  *   and says hello; a sealed one dozes as a fist. Poke one, or drag it and let
  *   go; their eyes follow the pointer.
  * - **The round.** On a decided cycle both fists jump on "rock, paper,
- *   scissors", bigger each time, and throw. The two signs shove each other
- *   back and forth, clash, strain and burst into little signs that rain on the
- *   floor, and the winner climbs out of the smoke. On a draw nobody bursts:
- *   they bounce apart.
- * - **The hall** (`hall.ts`) they stand in, whose camera leans with the pointer.
+ *   scissors", bigger each time, and throw. The two signs then box for about
+ *   seven seconds (`RPS_BOUT`: jabs, hooks, kicks, an uppercut, a flying kick,
+ *   as many landed by one as by the other), lock together, strain and burst
+ *   into little signs that rain on the floor, and the winner climbs out of the
+ *   smoke. On a draw nobody bursts: they bounce apart.
+ * - **The hall** (`hall.ts`) they stand in, whose camera leans with the pointer
+ *   and whose crowd gets louder with the round.
  * - **The ring.** Six glossy coins of the three signs orbit over the seats
  *   from this viewer's Commit until the round starts, in turn, so they never
  *   hint at a pick.
  * - **The keys.** From the commit until the winner is declared, the three
  *   pick tiles light in their own colours one after another, like a piano.
  *   Round-robin, so one key lights at most about three times a second
- *   (WCAG 2.3.1). The arena itself flashes twice in a round, over two seconds
+ *   (WCAG 2.3.1). The arena itself flashes twice in a round, over seven seconds
  *   apart.
  *
  * Imperative on purpose: sixty writes a second through React state would
@@ -28,19 +30,39 @@
  */
 
 import { RPS_HANDS, type RpsHandKind, type SeatView } from '@jeiger/contracts';
-import { FRAME_GAP_MS, RIG_BEAT_S, RIG_SHOVE_S, RIG_THROW_S, RpsRig, stepRigs } from '@jeiger/ui';
+import {
+  BOUT_CLINCH_S,
+  BOUT_S,
+  BOUT_SIZE,
+  FRAME_GAP_MS,
+  RIG_BEAT_S,
+  RIG_THROW_S,
+  RPS_BOUT,
+  RPS_MOVES,
+  RpsRig,
+  stepRigs,
+} from '@jeiger/ui';
 
 import type { Hall, HallLook, Side } from '@/components/play/hall';
 
 const BEAT_MS = RIG_BEAT_S * 1_000;
-const SHOVE_MS = RIG_SHOVE_S * 1_000;
 /** Three beats, then drawn down for the throw. */
 export const PUMP_UP_MS = BEAT_MS * 3 + 240;
-/** When the shoving starts: the throw has landed. */
-const TUSSLE_AT_MS = PUMP_UP_MS + RIG_THROW_S * 1_000;
-/** Two shoves and two clashes, then they part (a draw) or strain and burst. */
-export const DRAWN_AT_MS = TUSSLE_AT_MS + SHOVE_MS * 4;
-export const BURST_AT_MS = DRAWN_AT_MS + 500;
+/** When the bout starts: the throw has landed. */
+const BOUT_AT_MS = PUMP_UP_MS + RIG_THROW_S * 1_000;
+/** The last blow, then they part (a draw) or clinch, strain and burst. */
+export const DRAWN_AT_MS = BOUT_AT_MS + BOUT_CLINCH_S * 1_000 + 250;
+export const BURST_AT_MS = BOUT_AT_MS + BOUT_S * 1_000;
+/** Where they have worked their way round to, by seconds into the bout: each seat's x and z. */
+const FOOTWORK = [
+  [0.1, [-1, 4.35], [1, 4.35]],
+  [1.3, [-0.85, 4.2], [1.12, 4.6]],
+  [2.2, [-1.1, 4.65], [0.88, 4.2]],
+  [3.2, [-1, 4.85], [0.98, 4.25]],
+  [3.75, [-0.86, 4.3], [1.12, 4.6]],
+  [4.3, [-1.04, 4.4], [1.04, 4.4]],
+  [BOUT_CLINCH_S, [-0.98, 4.3], [0.98, 4.3]],
+] as const;
 /** The smoke has it to itself for a moment before the winner climbs out. */
 const EMERGE_AT_MS = BURST_AT_MS + 220;
 /** Long enough to look at who won, then the seats follow the live pose again. */
@@ -95,6 +117,7 @@ interface Coin {
 /** The words over the arena: said to the eye only, the HUD and the card say it in full. */
 export interface FaceOffWords extends Readonly<Record<RpsHandKind, string>> {
   readonly shoot: string;
+  readonly fight: string;
   readonly win: string;
   readonly loss: string;
   readonly draw: string;
@@ -142,6 +165,9 @@ export class FaceOffMotion {
   private live: Shot | null = null;
   private picked: RpsHandKind | null = null;
   private calledAt = 0;
+  /** A blow holds both characters for an instant; the time it took is caught up after. */
+  private held = 0;
+  private owed = 0;
   /** The pointer in the stage's own px, and when it last moved. */
   private pointer = { x: 0, y: 0, at: Number.NEGATIVE_INFINITY };
   private readonly cleanups: (() => void)[] = [];
@@ -210,6 +236,7 @@ export class FaceOffMotion {
     // The coins gather in and leave; the characters need the room.
     this.show.t = 0;
     this.ringAuto = false;
+    this.comeIntoView();
     const { hall, words } = this.parts;
     const winner = SIDES.find((side) => shot[side].act === 'win') ?? null;
     hall.square();
@@ -229,21 +256,18 @@ export class FaceOffMotion {
     this.after(PUMP_UP_MS, () => {
       this.say(words.shoot);
       hall.thrown();
-      for (const side of SIDES) this.rigs[side].set('tussle', 'idle', shot[side].kind);
+      for (const side of SIDES) this.rigs[side].set('fight', 'idle', shot[side].kind);
     });
-    // Each touch lands about a quarter of a second into its shove.
-    [1, 1, 1.6, 2.2].forEach((hard, i) => {
-      this.after(TUSSLE_AT_MS + SHOVE_MS * i + 230, () => {
-        hall.spark(hard);
-        if (i === 2) this.say('');
-      });
-    });
+    this.box();
     if (winner === null) {
       this.after(DRAWN_AT_MS, () => {
         this.stopKeys();
         hall.apart();
         this.say(words.draw);
-        for (const side of SIDES) this.rigs[side].set('draw', 'idle');
+        for (const side of SIDES) {
+          this.rigs[side].size = 1.7;
+          this.rigs[side].set('draw', 'idle');
+        }
       });
       return;
     }
@@ -270,6 +294,57 @@ export class FaceOffMotion {
     });
   }
 
+  /** Stage the bout the rigs are fighting: where they stand, and what each blow does to the room. */
+  private box(): void {
+    const { hall, seats, words } = this.parts;
+    const at = (seconds: number, run: () => void): void =>
+      this.after(BOUT_AT_MS + seconds * 1_000, run);
+    at(0.12, () => {
+      this.say(words.fight);
+      hall.cheer(0.72);
+    });
+    at(0.95, () => this.say(''));
+    at(4.2, () => hall.cheer(0.88));
+    for (const [seconds, me, opponent] of FOOTWORK) at(seconds, () => hall.meet(me, opponent));
+    for (const blow of RPS_BOUT) {
+      // Whoever swings is in front.
+      at(blow.at, () => {
+        seats.me.style.zIndex = blow.by === 'second' ? '1' : '2';
+        seats.opponent.style.zIndex = blow.by === 'second' ? '2' : '1';
+      });
+      if (blow.ducked === true) continue;
+      const { lands, hit } = RPS_MOVES[blow.move];
+      const hard = blow.move !== 'jab';
+      at(blow.at + lands + 0.03, () => {
+        const on = blow.by === 'both' ? null : blow.by === 'first' ? 'opponent' : 'me';
+        hall.land(on, hit.height, BOUT_SIZE, hard);
+        this.held = hard ? 0.075 : 0.03;
+      });
+    }
+  }
+
+  /**
+   * On a phone the Commit is below the arena, so pressing it leaves the page
+   * scrolled past the fight. Bring the arena back under the header, and only then.
+   */
+  private comeIntoView(): void {
+    const { top } = this.parts.stage.getBoundingClientRect();
+    const clear = (this.header?.getBoundingClientRect().bottom ?? 0) + 8;
+    if (top < clear - 4) globalThis.scrollBy({ top: top - clear, behavior: 'smooth' });
+  }
+
+  /** The characters' own time: stopped for an instant by a blow, then a little fast until even. */
+  private bodyTime(dt: number): number {
+    if (this.held > 0) {
+      this.held -= dt;
+      this.owed += dt * 0.9;
+      return dt * 0.1;
+    }
+    const extra = Math.min(this.owed, dt * 0.4);
+    this.owed -= extra;
+    return dt + extra;
+  }
+
   /** The round is over: back to the live pose. */
   settle(): void {
     this.clearTimers();
@@ -278,9 +353,12 @@ export class FaceOffMotion {
     this.stopKeys();
     this.show.t = 0;
     this.ringAuto = false;
+    this.held = 0;
+    this.owed = 0;
     this.say('');
     for (const side of SIDES) {
       const rig = this.rigs[side];
+      this.parts.seats[side].style.zIndex = '';
       if (rig.scale < 0.2) rig.place('grow', 0.05);
       rig.drawn = false;
     }
@@ -441,7 +519,7 @@ export class FaceOffMotion {
     this.watch(watching);
     stepRigs(
       SIDES.map((side) => this.rigs[side]),
-      dt,
+      this.bodyTime(dt),
     );
     const lean = watching
       ? clamp(this.pointer.x / Math.max(1, stage.clientWidth) - 0.5, -0.7, 0.7)

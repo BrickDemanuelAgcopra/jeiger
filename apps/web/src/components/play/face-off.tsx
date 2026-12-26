@@ -123,6 +123,7 @@ export function FaceOff({
       paper: t('paper'),
       scissors: t('scissors'),
       shoot: t('shoot'),
+      fight: t('fight'),
       win: t('win'),
       loss: t('loss'),
       draw: t('draw'),
@@ -299,12 +300,13 @@ export function FaceOff({
         testId="face-off-opponent"
       />
 
-      <canvas ref={front} className="absolute inset-0 size-full" />
+      {/* Over both seats, whichever of them is in front. */}
+      <canvas ref={front} className="absolute inset-0 z-10 size-full" />
 
       {/* The ring: six coins, positioned and shown by the motion; hidden until armed. */}
       <div
         ref={ring}
-        className="absolute inset-x-0 top-0 h-[40%]"
+        className="absolute inset-x-0 top-0 z-10 h-[40%]"
         style={{ perspective: '700px', isolation: 'isolate' }}
       >
         {RING.map(({ id, kind }) => (
@@ -326,7 +328,7 @@ export function FaceOff({
       </div>
 
       {/* "Rock", "Paper", "Scissors", "Shoot!" and who took it, one at a time. */}
-      <div className="absolute inset-x-0 top-[6%] text-center">
+      <div className="absolute inset-x-0 top-[6%] z-20 text-center">
         <span
           key={reducedMotion ? 'still' : 'moving'}
           ref={call}
