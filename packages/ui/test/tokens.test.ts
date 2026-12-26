@@ -136,7 +136,6 @@ describe('every utility the source names resolves', () => {
       'jg-arena-grid',
       'jg-arena-horizon',
       'jg-arena-uv',
-      'jg-tile-shadow',
       'jg-placeholder',
       'jg-price',
       'jg-stretched',

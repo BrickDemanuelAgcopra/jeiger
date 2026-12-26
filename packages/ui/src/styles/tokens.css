@@ -978,17 +978,6 @@
   --jg-arena-line: var(--color-uv);
 }
 
-/*
- * The extruded shadow face under an RPS tile.
- *
- * Theme-independent black, like `.jg-card-scrim`: the tile is lit by the arena,
- * not by the surface it sits on. `packages/ui-native/src/theme.ts` carries the
- * same value as `tileShadowFace`.
- */
-.jg-tile-shadow {
-  background: oklch(0 0 0 / 0.45);
-}
-
 /* --- RPS characters (TASK-154, TASK-298; PRD §12 q1251, q1502) --------------
  * `RpsCharacter` draws and `RpsRig` moves it; no rule here animates a glove.
  * What is left is the burst behind a chosen tile, which is not drawn under

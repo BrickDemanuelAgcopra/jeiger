@@ -32,7 +32,7 @@ import {
   type RpsHandKind,
   type SeatView,
 } from '@jeiger/contracts';
-import { RpsCharacter } from '@jeiger/ui';
+import { cn, RpsCharacter } from '@jeiger/ui';
 
 import type { ScenePose } from '@/lib/game/scene-pose';
 import {
@@ -331,11 +331,9 @@ export function FaceOff({
           key={reducedMotion ? 'still' : 'moving'}
           ref={call}
           data-testid="face-off-call"
-          className="inline-block font-display text-[clamp(2.25rem,9cqw,3.75rem)] font-extrabold leading-none tracking-tight text-bone"
+          className="inline-block font-display text-[clamp(2rem,7cqw,3.25rem)] font-bold leading-none tracking-tight text-bone"
           style={{
-            textShadow: '0 5px 0 var(--color-regolith-0)',
-            WebkitTextStroke: '10px var(--color-regolith-0)',
-            paintOrder: 'stroke fill',
+            textShadow: '0 2px 24px var(--color-regolith-0), 0 1px 3px var(--color-regolith-0)',
           }}
         >
           {said}
@@ -379,7 +377,7 @@ function Seat({
         key={moving ? 'moving' : 'still'}
         kind={moving ? 'rock' : view.kind}
         mood={moving ? 'idle' : view.mood}
-        className={mirrored ? 'block h-auto w-full -scale-x-100' : 'block h-auto w-full'}
+        className={cn('block aspect-[240/290] h-auto w-full', mirrored && '-scale-x-100')}
       />
     </div>
   );

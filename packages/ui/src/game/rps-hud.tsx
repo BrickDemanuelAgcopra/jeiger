@@ -47,8 +47,6 @@ export function RpsHud({ state, reminders, actions, className, ...props }: RpsHu
       className={cn('pointer-events-none absolute inset-0', className)}
       {...props}
     >
-      <CornerBrackets />
-
       <div className="flex flex-col gap-3 p-4">
         <div className="flex items-center gap-2">
           <Badge
@@ -67,8 +65,8 @@ export function RpsHud({ state, reminders, actions, className, ...props }: RpsHu
         <div className="flex items-center gap-3">
           <PlayerTag player={state.me} status={myStatus(state)} you />
 
-          <div className="flex flex-1 flex-col items-center">
-            <span className="type-label text-foreground-subtle">
+          <div className="flex shrink-0 flex-col items-center whitespace-nowrap">
+            <span className="type-caption text-foreground-muted">
               <span className="sr-only">
                 {`${cycleLine}. You ${state.scores.me}, ${state.opponent.name} ${state.scores.opponent}.`}
               </span>
@@ -107,13 +105,13 @@ function PlayerTag({
   return (
     <div
       className={cn(
-        'flex min-w-0 items-center gap-2',
+        'flex min-w-0 flex-1 basis-0 items-center gap-2',
         align === 'end' ? 'flex-row-reverse text-right' : '',
       )}
     >
       <Avatar name={player.name} src={player.avatarUrl} size="sm" verified={player.verified} />
       <div className={cn('flex min-w-0 flex-col', align === 'end' ? 'items-end' : 'items-start')}>
-        <span className="truncate type-body-sm font-semibold text-foreground">
+        <span className="max-w-full truncate type-body-sm font-semibold text-foreground">
           {you ? `${player.name} · you` : player.name}
           {player.badge === undefined ? null : (
             <span data-slot="rps-badge" className="ml-1">
@@ -122,20 +120,8 @@ function PlayerTag({
             </span>
           )}
         </span>
-        <span className="type-label text-foreground-subtle">{status}</span>
+        <span className="type-caption text-foreground-muted">{status}</span>
       </div>
-    </div>
-  );
-}
-
-/** Four ember L-brackets — the design's frame around the arena. */
-function CornerBrackets() {
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
-      <span className="absolute left-3 top-3 size-5 border-l border-t border-brand" />
-      <span className="absolute right-3 top-3 size-5 border-r border-t border-brand" />
-      <span className="absolute bottom-3 left-3 size-5 border-b border-l border-brand" />
-      <span className="absolute bottom-3 right-3 size-5 border-b border-r border-brand" />
     </div>
   );
 }

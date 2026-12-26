@@ -91,7 +91,7 @@ export function RpsArena3D({
       data-slot="rps-arena-3d"
       className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas"
     >
-      <div className="relative min-h-[max(24rem,50dvh)] flex-1">
+      <div className="relative min-h-[max(26rem,56dvh)] flex-1">
         {/* The newest decided cycle: `cycles` keeps the one that ended the match,
             which `lastCycleResult` (the cycle being announced) does not. */}
         <FaceOff
@@ -125,12 +125,12 @@ export function RpsArena3D({
         />
       ) : null}
 
-      <div className="relative flex flex-col items-center gap-2 p-4">
+      <div className="relative flex flex-col items-center gap-4 px-4 pb-6 pt-5">
         {keysShown ? (
-          <div aria-hidden className="flex gap-3" data-testid="rps-keys">
+          <div aria-hidden className="flex gap-5" data-testid="rps-keys">
             {RPS_HANDS.map((kind) => (
               <span key={kind} data-rps-key={kind} className="rounded-lg">
-                <RpsHand kind={kind} size={56} />
+                <RpsHand kind={kind} size={64} />
               </span>
             ))}
           </div>
@@ -142,7 +142,7 @@ export function RpsArena3D({
           emotes={emotes}
           onSound={onSound}
           onPick={setPicked}
-          tileSize={72}
+          tileSize={84}
           className="w-full"
         />
       </div>

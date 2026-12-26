@@ -120,12 +120,12 @@ export function RpsPickPanel({
   return (
     <div
       data-slot="rps-pick-panel"
-      className={cn('flex flex-col items-center gap-3', className)}
+      className={cn('mx-auto flex max-w-md flex-col items-center gap-5', className)}
       {...props}
     >
       {state.phase === 'commit' ? (
         <>
-          <fieldset className="m-0 flex gap-3 border-0 p-0">
+          <fieldset className="m-0 flex gap-5 border-0 p-0">
             <legend className="sr-only">Pick your signal</legend>
             {RPS_HANDS.map((hand, index) => (
               <RpsHand
@@ -152,15 +152,15 @@ export function RpsPickPanel({
           >
             {committed ? 'Committed' : pick ? `Commit ${pick}` : 'Pick a signal'}
           </Button>
-          <p className="type-label text-foreground-subtle">hashed on your device · no take-backs</p>
+          <p className="type-caption text-foreground-muted">
+            Sealed on your device. No take-backs.
+          </p>
         </>
       ) : null}
 
       {state.phase === 'reveal' ? (
         state.myCommit === 'revealed' ? (
-          <p className="type-label text-foreground-subtle">
-            waiting for the room to verify both seals
-          </p>
+          <p className="type-caption text-foreground-muted">Checking both seals…</p>
         ) : (
           <>
             <Button
@@ -173,8 +173,8 @@ export function RpsPickPanel({
             >
               Reveal mine
             </Button>
-            <p className="type-label text-foreground-subtle">
-              both seals verified · nobody can change a pick now
+            <p className="type-caption text-foreground-muted">
+              Both picks are sealed. Nobody can change one now.
             </p>
           </>
         )

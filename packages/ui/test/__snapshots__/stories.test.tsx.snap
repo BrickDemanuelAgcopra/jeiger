@@ -18902,11 +18902,11 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
         class="relative flex flex-col items-center gap-2 p-4"
       >
         <div
-          class="flex flex-col items-center gap-3 w-full"
+          class="mx-auto flex max-w-md flex-col items-center gap-5 w-full"
           data-slot="rps-pick-panel"
         >
           <fieldset
-            class="m-0 flex gap-3 border-0 p-0"
+            class="m-0 flex gap-5 border-0 p-0"
           >
             <legend
               class="sr-only"
@@ -18930,23 +18930,15 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg opacity-40"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md opacity-40"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-ember-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-ember-500/25 to-ember-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -19011,7 +19003,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -19019,7 +19011,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -19028,49 +19020,129 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -19201,7 +19273,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -19386,7 +19458,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -19457,7 +19529,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 rock
               </span>
@@ -19479,23 +19551,15 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg opacity-40"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md opacity-40"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-regolith-800/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-regolith-800/25 to-regolith-800/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -19560,7 +19624,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -19568,7 +19632,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -19577,49 +19641,129 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -19750,7 +19894,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -20006,7 +20150,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 paper
               </span>
@@ -20028,23 +20172,15 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg opacity-40"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md opacity-40"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-uv-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-uv-500/25 to-uv-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -20109,7 +20245,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -20117,7 +20253,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -20126,49 +20262,129 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -20299,7 +20515,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -20484,7 +20700,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -20555,7 +20771,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 scissors
               </span>
@@ -20596,9 +20812,9 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
             Committed
           </button>
           <p
-            class="type-label text-foreground-subtle"
+            class="type-caption text-foreground-muted"
           >
-            hashed on your device · no take-backs
+            Sealed on your device. No take-backs.
           </p>
         </div>
       </div>
@@ -20607,23 +20823,6 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
       class="pointer-events-none absolute inset-0"
       data-slot="rps-hud"
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0"
-      >
-        <span
-          class="absolute left-3 top-3 size-5 border-l border-t border-brand"
-        />
-        <span
-          class="absolute right-3 top-3 size-5 border-r border-t border-brand"
-        />
-        <span
-          class="absolute bottom-3 left-3 size-5 border-b border-l border-brand"
-        />
-        <span
-          class="absolute bottom-3 right-3 size-5 border-b border-r border-brand"
-        />
-      </div>
       <div
         class="flex flex-col gap-3 p-4"
       >
@@ -20651,7 +20850,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
           class="flex items-center gap-3"
         >
           <div
-            class="flex min-w-0 items-center gap-2"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -20671,22 +20870,22 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               class="flex min-w-0 flex-col items-start"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ava Reyes · you
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 committed
               </span>
             </div>
           </div>
           <div
-            class="flex flex-1 flex-col items-center"
+            class="flex shrink-0 flex-col items-center whitespace-nowrap"
           >
             <span
-              class="type-label text-foreground-subtle"
+              class="type-caption text-foreground-muted"
             >
               <span
                 class="sr-only"
@@ -20707,7 +20906,7 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
             </span>
           </div>
           <div
-            class="flex min-w-0 items-center gap-2 flex-row-reverse text-right"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2 flex-row-reverse text-right"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -20727,12 +20926,12 @@ exports[`Game/Rock-Paper-Scissors > Committed > renders the markup it is committ
               class="flex min-w-0 flex-col items-end"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ravi Menon
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 committed
               </span>
@@ -20851,11 +21050,11 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
         class="relative flex flex-col items-center gap-2 p-4"
       >
         <div
-          class="flex flex-col items-center gap-3 w-full"
+          class="mx-auto flex max-w-md flex-col items-center gap-5 w-full"
           data-slot="rps-pick-panel"
         >
           <fieldset
-            class="m-0 flex gap-3 border-0 p-0"
+            class="m-0 flex gap-5 border-0 p-0"
           >
             <legend
               class="sr-only"
@@ -20878,23 +21077,15 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-ember-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-ember-500/25 to-ember-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -20959,7 +21150,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -20967,7 +21158,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -20976,49 +21167,129 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -21149,7 +21420,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -21334,7 +21605,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -21405,7 +21676,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 rock
               </span>
@@ -21426,23 +21697,15 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-regolith-800/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-regolith-800/25 to-regolith-800/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -21507,7 +21770,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -21515,7 +21778,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -21524,49 +21787,129 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -21697,7 +22040,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -21953,7 +22296,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 paper
               </span>
@@ -21974,23 +22317,15 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-uv-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-uv-500/25 to-uv-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -22055,7 +22390,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -22063,7 +22398,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -22072,49 +22407,129 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -22245,7 +22660,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -22430,7 +22845,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -22501,7 +22916,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 scissors
               </span>
@@ -22542,9 +22957,9 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
             Pick a signal
           </button>
           <p
-            class="type-label text-foreground-subtle"
+            class="type-caption text-foreground-muted"
           >
-            hashed on your device · no take-backs
+            Sealed on your device. No take-backs.
           </p>
         </div>
       </div>
@@ -22553,23 +22968,6 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
       class="pointer-events-none absolute inset-0"
       data-slot="rps-hud"
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0"
-      >
-        <span
-          class="absolute left-3 top-3 size-5 border-l border-t border-brand"
-        />
-        <span
-          class="absolute right-3 top-3 size-5 border-r border-t border-brand"
-        />
-        <span
-          class="absolute bottom-3 left-3 size-5 border-b border-l border-brand"
-        />
-        <span
-          class="absolute bottom-3 right-3 size-5 border-b border-r border-brand"
-        />
-      </div>
       <div
         class="flex flex-col gap-3 p-4"
       >
@@ -22597,7 +22995,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
           class="flex items-center gap-3"
         >
           <div
-            class="flex min-w-0 items-center gap-2"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -22617,22 +23015,22 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               class="flex min-w-0 flex-col items-start"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ava Reyes · you
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 picking…
               </span>
             </div>
           </div>
           <div
-            class="flex flex-1 flex-col items-center"
+            class="flex shrink-0 flex-col items-center whitespace-nowrap"
           >
             <span
-              class="type-label text-foreground-subtle"
+              class="type-caption text-foreground-muted"
             >
               <span
                 class="sr-only"
@@ -22653,7 +23051,7 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
             </span>
           </div>
           <div
-            class="flex min-w-0 items-center gap-2 flex-row-reverse text-right"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2 flex-row-reverse text-right"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -22673,12 +23071,12 @@ exports[`Game/Rock-Paper-Scissors > CycleClosing > renders the markup it is comm
               class="flex min-w-0 flex-col items-end"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ravi Menon
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 committed
               </span>
@@ -22815,11 +23213,11 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
         class="relative flex flex-col items-center gap-2 p-4"
       >
         <div
-          class="flex flex-col items-center gap-3 w-full"
+          class="mx-auto flex max-w-md flex-col items-center gap-5 w-full"
           data-slot="rps-pick-panel"
         >
           <fieldset
-            class="m-0 flex gap-3 border-0 p-0"
+            class="m-0 flex gap-5 border-0 p-0"
           >
             <legend
               class="sr-only"
@@ -22842,23 +23240,15 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-ember-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-ember-500/25 to-ember-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -22923,7 +23313,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -22931,7 +23321,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -22940,49 +23330,129 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -23113,7 +23583,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -23298,7 +23768,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -23369,7 +23839,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 rock
               </span>
@@ -23390,23 +23860,15 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-regolith-800/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-regolith-800/25 to-regolith-800/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -23471,7 +23933,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -23479,7 +23941,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -23488,49 +23950,129 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -23661,7 +24203,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -23917,7 +24459,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 paper
               </span>
@@ -23938,23 +24480,15 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-uv-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-uv-500/25 to-uv-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -24019,7 +24553,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -24027,7 +24561,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -24036,49 +24570,129 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -24209,7 +24823,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -24394,7 +25008,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -24465,7 +25079,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 scissors
               </span>
@@ -24506,9 +25120,9 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
             Pick a signal
           </button>
           <p
-            class="type-label text-foreground-subtle"
+            class="type-caption text-foreground-muted"
           >
-            hashed on your device · no take-backs
+            Sealed on your device. No take-backs.
           </p>
         </div>
       </div>
@@ -24517,23 +25131,6 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
       class="pointer-events-none absolute inset-0"
       data-slot="rps-hud"
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0"
-      >
-        <span
-          class="absolute left-3 top-3 size-5 border-l border-t border-brand"
-        />
-        <span
-          class="absolute right-3 top-3 size-5 border-r border-t border-brand"
-        />
-        <span
-          class="absolute bottom-3 left-3 size-5 border-b border-l border-brand"
-        />
-        <span
-          class="absolute bottom-3 right-3 size-5 border-b border-r border-brand"
-        />
-      </div>
       <div
         class="flex flex-col gap-3 p-4"
       >
@@ -24561,7 +25158,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
           class="flex items-center gap-3"
         >
           <div
-            class="flex min-w-0 items-center gap-2"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -24581,22 +25178,22 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               class="flex min-w-0 flex-col items-start"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ava Reyes · you
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 picking…
               </span>
             </div>
           </div>
           <div
-            class="flex flex-1 flex-col items-center"
+            class="flex shrink-0 flex-col items-center whitespace-nowrap"
           >
             <span
-              class="type-label text-foreground-subtle"
+              class="type-caption text-foreground-muted"
             >
               <span
                 class="sr-only"
@@ -24617,7 +25214,7 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
             </span>
           </div>
           <div
-            class="flex min-w-0 items-center gap-2 flex-row-reverse text-right"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2 flex-row-reverse text-right"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -24637,12 +25234,12 @@ exports[`Game/Rock-Paper-Scissors > CycleOpen > renders the markup it is committ
               class="flex min-w-0 flex-col items-end"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ravi Menon
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 committed
               </span>
@@ -24955,7 +25552,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -25140,7 +25737,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -25361,7 +25958,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -25546,7 +26143,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -25771,7 +26368,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -26177,7 +26774,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -26362,7 +26959,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -26587,7 +27184,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -26772,7 +27369,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -26993,7 +27590,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -27178,7 +27775,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -27462,7 +28059,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -27647,7 +28244,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -27868,7 +28465,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -28053,7 +28650,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -28278,7 +28875,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -28684,7 +29281,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -28869,7 +29466,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -29094,7 +29691,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -29500,7 +30097,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -29685,7 +30282,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -29969,7 +30566,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -30154,7 +30751,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -30375,7 +30972,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -30560,7 +31157,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -30785,7 +31382,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -30970,7 +31567,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -31254,7 +31851,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -31439,7 +32036,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -31660,7 +32257,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 />
                 <g
                   data-part="face"
-                  transform="translate(0 -5)"
+                  transform="translate(0 -10)"
                 >
                   <g
                     fill="var(--c-blush)"
@@ -31845,7 +32442,7 @@ exports[`Game/Rock-Paper-Scissors > History > renders the markup it is committed
                 </g>
                 <g
                   data-part="thumb"
-                  transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                  transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                 >
                   <rect
                     fill="var(--c-deep)"
@@ -32285,11 +32882,11 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
         class="relative flex flex-col items-center gap-2 p-4"
       >
         <div
-          class="flex flex-col items-center gap-3 w-full"
+          class="mx-auto flex max-w-md flex-col items-center gap-5 w-full"
           data-slot="rps-pick-panel"
         >
           <fieldset
-            class="m-0 flex gap-3 border-0 p-0"
+            class="m-0 flex gap-5 border-0 p-0"
           >
             <legend
               class="sr-only"
@@ -32312,23 +32909,15 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-ember-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-ember-500/25 to-ember-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -32393,7 +32982,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -32401,7 +32990,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -32410,49 +32999,129 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -32583,7 +33252,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -32768,7 +33437,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -32839,7 +33508,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 rock
               </span>
@@ -32860,23 +33529,15 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-regolith-800/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-regolith-800/25 to-regolith-800/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -32941,7 +33602,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -32949,7 +33610,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -32958,49 +33619,129 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -33131,7 +33872,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -33387,7 +34128,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 paper
               </span>
@@ -33408,23 +34149,15 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               />
               <span
                 aria-hidden="true"
-                class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
-                style="width: 110px; height: 110px;"
+                class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none origin-bottom animate-tile-build will-change-transform"
+                data-part="tile"
+                style="width: 100px; height: 100px;"
               >
                 <span
-                  class="jg-tile-shadow absolute rounded-[22%]"
-                  style="left: 6px; top: 10px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute rounded-[22%] bg-surface"
-                  style="left: 4px; top: 7px; width: 100px; height: 100px;"
-                />
-                <span
-                  class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-                  style="width: 100px; height: 100px;"
+                  class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
                 >
                   <span
-                    class="absolute inset-[6%] rounded-[18%] bg-uv-500/20"
+                    class="absolute inset-0 rounded-[24%] bg-linear-to-b from-uv-500/25 to-uv-500/5"
                   />
                   <svg
                     aria-hidden="true"
@@ -33489,7 +34222,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       ry="9"
                     />
                     <path
-                      d="M94 214 L94 258"
+                      d="M96 214 L96 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -33497,7 +34230,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       stroke-width="15"
                     />
                     <path
-                      d="M146 214 L146 258"
+                      d="M144 214 L144 252"
                       data-part="leg"
                       fill="none"
                       stroke="var(--c-lo)"
@@ -33506,49 +34239,129 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                     />
                     <g
                       data-part="shoe"
-                      transform="translate(88 270)"
+                      transform="translate(94 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g
+                        transform="scale(-1 1)"
+                      >
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="shoe"
-                      transform="translate(148 270)"
+                      transform="translate(146 270)"
                     >
-                      <path
-                        d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z"
-                        fill="var(--c-shoe)"
-                      />
-                      <rect
-                        fill="var(--color-bone)"
-                        height="10"
-                        rx="5"
-                        width="51"
-                        x="-20"
-                        y="-3"
-                      />
-                      <path
-                        d="M3 -17 L-3 -12 M10 -13 L5 -8"
-                        stroke="var(--color-bone)"
-                        stroke-linecap="round"
-                        stroke-width="3.4"
-                      />
+                      <g>
+                        <rect
+                          fill="var(--color-bone)"
+                          height="14"
+                          rx="4.5"
+                          width="19"
+                          x="-10"
+                          y="-33"
+                        />
+                        <path
+                          d="M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z"
+                          fill="var(--c-shoe)"
+                        />
+                        <path
+                          d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.2"
+                        />
+                        <path
+                          d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z"
+                          fill="var(--color-regolith-0)"
+                          opacity="0.24"
+                        />
+                        <path
+                          d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+                          stroke="var(--color-bone)"
+                          stroke-linecap="round"
+                          stroke-width="3"
+                        />
+                        <path
+                          d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z"
+                          fill="var(--color-bone)"
+                        />
+                        <path
+                          d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+                          fill="none"
+                          opacity="0.35"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                        <rect
+                          fill="var(--color-bone)"
+                          height="10"
+                          rx="5"
+                          width="45"
+                          x="-21"
+                          y="-2"
+                        />
+                        <path
+                          d="M-17 1.2 H20"
+                          opacity="0.75"
+                          stroke="var(--c-shoe)"
+                          stroke-linecap="round"
+                          stroke-width="2"
+                        />
+                      </g>
                     </g>
                     <g
                       data-part="body"
@@ -33679,7 +34492,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       />
                       <g
                         data-part="face"
-                        transform="translate(0 -5)"
+                        transform="translate(0 -10)"
                       >
                         <g
                           fill="var(--c-blush)"
@@ -33864,7 +34677,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                       </g>
                       <g
                         data-part="thumb"
-                        transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                        transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                       >
                         <rect
                           fill="var(--c-deep)"
@@ -33935,7 +34748,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
                 </span>
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-body-sm font-medium capitalize text-foreground-muted"
               >
                 scissors
               </span>
@@ -33976,9 +34789,9 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
             Pick a signal
           </button>
           <p
-            class="type-label text-foreground-subtle"
+            class="type-caption text-foreground-muted"
           >
-            hashed on your device · no take-backs
+            Sealed on your device. No take-backs.
           </p>
         </div>
       </div>
@@ -33987,23 +34800,6 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
       class="pointer-events-none absolute inset-0"
       data-slot="rps-hud"
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0"
-      >
-        <span
-          class="absolute left-3 top-3 size-5 border-l border-t border-brand"
-        />
-        <span
-          class="absolute right-3 top-3 size-5 border-r border-t border-brand"
-        />
-        <span
-          class="absolute bottom-3 left-3 size-5 border-b border-l border-brand"
-        />
-        <span
-          class="absolute bottom-3 right-3 size-5 border-b border-r border-brand"
-        />
-      </div>
       <div
         class="flex flex-col gap-3 p-4"
       >
@@ -34031,7 +34827,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
           class="flex items-center gap-3"
         >
           <div
-            class="flex min-w-0 items-center gap-2"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -34051,22 +34847,22 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               class="flex min-w-0 flex-col items-start"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ava Reyes · you
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 picking…
               </span>
             </div>
           </div>
           <div
-            class="flex flex-1 flex-col items-center"
+            class="flex shrink-0 flex-col items-center whitespace-nowrap"
           >
             <span
-              class="type-label text-foreground-subtle"
+              class="type-caption text-foreground-muted"
             >
               <span
                 class="sr-only"
@@ -34087,7 +34883,7 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
             </span>
           </div>
           <div
-            class="flex min-w-0 items-center gap-2 flex-row-reverse text-right"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2 flex-row-reverse text-right"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -34107,12 +34903,12 @@ exports[`Game/Rock-Paper-Scissors > OpponentReconnecting > renders the markup it
               class="flex min-w-0 flex-col items-end"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ravi Menon
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 reconnecting…
               </span>
@@ -34186,20 +34982,12 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
           >
             <span
               aria-hidden="true"
-              class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-              style="width: 154px; height: 154px;"
+              class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+              data-part="tile"
+              style="width: 140px; height: 140px;"
             >
               <span
-                class="jg-tile-shadow absolute rounded-[22%]"
-                style="left: 8.4px; top: 14px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute rounded-[22%] bg-surface opacity-55"
-                style="left: 5.6000000000000005px; top: 9.799999999999999px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface-muted text-foreground-subtle border-border-strong shadow-lg"
-                style="width: 140px; height: 140px;"
+                class="absolute inset-0 grid place-items-center rounded-[24%] border transition-[border-color,box-shadow,opacity] duration-(--dur-base) bg-surface-muted text-foreground-subtle border-border shadow-md"
               >
                 <span
                   class="type-label"
@@ -34209,7 +34997,7 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
               </span>
             </span>
             <span
-              class="type-label text-foreground-subtle"
+              class="type-body-sm font-medium capitalize text-foreground-muted"
             >
               Ravi Menon's seal
             </span>
@@ -34227,20 +35015,12 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
           >
             <span
               aria-hidden="true"
-              class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-              style="width: 154px; height: 154px;"
+              class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+              data-part="tile"
+              style="width: 140px; height: 140px;"
             >
               <span
-                class="jg-tile-shadow absolute rounded-[22%]"
-                style="left: 8.4px; top: 14px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute rounded-[22%] bg-surface opacity-55"
-                style="left: 5.6000000000000005px; top: 9.799999999999999px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface-muted text-foreground-subtle border-border-strong shadow-lg"
-                style="width: 140px; height: 140px;"
+                class="absolute inset-0 grid place-items-center rounded-[24%] border transition-[border-color,box-shadow,opacity] duration-(--dur-base) bg-surface-muted text-foreground-subtle border-border shadow-md"
               >
                 <span
                   class="type-label"
@@ -34250,7 +35030,7 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
               </span>
             </span>
             <span
-              class="type-label text-foreground-subtle"
+              class="type-body-sm font-medium capitalize text-foreground-muted"
             >
               your seal
             </span>
@@ -34261,7 +35041,7 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
         class="relative flex flex-col items-center gap-2 p-4"
       >
         <div
-          class="flex flex-col items-center gap-3 w-full"
+          class="mx-auto flex max-w-md flex-col items-center gap-5 w-full"
           data-slot="rps-pick-panel"
         >
           <button
@@ -34295,9 +35075,9 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
             Reveal mine
           </button>
           <p
-            class="type-label text-foreground-subtle"
+            class="type-caption text-foreground-muted"
           >
-            both seals verified · nobody can change a pick now
+            Both picks are sealed. Nobody can change one now.
           </p>
         </div>
       </div>
@@ -34306,23 +35086,6 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
       class="pointer-events-none absolute inset-0"
       data-slot="rps-hud"
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0"
-      >
-        <span
-          class="absolute left-3 top-3 size-5 border-l border-t border-brand"
-        />
-        <span
-          class="absolute right-3 top-3 size-5 border-r border-t border-brand"
-        />
-        <span
-          class="absolute bottom-3 left-3 size-5 border-b border-l border-brand"
-        />
-        <span
-          class="absolute bottom-3 right-3 size-5 border-b border-r border-brand"
-        />
-      </div>
       <div
         class="flex flex-col gap-3 p-4"
       >
@@ -34350,7 +35113,7 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
           class="flex items-center gap-3"
         >
           <div
-            class="flex min-w-0 items-center gap-2"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -34370,22 +35133,22 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
               class="flex min-w-0 flex-col items-start"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ava Reyes · you
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 committed
               </span>
             </div>
           </div>
           <div
-            class="flex flex-1 flex-col items-center"
+            class="flex shrink-0 flex-col items-center whitespace-nowrap"
           >
             <span
-              class="type-label text-foreground-subtle"
+              class="type-caption text-foreground-muted"
             >
               <span
                 class="sr-only"
@@ -34406,7 +35169,7 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
             </span>
           </div>
           <div
-            class="flex min-w-0 items-center gap-2 flex-row-reverse text-right"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2 flex-row-reverse text-right"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -34426,12 +35189,12 @@ exports[`Game/Rock-Paper-Scissors > RevealPending > renders the markup it is com
               class="flex min-w-0 flex-col items-end"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ravi Menon
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 committed
               </span>
@@ -34505,23 +35268,15 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
           >
             <span
               aria-hidden="true"
-              class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-              style="width: 154px; height: 154px;"
+              class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+              data-part="tile"
+              style="width: 140px; height: 140px;"
             >
               <span
-                class="jg-tile-shadow absolute rounded-[22%]"
-                style="left: 8.4px; top: 14px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute rounded-[22%] bg-surface"
-                style="left: 5.6000000000000005px; top: 9.799999999999999px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-bone shadow-glow-uv"
-                style="width: 140px; height: 140px;"
+                class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-uv-300 shadow-glow-uv"
               >
                 <span
-                  class="absolute inset-[6%] rounded-[18%] bg-uv-500/20"
+                  class="absolute inset-0 rounded-[24%] bg-linear-to-b from-uv-500/25 to-uv-500/5"
                 />
                 <svg
                   aria-hidden="true"
@@ -34706,7 +35461,7 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
                     />
                     <g
                       data-part="face"
-                      transform="translate(0 -5)"
+                      transform="translate(0 -10)"
                     >
                       <g
                         fill="var(--c-blush)"
@@ -34891,7 +35646,7 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
                     </g>
                     <g
                       data-part="thumb"
-                      transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                      transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                     >
                       <rect
                         fill="var(--c-deep)"
@@ -34925,7 +35680,7 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
               </span>
             </span>
             <span
-              class="type-label text-foreground"
+              class="type-body-sm font-medium capitalize text-foreground"
             >
               Ravi Menon · scissors
             </span>
@@ -34943,23 +35698,15 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
           >
             <span
               aria-hidden="true"
-              class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-              style="width: 154px; height: 154px;"
+              class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+              data-part="tile"
+              style="width: 140px; height: 140px;"
             >
               <span
-                class="jg-tile-shadow absolute rounded-[22%]"
-                style="left: 8.4px; top: 14px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute rounded-[22%] bg-surface"
-                style="left: 5.6000000000000005px; top: 9.799999999999999px; width: 140px; height: 140px;"
-              />
-              <span
-                class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-bone shadow-glow-ember"
-                style="width: 140px; height: 140px;"
+                class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-bone shadow-glow-ember"
               >
                 <span
-                  class="absolute inset-[6%] rounded-[18%] bg-regolith-800/20"
+                  class="absolute inset-0 rounded-[24%] bg-linear-to-b from-regolith-800/25 to-regolith-800/5"
                 />
                 <svg
                   aria-hidden="true"
@@ -35144,7 +35891,7 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
                     />
                     <g
                       data-part="face"
-                      transform="translate(0 -5)"
+                      transform="translate(0 -10)"
                     >
                       <g
                         fill="var(--c-blush)"
@@ -35363,7 +36110,7 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
               </span>
             </span>
             <span
-              class="type-label text-foreground"
+              class="type-body-sm font-medium capitalize text-foreground"
             >
               you · paper
             </span>
@@ -35374,13 +36121,13 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
         class="relative flex flex-col items-center gap-2 p-4"
       >
         <div
-          class="flex flex-col items-center gap-3 w-full"
+          class="mx-auto flex max-w-md flex-col items-center gap-5 w-full"
           data-slot="rps-pick-panel"
         >
           <p
-            class="type-label text-foreground-subtle"
+            class="type-caption text-foreground-muted"
           >
-            waiting for the room to verify both seals
+            Checking both seals…
           </p>
         </div>
       </div>
@@ -35389,23 +36136,6 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
       class="pointer-events-none absolute inset-0"
       data-slot="rps-hud"
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0"
-      >
-        <span
-          class="absolute left-3 top-3 size-5 border-l border-t border-brand"
-        />
-        <span
-          class="absolute right-3 top-3 size-5 border-r border-t border-brand"
-        />
-        <span
-          class="absolute bottom-3 left-3 size-5 border-b border-l border-brand"
-        />
-        <span
-          class="absolute bottom-3 right-3 size-5 border-b border-r border-brand"
-        />
-      </div>
       <div
         class="flex flex-col gap-3 p-4"
       >
@@ -35433,7 +36163,7 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
           class="flex items-center gap-3"
         >
           <div
-            class="flex min-w-0 items-center gap-2"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -35453,22 +36183,22 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
               class="flex min-w-0 flex-col items-start"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ava Reyes · you
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 revealed
               </span>
             </div>
           </div>
           <div
-            class="flex flex-1 flex-col items-center"
+            class="flex shrink-0 flex-col items-center whitespace-nowrap"
           >
             <span
-              class="type-label text-foreground-subtle"
+              class="type-caption text-foreground-muted"
             >
               <span
                 class="sr-only"
@@ -35489,7 +36219,7 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
             </span>
           </div>
           <div
-            class="flex min-w-0 items-center gap-2 flex-row-reverse text-right"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2 flex-row-reverse text-right"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -35509,12 +36239,12 @@ exports[`Game/Rock-Paper-Scissors > Revealed > renders the markup it is committe
               class="flex min-w-0 flex-col items-end"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ravi Menon
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 committed
               </span>
@@ -35739,7 +36469,7 @@ exports[`Game/Rock-Paper-Scissors > Signals > renders the markup it is committed
         />
         <g
           data-part="face"
-          transform="translate(0 -5)"
+          transform="translate(0 -10)"
         >
           <g
             fill="var(--c-blush)"
@@ -35924,7 +36654,7 @@ exports[`Game/Rock-Paper-Scissors > Signals > renders the markup it is committed
         </g>
         <g
           data-part="thumb"
-          transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+          transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
         >
           <rect
             fill="var(--c-deep)"
@@ -36145,7 +36875,7 @@ exports[`Game/Rock-Paper-Scissors > Signals > renders the markup it is committed
         />
         <g
           data-part="face"
-          transform="translate(0 -5)"
+          transform="translate(0 -10)"
         >
           <g
             fill="var(--c-blush)"
@@ -36551,7 +37281,7 @@ exports[`Game/Rock-Paper-Scissors > Signals > renders the markup it is committed
         />
         <g
           data-part="face"
-          transform="translate(0 -5)"
+          transform="translate(0 -10)"
         >
           <g
             fill="var(--c-blush)"
@@ -36736,7 +37466,7 @@ exports[`Game/Rock-Paper-Scissors > Signals > renders the markup it is committed
         </g>
         <g
           data-part="thumb"
-          transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+          transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
         >
           <rect
             fill="var(--c-deep)"
@@ -36957,7 +37687,7 @@ exports[`Game/Rock-Paper-Scissors > Signals > renders the markup it is committed
         />
         <g
           data-part="face"
-          transform="translate(0 -5)"
+          transform="translate(0 -10)"
         >
           <g
             fill="var(--c-blush)"
@@ -37142,7 +37872,7 @@ exports[`Game/Rock-Paper-Scissors > Signals > renders the markup it is committed
         </g>
         <g
           data-part="thumb"
-          transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+          transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
         >
           <rect
             fill="var(--c-deep)"
@@ -37188,23 +37918,15 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
   >
     <span
       aria-hidden="true"
-      class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-      style="width: 114px; height: 114px;"
+      class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+      data-part="tile"
+      style="width: 104px; height: 104px;"
     >
       <span
-        class="jg-tile-shadow absolute rounded-[22%]"
-        style="left: 6px; top: 10px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute rounded-[22%] bg-surface"
-        style="left: 4px; top: 7px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg"
-        style="width: 104px; height: 104px;"
+        class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md"
       >
         <span
-          class="absolute inset-[6%] rounded-[18%] bg-ember-500/20"
+          class="absolute inset-0 rounded-[24%] bg-linear-to-b from-ember-500/25 to-ember-500/5"
         />
         <svg
           aria-hidden="true"
@@ -37389,7 +38111,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
             />
             <g
               data-part="face"
-              transform="translate(0 -5)"
+              transform="translate(0 -10)"
             >
               <g
                 fill="var(--c-blush)"
@@ -37574,7 +38296,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
             </g>
             <g
               data-part="thumb"
-              transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+              transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
             >
               <rect
                 fill="var(--c-deep)"
@@ -37608,7 +38330,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
       </span>
     </span>
     <span
-      class="type-label text-foreground-subtle"
+      class="type-body-sm font-medium capitalize text-foreground-muted"
     >
       rock
     </span>
@@ -37620,23 +38342,15 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
   >
     <span
       aria-hidden="true"
-      class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-      style="width: 114px; height: 114px;"
+      class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+      data-part="tile"
+      style="width: 104px; height: 104px;"
     >
       <span
-        class="jg-tile-shadow absolute rounded-[22%]"
-        style="left: 6px; top: 10px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute rounded-[22%] bg-surface"
-        style="left: 4px; top: 7px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-bone shadow-glow-ember"
-        style="width: 104px; height: 104px;"
+        class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-bone shadow-glow-ember"
       >
         <span
-          class="absolute inset-[6%] rounded-[18%] bg-regolith-800/20"
+          class="absolute inset-0 rounded-[24%] bg-linear-to-b from-regolith-800/25 to-regolith-800/5"
         />
         <svg
           aria-hidden="true"
@@ -37821,7 +38535,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
             />
             <g
               data-part="face"
-              transform="translate(0 -5)"
+              transform="translate(0 -10)"
             >
               <g
                 fill="var(--c-blush)"
@@ -38040,7 +38754,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
       </span>
     </span>
     <span
-      class="type-label text-foreground"
+      class="type-body-sm font-medium capitalize text-foreground"
     >
       paper
     </span>
@@ -38052,23 +38766,15 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
   >
     <span
       aria-hidden="true"
-      class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-      style="width: 114px; height: 114px;"
+      class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+      data-part="tile"
+      style="width: 104px; height: 104px;"
     >
       <span
-        class="jg-tile-shadow absolute rounded-[22%]"
-        style="left: 6px; top: 10px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute rounded-[22%] bg-surface"
-        style="left: 4px; top: 7px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface border-border-strong shadow-lg opacity-40"
-        style="width: 104px; height: 104px;"
+        class="absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base) border-border shadow-md opacity-40"
       >
         <span
-          class="absolute inset-[6%] rounded-[18%] bg-uv-500/20"
+          class="absolute inset-0 rounded-[24%] bg-linear-to-b from-uv-500/25 to-uv-500/5"
         />
         <svg
           aria-hidden="true"
@@ -38253,7 +38959,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
             />
             <g
               data-part="face"
-              transform="translate(0 -5)"
+              transform="translate(0 -10)"
             >
               <g
                 fill="var(--c-blush)"
@@ -38438,7 +39144,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
             </g>
             <g
               data-part="thumb"
-              transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+              transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
             >
               <rect
                 fill="var(--c-deep)"
@@ -38472,7 +39178,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
       </span>
     </span>
     <span
-      class="type-label text-foreground-subtle"
+      class="type-body-sm font-medium capitalize text-foreground-muted"
     >
       scissors
     </span>
@@ -38484,20 +39190,12 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
   >
     <span
       aria-hidden="true"
-      class="relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
-      style="width: 114px; height: 114px;"
+      class="relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none"
+      data-part="tile"
+      style="width: 104px; height: 104px;"
     >
       <span
-        class="jg-tile-shadow absolute rounded-[22%]"
-        style="left: 6px; top: 10px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute rounded-[22%] bg-surface opacity-55"
-        style="left: 4px; top: 7px; width: 104px; height: 104px;"
-      />
-      <span
-        class="absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface-muted text-foreground-subtle border-border-strong shadow-lg"
-        style="width: 104px; height: 104px;"
+        class="absolute inset-0 grid place-items-center rounded-[24%] border transition-[border-color,box-shadow,opacity] duration-(--dur-base) bg-surface-muted text-foreground-subtle border-border shadow-md"
       >
         <span
           class="type-label"
@@ -38507,7 +39205,7 @@ exports[`Game/Rock-Paper-Scissors > Tiles > renders the markup it is committed t
       </span>
     </span>
     <span
-      class="type-label text-foreground-subtle"
+      class="type-body-sm font-medium capitalize text-foreground-muted"
     >
       their seal
     </span>
@@ -38747,7 +39445,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
                     />
                     <g
                       data-part="face"
-                      transform="translate(0 -5)"
+                      transform="translate(0 -10)"
                     >
                       <g
                         fill="var(--c-blush)"
@@ -38932,7 +39630,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
                     </g>
                     <g
                       data-part="thumb"
-                      transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                      transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                     >
                       <rect
                         fill="var(--c-deep)"
@@ -39159,7 +39857,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
                     />
                     <g
                       data-part="face"
-                      transform="translate(0 -5)"
+                      transform="translate(0 -10)"
                     >
                       <g
                         fill="var(--c-blush)"
@@ -39571,7 +40269,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
                     />
                     <g
                       data-part="face"
-                      transform="translate(0 -5)"
+                      transform="translate(0 -10)"
                     >
                       <g
                         fill="var(--c-blush)"
@@ -39756,7 +40454,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
                     </g>
                     <g
                       data-part="thumb"
-                      transform="translate(76.00 212.00) rotate(82.00) scale(0.920)"
+                      transform="translate(76.00 214.00) rotate(82.00) scale(0.920)"
                     >
                       <rect
                         fill="var(--c-deep)"
@@ -39820,7 +40518,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
         class="relative flex flex-col items-center gap-2 p-4"
       >
         <div
-          class="flex flex-col items-center gap-3 w-full"
+          class="mx-auto flex max-w-md flex-col items-center gap-5 w-full"
           data-slot="rps-pick-panel"
         />
         <p
@@ -39834,23 +40532,6 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
       class="pointer-events-none absolute inset-0"
       data-slot="rps-hud"
     >
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0"
-      >
-        <span
-          class="absolute left-3 top-3 size-5 border-l border-t border-brand"
-        />
-        <span
-          class="absolute right-3 top-3 size-5 border-r border-t border-brand"
-        />
-        <span
-          class="absolute bottom-3 left-3 size-5 border-b border-l border-brand"
-        />
-        <span
-          class="absolute bottom-3 right-3 size-5 border-b border-r border-brand"
-        />
-      </div>
       <div
         class="flex flex-col gap-3 p-4"
       >
@@ -39878,7 +40559,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
           class="flex items-center gap-3"
         >
           <div
-            class="flex min-w-0 items-center gap-2"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -39898,22 +40579,22 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
               class="flex min-w-0 flex-col items-start"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ava Reyes · you
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 ready
               </span>
             </div>
           </div>
           <div
-            class="flex flex-1 flex-col items-center"
+            class="flex shrink-0 flex-col items-center whitespace-nowrap"
           >
             <span
-              class="type-label text-foreground-subtle"
+              class="type-caption text-foreground-muted"
             >
               <span
                 class="sr-only"
@@ -39934,7 +40615,7 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
             </span>
           </div>
           <div
-            class="flex min-w-0 items-center gap-2 flex-row-reverse text-right"
+            class="flex min-w-0 flex-1 basis-0 items-center gap-2 flex-row-reverse text-right"
           >
             <span
               class="relative inline-block shrink-0 size-8"
@@ -39954,12 +40635,12 @@ exports[`Game/Rock-Paper-Scissors > WaitingRoom > renders the markup it is commi
               class="flex min-w-0 flex-col items-end"
             >
               <span
-                class="truncate type-body-sm font-semibold text-foreground"
+                class="max-w-full truncate type-body-sm font-semibold text-foreground"
               >
                 Ravi Menon
               </span>
               <span
-                class="type-label text-foreground-subtle"
+                class="type-caption text-foreground-muted"
               >
                 connecting…
               </span>

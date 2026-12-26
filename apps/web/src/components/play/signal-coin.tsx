@@ -39,7 +39,7 @@ export function SignalCoin({ kind, mood = 'idle', className, style, ...props }: 
         borderRadius: '9999px',
         background: rim,
         // In `em`: a percentage padding resolves against the container's width.
-        padding: '0.5em',
+        padding: '0.18em',
         boxShadow: '0 0.4em 1em color-mix(in oklab, var(--color-regolith-0) 45%, transparent)',
         ...style,
       }}

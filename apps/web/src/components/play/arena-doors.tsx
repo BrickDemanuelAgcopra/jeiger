@@ -32,7 +32,7 @@ export function ArenaDoors({ reducedMotion }: { readonly reducedMotion: boolean 
         onAnimationEnd={() => setOpen(true)}
       />
       <div className="absolute left-1/2 top-1/2 size-24 -translate-x-1/2 -translate-y-1/2">
-        <div className="size-full animate-door-lock rounded-full border-[6px] border-ember-300 border-t-transparent shadow-glow-ember" />
+        <div className="size-full animate-door-lock rounded-full border-2 border-ember-300 border-t-transparent shadow-glow-ember" />
       </div>
     </div>
   );

@@ -54,14 +54,14 @@ export const ROUND_MS = BURST_AT_MS + SHOW_WINNER_MS;
 const RING_COINS = 6;
 const SLOT = (Math.PI * 2) / RING_COINS;
 /** The ring coin's drawn size in px, before the arena's own scale. */
-export const COIN_PX = 112;
-/** How much bigger the coin at the front of the ring grows (half again). */
-const FRONT_GROW = 0.5;
+export const COIN_PX = 84;
+/** How much bigger the coin at the front of the ring grows (about a third). */
+const FRONT_GROW = 0.35;
 const RING_GAP_MS = 520;
 /** Between keys: three of them, so one lights about twice a second. */
 const KEY_GAP_MS = 170;
 /** How big they stand between rounds, against the 2 they grow to. */
-export const AT_EASE = 1.3;
+export const AT_EASE = 1.35;
 /** A character's box in px at scale 1, and where in it the feet are. */
 export const SEAT_PX = { width: 165, feetX: 82.5, feetY: 191 } as const;
 /** The drawing is 240 units across. */
@@ -388,22 +388,22 @@ export class FaceOffMotion {
     if (now - (this.keyLast.get(kind) ?? 0) < 340) return;
     this.keyLast.set(kind, now);
     const colour = KEY_COLOUR[kind];
-    for (const el of this.keysFor(kind)) {
+    for (const key of this.keysFor(kind)) {
+      // The tile alone, so the light never washes out the word under it.
+      const el = key.querySelector<HTMLElement>('[data-part="tile"]') ?? key;
       if (typeof el.animate !== 'function') continue;
       el.animate(
         [
           {
-            backgroundColor: colour,
-            transform: 'translateY(3px) scale(.95)',
-            boxShadow: `0 0 ${accent ? 28 : 16}px ${colour}`,
+            transform: 'translateY(2px) scale(.97)',
+            boxShadow: `0 0 0 1.5px ${colour}, 0 0 ${accent ? 26 : 16}px ${colour}`,
           },
           {
-            backgroundColor: colour,
             transform: 'translateY(0) scale(1)',
-            boxShadow: `0 0 ${accent ? 18 : 8}px ${colour}`,
+            boxShadow: `0 0 0 1.5px ${colour}, 0 0 ${accent ? 16 : 8}px ${colour}`,
             offset: 0.35,
           },
-          { transform: 'translateY(0) scale(1)' },
+          { transform: 'translateY(0) scale(1)', boxShadow: '0 0 0 0 transparent' },
         ],
         { duration: accent ? 420 : 300, easing: 'cubic-bezier(.2,.7,.3,1)' },
       );
@@ -474,14 +474,14 @@ export class FaceOffMotion {
     }
   }
 
-  /** The word pops in, tilts and settles. */
+  /** The word rises into place and settles. */
   private callFrame(now: number): void {
     const a = (now - this.calledAt) / 1000;
-    const size = 1 + Math.exp(-a * 9) * Math.cos(a * 24) * 0.55;
-    const tilt = -4 + Math.exp(-a * 7) * Math.sin(a * 22) * 9;
+    const late = Math.exp(-a * 11);
+    const size = 1 + late * Math.cos(a * 16) * 0.16;
     const { style } = this.parts.call;
-    style.transform = `scale(${size.toFixed(3)}) rotate(${tilt.toFixed(2)}deg)`;
-    style.opacity = clamp(a * 18, 0, 1).toFixed(2);
+    style.transform = `translateY(${(late * 14).toFixed(2)}px) scale(${size.toFixed(3)})`;
+    style.opacity = clamp(a * 12, 0, 1).toFixed(2);
   }
 
   private ringFrame(now: number, h: number): void {
@@ -508,7 +508,7 @@ export class FaceOffMotion {
     const placed = this.coins.map((coin, i) => {
       const a = this.base.v + i * SLOT;
       const depth = (Math.sin(a) + 1) / 2;
-      // The coin passing the front swells half again; its neighbours a slot
+      // The coin passing the front swells by a third; its neighbours a slot
       // away keep their size (cos 60°^6 ≈ 0.016), so the signs take turns.
       const front = Math.max(0, Math.sin(a)) ** 6;
       const wob = Math.sin(t * 2.1 + coin.wobble);

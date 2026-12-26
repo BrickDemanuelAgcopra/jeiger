@@ -52,6 +52,9 @@ export const RPS_FACE: Readonly<Record<RpsCharacterMood, readonly RpsFacePart[]>
   dizzy: ['eyes-x', 'mouth-sad'],
 };
 
+/** A trainer's upper from the front, narrow at the ankle and widest at the toe. */
+const SHOE_BODY = 'M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z';
+
 const STAR_POINTS =
   'M0 -13 L3.6 -4.2 L13 -3.6 L5.8 2.4 L8.2 11.6 L0 6.4 L-8.2 11.6 L-5.8 2.4 L-13 -3.6 L-3.6 -4.2Z';
 
@@ -59,7 +62,7 @@ function Face({ mood }: { mood: RpsCharacterMood }) {
   const shown = (part: RpsFacePart) => (RPS_FACE[mood].includes(part) ? 1 : 0);
   const line = { fill: 'none', stroke: INK, strokeWidth: 7, strokeLinecap: 'round' } as const;
   return (
-    <g data-part="face" transform="translate(0 -5)">
+    <g data-part="face" transform="translate(0 -10)">
       <g fill="var(--c-blush)" opacity={0.5}>
         <ellipse cx={76} cy={176} rx={11} ry={7} />
         <ellipse cx={164} cy={176} rx={11} ry={7} />
@@ -121,34 +124,67 @@ function Face({ mood }: { mood: RpsCharacterMood }) {
   );
 }
 
-/** The skinny legs and trainers, planted under the glove. */
+/**
+ * The skinny legs and trainers, planted under the glove.
+ *
+ * The trainers face the reader, as the face above them does (owner,
+ * 2026-12-25): a toe cap, a tongue and laces over the sole. Both are one
+ * drawing about its own middle, mirrored, with the toes turned out a little.
+ */
 function Legs() {
   return (
     <>
       {[
-        ['l', 94],
-        ['r', 146],
+        ['l', 96],
+        ['r', 144],
       ].map(([side, x]) => (
         <path
           key={side}
           data-part="leg"
-          d={`M${x} 214 L${x} 258`}
+          d={`M${x} 214 L${x} 252`}
           fill="none"
           stroke="var(--c-lo)"
           strokeWidth={15}
           strokeLinecap="round"
         />
       ))}
-      {[88, 148].map((x) => (
+      {[94, 146].map((x) => (
         <g key={x} data-part="shoe" transform={`translate(${x} 270)`}>
-          <path d="M-17 0 Q-19 -23 -3 -23 Q7 -23 11 -14 Q28 -12 29 0 Z" fill="var(--c-shoe)" />
-          <rect x={-20} y={-3} width={51} height={10} rx={5} fill={BONE} />
-          <path
-            d="M3 -17 L-3 -12 M10 -13 L5 -8"
-            stroke={BONE}
-            strokeWidth={3.4}
-            strokeLinecap="round"
-          />
+          <g transform={x < 120 ? 'scale(-1 1)' : undefined}>
+            {/* Sock, then the shoe's body with its far side in shade. */}
+            <rect x={-10} y={-33} width={19} height={14} rx={4.5} fill={BONE} />
+            <path d={SHOE_BODY} fill="var(--c-shoe)" />
+            <path
+              d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
+              fill={INK}
+              opacity={0.2}
+            />
+            {/* The tongue, and two rows of laces across it. */}
+            <path d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z" fill={INK} opacity={0.24} />
+            <path
+              d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
+              stroke={BONE}
+              strokeWidth={3}
+              strokeLinecap="round"
+            />
+            <path d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z" fill={BONE} />
+            <path
+              d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+              fill="none"
+              stroke="var(--c-shoe)"
+              strokeWidth={2}
+              strokeLinecap="round"
+              opacity={0.35}
+            />
+            <rect x={-21} y={-2} width={45} height={10} rx={5} fill={BONE} />
+            <path
+              d="M-17 1.2 H20"
+              stroke="var(--c-shoe)"
+              strokeWidth={2}
+              strokeLinecap="round"
+              opacity={0.75}
+            />
+          </g>
         </g>
       ))}
     </>

@@ -184,6 +184,23 @@ export function PracticeArena({ now }: { readonly now: number }) {
       className="relative flex min-h-[70dvh] flex-col overflow-hidden rounded-lg border border-border"
       data-testid="practice-arena"
     >
+      <div
+        className="grid grid-cols-[1fr_auto_1fr] items-center gap-6 border-b border-border bg-canvas px-5 py-4"
+        data-testid="practice-score"
+      >
+        <span className="sr-only">
+          {t('score', { mine: told.scores.me, theirs: told.scores.opponent })}
+        </span>
+        <span aria-hidden className="text-right type-body-sm font-medium text-foreground">
+          {t('you')}
+        </span>
+        <span aria-hidden className="type-h2 tabular-nums text-foreground">
+          {`${told.scores.me} – ${told.scores.opponent}`}
+        </span>
+        <span aria-hidden className="type-body-sm font-medium text-foreground">
+          {t('house')}
+        </span>
+      </div>
       <RpsArena3D
         state={view}
         pose={pose}
@@ -196,12 +213,11 @@ export function PracticeArena({ now }: { readonly now: number }) {
         onStage={told.onStage}
         description={t('score', { mine: scores.me, theirs: scores.opponent })}
       />
-      <p
-        className="px-4 pb-3 text-center type-label text-foreground-subtle"
-        data-testid="practice-score"
-      >
-        {failed ? t('failed') : t('score', { mine: told.scores.me, theirs: told.scores.opponent })}
-      </p>
+      {failed ? (
+        <p role="alert" className="bg-canvas px-4 pb-4 text-center type-body-sm text-danger">
+          {t('failed')}
+        </p>
+      ) : null}
     </div>
   );
 }

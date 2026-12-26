@@ -501,6 +501,8 @@ export function PlayArena({
           state={{ ...view, scores: told.scores }}
           reminders={game.rules.reminders}
           actions={hudActions}
+          // The scene has no room under it for a scoreboard: there it is a bar on top.
+          className={renderMode === '3d' ? 'relative order-first bg-canvas' : undefined}
         />
       ) : null}
 

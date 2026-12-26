@@ -30,7 +30,7 @@ export interface RpsHandProps {
    * Where the tile sits in its pick row (0, 1, 2). A control with an `order`
    * builds in one after the other — a line that snaps open into its panel —
    * and its character breathes, blinks and follows the pointer, crouches when
-   * hovered, and swells to twice its size with a burst when chosen while the
+   * hovered, and swells with a burst when chosen while the
    * others doze (TASK-154, TASK-298; PRD §12 q1251, q1502). Reduced motion
    * keeps the poses, not the moves.
    */
@@ -46,9 +46,16 @@ export interface RpsHandProps {
  * itself — a rock character on a solid rock square would vanish (TASK-154).
  */
 const FACE: Readonly<Record<RpsHandKind, string>> = {
-  rock: 'bg-ember-500/20',
-  paper: 'bg-regolith-800/20',
-  scissors: 'bg-uv-500/20',
+  rock: 'bg-linear-to-b from-ember-500/25 to-ember-500/5',
+  paper: 'bg-linear-to-b from-regolith-800/25 to-regolith-800/5',
+  scissors: 'bg-linear-to-b from-uv-500/25 to-uv-500/5',
+};
+
+/** A chosen tile's edge, in its sign's colour. */
+const EDGE: Readonly<Record<RpsHandKind, string>> = {
+  rock: 'border-ember-300',
+  paper: 'border-bone',
+  scissors: 'border-uv-300',
 };
 
 /**
@@ -107,7 +114,12 @@ export function RpsHand({
 
   const captionNode =
     caption === null ? null : (
-      <span className={cn('type-label', selected ? 'text-foreground' : 'text-foreground-subtle')}>
+      <span
+        className={cn(
+          'type-body-sm font-medium capitalize',
+          selected ? 'text-foreground' : 'text-foreground-muted',
+        )}
+      >
         {caption}
       </span>
     );
@@ -155,7 +167,11 @@ export function RpsHand({
   );
 }
 
-/** The extruded slab itself — the same art whether or not it is a control. */
+/**
+ * The tile itself — the same art whether or not it is a control: one dark face
+ * with a hairline edge, lit faintly from above in its sign's colour. Chosen, the
+ * edge and a glow say so (TASK-300 took away the slabs stacked behind it).
+ */
 function Tile({
   kind,
   size,
@@ -169,48 +185,36 @@ function Tile({
   animated: boolean;
   passedOver: boolean;
 }) {
-  const depth = Math.round(size * 0.1);
   const character = useTileRig(kind, animated, selected === true, passedOver, locked === true);
 
   return (
     <span
       aria-hidden
+      data-part="tile"
       className={cn(
-        'relative block transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none',
+        'relative block rounded-[24%] transition-transform duration-(--dur-fast) group-active:scale-(--press-scale) motion-reduce:transition-none',
         /* Its own layer: a character redrawn every frame would otherwise make the
            browser repaint the page around it, and any glass over that page. */
         animated ? 'origin-bottom animate-tile-build will-change-transform' : '',
         // A swollen character stands in front of its neighbours.
         animated && selected ? 'z-1' : '',
       )}
-      style={{ width: size + depth, height: size + depth }}
+      style={{ width: size, height: size }}
     >
-      {/* Two offset slabs read as an extruded edge — the flat stand-in for the
-          3D mode's actual geometry. */}
-      <span
-        className="jg-tile-shadow absolute rounded-[22%]"
-        style={{ left: depth * 0.6, top: depth, width: size, height: size }}
-      />
-      <span
-        className={cn('absolute rounded-[22%] bg-surface', hidden ? 'opacity-55' : '')}
-        style={{ left: depth * 0.4, top: depth * 0.7, width: size, height: size }}
-      />
-
       <span
         className={cn(
-          'absolute left-0 top-0 grid place-items-center rounded-[22%] border bg-surface',
+          'absolute inset-0 grid place-items-center rounded-[24%] border bg-surface transition-[border-color,box-shadow,opacity] duration-(--dur-base)',
           hidden ? 'border-border-strong bg-surface-muted text-foreground-subtle' : '',
-          selected ? 'border-bone' : 'border-border-strong',
-          selected ? (kind === 'scissors' ? 'shadow-glow-uv' : 'shadow-glow-ember') : 'shadow-lg',
+          selected ? EDGE[kind] : 'border-border',
+          selected ? (kind === 'scissors' ? 'shadow-glow-uv' : 'shadow-glow-ember') : 'shadow-md',
           locked && !selected ? 'opacity-40' : '',
         )}
-        style={{ width: size, height: size }}
       >
         {hidden ? (
           <span className="type-label">locked</span>
         ) : (
           <>
-            <span className={cn('absolute inset-[6%] rounded-[18%]', FACE[kind])} />
+            <span className={cn('absolute inset-0 rounded-[24%]', FACE[kind])} />
             {/* TASK-154: the hand is a character, moved by its rig (TASK-298);
                 the burst plays once each time this tile becomes the chosen one. */}
             <RpsCharacter

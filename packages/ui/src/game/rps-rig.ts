@@ -506,7 +506,7 @@ export class RpsRig {
     vy: number;
   }): void {
     [-24, 24].forEach((off, i) => {
-      const footX = 120 + off * 1.08 + b.x * b.air + (i === 0 ? -6 : 2);
+      const footX = 120 + off * 1.08 + b.x * b.air;
       const footY = 270 + b.up * 0.86 + b.lagY * 0.5 * b.air;
       const hipX = 120 + off * 0.8 * b.wide + b.x + b.lean * 0.3;
       const hipY = 238 - 24 * b.squash + b.y;
@@ -514,9 +514,10 @@ export class RpsRig {
       this.legs[i]?.setAttribute(
         'd',
         `M${hipX.toFixed(2)} ${hipY.toFixed(2)} Q${kneeX.toFixed(2)} ${((hipY + footY) / 2).toFixed(2)} ` +
-          `${footX.toFixed(2)} ${(footY - 12).toFixed(2)}`,
+          `${footX.toFixed(2)} ${(footY - 18).toFixed(2)}`,
       );
-      const toe = b.air * (i === 0 ? -4 : 16) + clamp(b.vy * 0.02, -14, 14) * b.air;
+      // Off the ground the toes turn out, more on the way down.
+      const toe = Math.sign(off) * b.air * (7 + clamp(b.vy * 0.015, -5, 9));
       this.shoes[i]?.setAttribute(
         'transform',
         `translate(${footX.toFixed(2)} ${footY.toFixed(2)}) rotate(${toe.toFixed(2)})`,
@@ -577,7 +578,7 @@ export class RpsRig {
     const eyeY = this.spring('eyeY', lookY * 6.5, 9, 0.8, dt);
     const faceX = this.spring('faceX', lookX * 7 + lagX * 0.5, 4.5, 0.55, dt);
     const faceY = this.spring('faceY', lookY * 5 + lagY * 0.55, 4.5, 0.5, dt);
-    this.attr('face', 'transform', `translate(${faceX.toFixed(2)} ${(faceY - 5).toFixed(2)})`);
+    this.attr('face', 'transform', `translate(${faceX.toFixed(2)} ${(faceY - 10).toFixed(2)})`);
 
     if (this.time > this.blinkAt + 0.16) {
       this.blinks += 1;
@@ -719,15 +720,15 @@ const SWELL_GROW: Keys = [
   [0.46, 2.08],
   [0.6, 2],
 ];
-/** A tile gives its neighbours their room back once it has said hello. */
+/** A tile swells far less: the arena's own character is the one that fills the room. */
 const SWELL_TILE_GROW: Keys = [
   [0, 1],
   [0.07, 0.86],
-  [0.2, 1.45],
-  [0.3, 1.36],
-  [0.46, 2.05],
-  [1.7, 2],
-  [1.95, 1.16],
+  [0.2, 1.22],
+  [0.3, 1.16],
+  [0.46, 1.34],
+  [1.1, 1.3],
+  [1.4, 1.1],
 ];
 const SWELL_PUFF: Keys = [
   [0, 0],

@@ -73,7 +73,7 @@ export function fingerShape(
 /** The thumb slides out from under the palm as it opens. */
 export function thumbTransform(angle: number): string {
   const out = clamp((82 - angle) / 144, 0, 1);
-  return `translate(${mix(76, 64, out).toFixed(2)} ${mix(212, 182, out).toFixed(2)}) rotate(${angle.toFixed(2)}) scale(${mix(0.92, 1, out).toFixed(3)})`;
+  return `translate(${mix(76, 64, out).toFixed(2)} ${mix(214, 182, out).toFixed(2)}) rotate(${angle.toFixed(2)}) scale(${mix(0.92, 1, out).toFixed(3)})`;
 }
 
 const n = (v: number): string => v.toFixed(2);

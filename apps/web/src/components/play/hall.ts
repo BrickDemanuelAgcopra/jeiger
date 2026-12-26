@@ -1,7 +1,11 @@
 /**
- * The hall the two hands play in (TASK-298, PRD §12 q1502): a tiled floor
- * running back through a row of gates to a low sun, a round platform, and
+ * The hall the two hands play in (TASK-298, TASK-300; PRD §12 q1502): a dark
+ * studio with a round stage, three rings of light running back behind it, and
  * everything that flies about in it.
+ *
+ * It is quiet on purpose. The room is near black and takes its colour only from
+ * light — a wash behind each seat, a pool at its feet, the rings and the stage's
+ * edge — so the two characters are the brightest things in it.
  *
  * It looks 3D because it is laid out in 3D: every point is a place — x to the
  * right, y up, z away — put through one perspective camera (`project`), so the
@@ -10,7 +14,7 @@
  * are DOM drawings standing between them; that is also why it is not a WebGL
  * scene, which could not put its smoke in front of an SVG and its floor behind.
  *
- * The colours are the arena's: each half of the floor is lit by that seat's own
+ * The colours are the arena's: each half of the room is lit by that seat's own
  * glow, and an equipped arena theme repaints the room. The ring on the platform
  * is the pick window, bound to the server's `closesAt` through the pose.
  *
@@ -35,9 +39,9 @@ export interface HallLook {
   readonly opponent: Shades;
   /** The dark everything fades into. */
   readonly ink: string;
-  /** The air near the horizon. */
+  /** The floor where it meets the wall. */
   readonly dusk: string;
-  /** The sun before anybody has won, and the light of the room. */
+  /** The white of the lamps. */
   readonly light: string;
   readonly plinth: string;
   /** How much of the pick window is left, 0..1; `null` when none is open. */
@@ -51,15 +55,20 @@ type Channel = [position: number, velocity: number];
 const TAU = Math.PI * 2;
 /** The drawing's own units: the room is laid out for at least this much of them. */
 const MIN_WIDTH = 400;
-const MIN_HEIGHT = 600;
+const MIN_HEIGHT = 560;
 const FOCAL = 420;
-const EYE = 3.15;
-const TILE = 1.15;
-const FAR = 19;
+const EYE = 2.3;
 /** The platform's top, where both players stand. */
 const STAGE_Y = 0.2;
-const STAGE_Z = 4.75;
-const STAGE_R = 2;
+const STAGE_Z = 4.6;
+const STAGE_R = 2.05;
+/** The rings of light behind the stage, far to near: how far back, and how bright. */
+const RINGS = [
+  [15, 0.16],
+  [10.6, 0.34],
+  [7.6, 1],
+] as const;
+const RING_R = 2.75;
 /** A character at this depth is drawn at its own size. */
 const SEAT_Z = 4.3;
 const SEAT_SCALE = FOCAL / SEAT_Z;
@@ -101,7 +110,7 @@ export class Hall {
   private readonly channels = new Map<string, Channel>();
   private readonly places: Record<Side, readonly [x: number, z: number]> = {
     me: [-1, SEAT_Z],
-    opponent: [1, 5.3],
+    opponent: [1, 4.5],
   };
   private look: HallLook;
   private sprites: HTMLCanvasElement[] = [];
@@ -182,7 +191,7 @@ export class Hall {
     this.winner = null;
     const apart = clamp((this.width / MIN_WIDTH) * 0.98, 0.98, 1.5);
     this.places.me = [picking ? 0.24 - apart : -apart, SEAT_Z];
-    this.places.opponent = [apart, 5.3];
+    this.places.opponent = [apart, 4.5];
   }
 
   /** Face to face, with room above them to grow. */
@@ -207,20 +216,20 @@ export class Hall {
 
   /** Both landed a beat of the pump. */
   stamp(hard: number): void {
-    this.shake = 4 + hard * 4;
+    this.shake = 2 + hard * 2;
     for (const x of [-0.98, 0.98])
       this.ripples.push({ x, z: SEAT_Z, t: 0, much: 0.6 + hard * 0.5 });
   }
 
   /** The signs are out. */
   thrown(): void {
-    this.flash = 0.6;
-    this.shake = 12;
+    this.flash = 0.35;
+    this.shake = 6;
   }
 
   /** They touched: a few signs fly off and the floor jumps. */
   spark(hard: number): void {
-    this.shake = 7 * hard;
+    this.shake = 3.5 * hard;
     this.ripples.push({ x: 0, z: SEAT_Z, t: 0, much: hard });
     for (let i = 0; i < 7 * hard; i += 1) {
       const a = rand(0, TAU);
@@ -232,28 +241,28 @@ export class Hall {
     }
   }
 
-  /** Both burst: smoke, two rings, and a hundred little signs that then rain. */
+  /** Both burst: smoke, two rings, and little signs that then rain. */
   explode(winner: Side): void {
     this.winner = winner;
     this.flash = 1;
-    this.shake = 26;
+    this.shake = 12;
     this.raining = 1.7;
     this.ripples.push({ x: 0, z: SEAT_Z, t: 0, much: 3 });
     this.shocks.push({ t: 0, size: 1 }, { t: -0.09, size: 1.7 });
     for (const x of [-0.8, 0.8]) {
-      for (let i = 0; i < 48; i += 1) {
+      for (let i = 0; i < 17; i += 1) {
         const [a, e, v] = [rand(0, TAU), rand(-0.4, 1.3), rand(2.5, 8)];
         const flat = Math.cos(e) * v;
         this.toss(
           [x, 1.6, SEAT_Z],
           [Math.cos(a) * flat * 0.7, Math.sin(e) * v + 2.5, Math.sin(a) * flat * 0.55],
-          rand(0.32, 0.62),
+          rand(0.2, 0.4),
         );
       }
     }
     const { me, opponent, light } = this.look;
     const smoke = [
-      [light, this.look.dusk],
+      [light, opponent.high],
       [me.high, me.mid],
       [opponent.high, opponent.mid],
     ] as const;
@@ -308,7 +317,7 @@ export class Hall {
 
   private settle(dt: number, lean: number): void {
     // Feet sit a sixth of the way up, lower once both have grown.
-    const feet = this.playing ? this.height - 34 : this.height * 0.84;
+    const feet = this.playing ? this.height - 86 : this.height * 0.84;
     const horizon = feet - (EYE - STAGE_Y) * SEAT_SCALE;
     this.horizon = this.spring('horizon', horizon, 1.5, 0.8, dt);
     const drift = this.calm ? 0 : lean * 0.75 + 0.2 * Math.sin(this.clock * 0.43);
@@ -334,11 +343,11 @@ export class Hall {
     if (this.raining > 0) {
       this.raining -= dt;
       const across = (this.width / MIN_WIDTH) * 2.6;
-      if (Math.random() < dt * 34) {
+      if (Math.random() < dt * 11) {
         this.toss(
           [rand(-across, across), rand(5, 6.4), rand(3, 7.5)],
           [rand(-0.3, 0.3), -0.5, 0],
-          rand(0.3, 0.52),
+          rand(0.2, 0.36),
         );
       }
     }
@@ -408,6 +417,37 @@ export class Hall {
     return x < this.at('seam', 0) ? this.look.me : this.look.opponent;
   }
 
+  /** How much of its light a seat has, 0..2: the winner takes the other's. */
+  private share(side: Side): number {
+    const won = clamp(this.at('seam', 0) / 40, -1, 1);
+    return side === 'me' ? 1 + won : 1 - won;
+  }
+
+  /** Left to right in both seats' colours, white where they meet. */
+  private across(x: number, reach: number): CanvasGradient {
+    const g = this.back.createLinearGradient(x - reach, 0, x + reach, 0);
+    g.addColorStop(0, this.shadesAt(-0.5).mid);
+    g.addColorStop(0.5, this.look.light);
+    g.addColorStop(1, this.shadesAt(0.5).mid);
+    return g;
+  }
+
+  /** A soft round light on the back canvas. */
+  private light(x: number, y: number, rx: number, ry: number, colour: string, alpha: number): void {
+    const { back: g } = this;
+    if (alpha <= 0 || rx <= 0 || ry <= 0) return;
+    g.save();
+    g.translate(x, y);
+    g.scale(1, ry / rx);
+    const glow = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+    glow.addColorStop(0, colour);
+    glow.addColorStop(1, clearOf(colour));
+    g.globalAlpha = Math.min(1, alpha);
+    g.fillStyle = glow;
+    g.fillRect(-rx, -rx, rx * 2, rx * 2);
+    g.restore();
+  }
+
   private paint(): void {
     const { back, front } = this;
     const scale = back.canvas.width / this.width;
@@ -420,232 +460,136 @@ export class Hall {
       this.hands.length > 0 || this.puffs.length > 0 || this.shocks.length > 0 || this.flash > 0.02;
     if (covering || this.covered) front.clearRect(0, 0, this.width, this.height);
     this.covered = covering;
-    this.paintAir();
-    this.paintFloor();
-    this.paintSun();
-    this.paintGates();
-    this.paintPlatform();
+    this.paintRoom();
+    this.paintRings();
+    this.paintStage();
+    this.paintRipples();
     this.paintHands();
     this.paintBlast();
   }
 
-  private paintAir(): void {
+  /** The wall, washed by each seat's light, and the floor it stands on. */
+  private paintRoom(): void {
     const { back: g, look, width, height, horizon } = this;
-    const air = g.createLinearGradient(0, 0, 0, horizon + 60);
-    air.addColorStop(0, look.ink);
-    air.addColorStop(1, look.dusk);
-    g.fillStyle = air;
+    g.fillStyle = look.ink;
     g.fillRect(0, 0, width, height);
     const [sx, sy] = this.shaken();
     g.translate(sx, sy);
-    // The ground past the last row of tiles, each side its own colour.
-    const seam = clamp(
-      this.project(clamp(this.at('seam', 0), -40, 40), 0, FAR)[0],
-      -30,
-      width + 30,
-    );
-    for (const [from, to, colour] of [
-      [-30, seam, look.me.deep],
-      [seam, width + 30, look.opponent.deep],
-    ] as const) {
-      g.fillStyle = colour;
-      g.fillRect(from, horizon, to - from, 90);
-      g.globalAlpha = 0.5;
-      g.fillStyle = look.ink;
-      g.fillRect(from, horizon, to - from, 90);
-      g.globalAlpha = 1;
+    const wide = Math.max(230, width * 0.36);
+    for (const side of ['me', 'opponent'] as const) {
+      // The winner's light comes in behind the winner.
+      const off = 3.4 * (2 - Math.max(1, this.share(side)));
+      const [x, y] = this.project(side === 'me' ? -off : off, 2.5, 9);
+      this.light(x, y, wide, wide * 0.9, look[side].low, 0.27 * this.share(side));
     }
+    // Where the wall meets the floor: only a glow, never a line.
+    this.light(width / 2, horizon + 24, Math.max(260, width * 0.3), 74, look.dusk, 0.36);
+    // The room ends in the dark of the page under it, not at an edge.
+    const end = g.createLinearGradient(0, height - 130, 0, height - 6);
+    end.addColorStop(0, clearOf(look.ink));
+    end.addColorStop(1, look.ink);
+    g.fillStyle = end;
+    g.fillRect(-30, height - 130, width + 60, 160);
   }
 
-  private paintFloor(): void {
-    const { back: g, look, width } = this;
-    const gap = 0.045;
-    for (let row = 15; row >= 0; row -= 1) {
-      const z = 1.7 + row * TILE;
-      const reach = Math.ceil((width / 2 / FOCAL) * (z + TILE) + Math.abs(this.lean)) + 1;
-      const columns = Math.ceil(reach / TILE);
-      for (let column = -columns; column < columns; column += 1) {
-        const x = column * TILE;
-        const [cx, cz] = [x + TILE / 2, z + TILE / 2];
-        let lit = 0;
-        for (const ripple of this.ripples) {
-          const off = Math.hypot(cx - ripple.x, cz - ripple.z) - ripple.t * 8;
-          lit += ripple.much * Math.exp(-off * off * 1.4) * (1 - ripple.t / 1.3);
-        }
-        const lift = Math.min(0.35, lit * 0.16);
-        const [x0, x1, z0, z1] = [x + gap, x + TILE - gap, z + gap, z + TILE - gap];
-        const top = [
-          this.project(x0, lift, z0),
-          this.project(x1, lift, z0),
-          this.project(x1, lift, z1),
-          this.project(x0, lift, z1),
-        ];
-        const right = Math.max(top[1]?.[0] ?? 0, top[2]?.[0] ?? 0);
-        const left = Math.min(top[0]?.[0] ?? 0, top[3]?.[0] ?? 0);
-        if (right < -20 || left > width + 20) continue;
-        const shades = this.shadesAt(cx);
-        if (lift > 0.03) {
-          fillShape(
-            g,
-            [this.project(x0, 0, z0), this.project(x1, 0, z0), ...top.slice(0, 2).toReversed()],
-            shades.deep,
-          );
-        }
-        const dark = (column + row) % 2 === 0;
-        fillShape(g, top, dark ? shades.deep : shades.low);
-        fillShape(g, top, look.ink, dark ? 0.42 : 0.3);
-        if (lit > 0.05) fillShape(g, top, shades.high, Math.min(0.85, lit * 0.5));
+  /** Three rings of light, one behind another, and each one's shine on the floor. */
+  private paintRings(): void {
+    const { back: g } = this;
+    const breath = this.calm ? 1 : 0.94 + 0.06 * Math.sin(this.clock * 0.9);
+    for (const [z, bright] of RINGS) {
+      const [x, y, k] = this.project(0, RING_R, z);
+      const radius = RING_R * k;
+      g.strokeStyle = this.across(x, radius);
+      for (const [thick, alpha] of [
+        [26, 0.045],
+        [13, 0.075],
+        [5, 0.16],
+        [1.6, 0.92],
+      ] as const) {
+        g.globalAlpha = alpha * bright * breath;
+        g.lineWidth = (thick * k) / 55;
+        g.beginPath();
+        g.arc(x, y, radius, 0, TAU);
+        g.stroke();
       }
+      const floor = this.project(0, 0, z)[1];
+      const shine = g.createLinearGradient(0, floor, 0, floor + radius * 0.7);
+      shine.addColorStop(0, this.look.light);
+      shine.addColorStop(1, clearOf(this.look.light));
+      g.strokeStyle = shine;
+      g.globalAlpha = 0.16 * bright;
+      g.lineWidth = (3 * k) / 55;
+      g.beginPath();
+      g.ellipse(x, floor + radius * 0.5, radius, radius * 0.5, 0, 0, TAU);
+      g.stroke();
     }
-  }
-
-  private paintSun(): void {
-    const { back: g, look, width, horizon } = this;
-    const x = this.project(0, 0, 40)[0];
-    const colour = this.winner === null ? look.light : look[this.winner].mid;
-    g.fillStyle = colour;
-    g.beginPath();
-    g.arc(x, horizon - 2, 34, Math.PI, 0);
-    g.fill();
-    g.fillStyle = look.light;
-    g.beginPath();
-    g.arc(x, horizon - 2, 25, Math.PI, 0);
-    g.fill();
-    // Mist where the floor meets the air, then the sun's glow over both.
-    const mist = g.createLinearGradient(0, horizon, 0, horizon + 120);
-    mist.addColorStop(0, look.dusk);
-    mist.addColorStop(1, clearOf(look.dusk));
-    g.globalAlpha = 0.8;
-    g.fillStyle = mist;
-    g.fillRect(-30, horizon, width + 60, 120);
-    const glow = g.createRadialGradient(x, horizon - 14, 20, x, horizon - 14, 230);
-    glow.addColorStop(0, colour);
-    glow.addColorStop(1, clearOf(colour));
-    g.globalAlpha = 0.4;
-    g.fillStyle = glow;
-    g.fillRect(x - 240, horizon - 250, 480, 480);
     g.globalAlpha = 1;
   }
 
-  /** Six gates between us and the sun; a wide view has more posts either side. */
-  private paintGates(): void {
-    const { back: g, width } = this;
-    const seam = this.at('seam', 0);
-    for (let i = 5; i >= 0; i -= 1) {
-      const z = 6.6 + i * 2.5;
-      const fog = Math.min(0.72, 0.14 + i * 0.11);
-      const pulse = this.calm ? 0.7 : 0.55 + 0.45 * Math.sin(this.clock * 2.6 - i * 0.9);
-      const edge = ((width / 2) * z) / FOCAL + 1;
-      const posts = [-3.02, 3.02];
-      for (let x = 11; x < edge; x += 8) posts.push(-x, x);
-      const reach = Math.max(3.35, ...posts.map((x) => x + 0.33));
-      // The beam, split where the two colours meet.
-      const split = clamp(seam, -reach, reach);
-      if (split > -reach) this.box([-reach, split], [8.1, 8.8], [z, z + 0.7], this.look.me, fog);
-      if (split < reach)
-        this.box([split, reach], [8.1, 8.8], [z, z + 0.7], this.look.opponent, fog);
-      for (const x of posts) {
-        const shades = this.shadesAt(x);
-        // The side aisles stand in the shade, so the eye stays on the middle one.
-        const shade = Math.abs(x) > 4 ? Math.min(0.88, fog + 0.42) : fog;
-        this.box([x - 0.325, x + 0.325], [0, 8.8], [z, z + 0.7], shades, shade);
-        const [low, high] = [
-          this.project(x - 0.07, 0.3, z - 0.01),
-          this.project(x + 0.07, 7.8, z - 0.01),
-        ];
-        g.globalAlpha = (1 - shade) * (0.45 + 0.55 * pulse);
-        g.fillStyle = shades.high;
-        g.beginPath();
-        g.roundRect(low[0], high[1], high[0] - low[0], low[1] - high[1], 4);
-        g.fill();
-        g.globalAlpha = 1;
-      }
-    }
-  }
-
-  /** A box: the side that faces the camera, its underside, then its front. */
-  private box(
-    [x0, x1]: readonly [number, number],
-    [y0, y1]: readonly [number, number],
-    [z0, z1]: readonly [number, number],
-    shades: Shades,
-    fog: number,
-  ): void {
-    const { back: g } = this;
-    const p = (x: number, y: number, z: number): Point => this.project(x, y, z);
-    for (const [x, seen] of [
-      [x0, x0 > this.lean],
-      [x1, x1 < this.lean],
-    ] as const) {
-      if (!seen) continue;
-      const inner = [p(x, y0, z0), p(x, y1, z0), p(x, y1, z1), p(x, y0, z1)];
-      fillShape(g, inner, shades.mid);
-      fillShape(g, inner, this.look.ink, fog * 0.6);
-    }
-    if (y0 > EYE) {
-      fillShape(g, [p(x0, y0, z0), p(x1, y0, z0), p(x1, y0, z1), p(x0, y0, z1)], shades.mid);
-    }
-    const face = [p(x0, y0, z0), p(x1, y0, z0), p(x1, y1, z0), p(x0, y1, z0)];
-    fillShape(g, face, shades.deep);
-    fillShape(g, face, this.look.ink, fog);
-  }
-
-  private paintPlatform(): void {
-    const { back: g, look, width } = this;
+  private paintStage(): void {
+    const { back: g, look } = this;
+    const flat = (EYE - STAGE_Y) / STAGE_Z;
     const ellipse = (y: number, radius: number): void => {
       const [x, py, k] = this.project(0, y, STAGE_Z);
       g.beginPath();
-      g.ellipse(x, py, radius * k, (radius * k * EYE * 0.93) / STAGE_Z, 0, 0, TAU);
+      g.ellipse(x, py, radius * k, radius * k * flat, 0, 0, TAU);
     };
-    g.globalAlpha = 0.55;
+    const [x, y, k] = this.project(0, STAGE_Y, STAGE_Z);
+    const wide = STAGE_R * k;
+    const tall = wide * flat;
+    const under = this.project(0, 0, STAGE_Z)[1];
+    this.light(x, under + 6, wide * 1.3, tall * 1.45, look.ink, 0.95);
+    // Its side, then its top: the same dark stone, lit from above.
     g.fillStyle = look.ink;
-    ellipse(-0.16, 2.12);
-    g.fill();
-    g.globalAlpha = 1;
-    g.fillStyle = look.plinth;
-    for (const y of [0, 0.05, 0.1, 0.15, STAGE_Y]) {
-      ellipse(y, STAGE_R);
+    for (const step of [0, 0.05, 0.1, 0.15]) {
+      ellipse(step, STAGE_R);
       g.fill();
     }
-    const [x, y, k] = this.project(0, STAGE_Y, STAGE_Z);
-    const tall = (STAGE_R * k * EYE * 0.93) / STAGE_Z;
-    const seam = clamp(
-      this.project(clamp(this.at('seam', 0), -9, 9), STAGE_Y, STAGE_Z)[0],
-      -60,
-      width + 60,
-    );
+    g.fillStyle = look.plinth;
+    g.globalAlpha = 0.6;
+    for (const step of [0.02, 0.07, 0.12, 0.17]) {
+      ellipse(step, STAGE_R);
+      g.fill();
+    }
+    g.globalAlpha = 1;
     g.save();
     ellipse(STAGE_Y, STAGE_R);
     g.clip();
-    g.fillStyle = look.me.low;
-    g.fillRect(-60, y - tall, seam + 60, tall * 2);
-    g.fillStyle = look.opponent.low;
-    g.fillRect(seam, y - tall, width + 120 - seam, tall * 2);
-    // Lit in the middle, darker towards the rim.
-    const shine = g.createRadialGradient(x, y, 8, x, y, STAGE_R * k);
-    shine.addColorStop(0, look.light);
-    shine.addColorStop(1, clearOf(look.light));
-    g.globalAlpha = 0.34;
-    g.fillStyle = shine;
-    ellipse(STAGE_Y, STAGE_R);
-    g.fill();
+    g.fillStyle = look.plinth;
+    g.fillRect(x - wide, y - tall, wide * 2, tall * 2);
+    this.light(x, y - tall * 0.25, wide, tall, look.light, 0.13);
+    for (const side of ['me', 'opponent'] as const) {
+      const [sx, sy, sk] = this.project(
+        this.at(`${side}X`, this.places[side][0]),
+        STAGE_Y,
+        this.at(`${side}Z`, this.places[side][1]),
+      );
+      const pool = 1.25 * sk;
+      this.light(sx, sy, pool, pool * flat, look[side].mid, 0.5 * Math.min(1.3, this.share(side)));
+    }
     g.restore();
-    g.globalAlpha = 1;
-    g.lineWidth = 4;
-    g.strokeStyle = look.light;
-    ellipse(STAGE_Y, STAGE_R);
-    g.stroke();
+    g.strokeStyle = this.across(x, wide);
+    for (const [thick, alpha] of [
+      [9, 0.1],
+      [1.8, 0.9],
+    ] as const) {
+      g.globalAlpha = alpha;
+      g.lineWidth = thick;
+      ellipse(STAGE_Y, STAGE_R);
+      g.stroke();
+    }
     // The pick window: what is left of it, from twelve o'clock.
     const left = look.ring;
-    const [rx, ry] = [STAGE_R * 0.66 * k, tall * 0.66];
-    g.lineWidth = 3;
-    g.globalAlpha = left === null ? 0.5 : 0.22;
+    const [rx, ry] = [wide * 0.72, tall * 0.72];
+    g.lineWidth = 1.2;
+    g.strokeStyle = look.light;
+    g.globalAlpha = 0.16;
     g.beginPath();
     g.ellipse(x, y, rx, ry, 0, 0, TAU);
     g.stroke();
     g.globalAlpha = 1;
     if (left !== null && left > 0) {
-      g.lineWidth = 7;
+      g.lineWidth = 3.5;
       g.lineCap = 'round';
       g.strokeStyle = look.ringColour;
       g.beginPath();
@@ -653,6 +597,23 @@ export class Hall {
       g.stroke();
       g.lineCap = 'butt';
     }
+  }
+
+  /** What a landing sends across the floor: a thin ring, widening as it fades. */
+  private paintRipples(): void {
+    const { back: g } = this;
+    g.strokeStyle = this.look.light;
+    for (const { x, z, t, much } of this.ripples) {
+      const p = t / 1.3;
+      const [px, py, k] = this.project(x, STAGE_Y, z);
+      const radius = (0.4 + 3.4 * (1 - (1 - p) ** 2)) * k;
+      g.globalAlpha = Math.min(0.5, 0.26 * much) * (1 - p) ** 2;
+      g.lineWidth = 2.4 * (1 - p) + 0.4;
+      g.beginPath();
+      g.ellipse(px, py, radius, (radius * (EYE - STAGE_Y)) / z, 0, 0, TAU);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
   }
 
   /** The little signs, far to near; only those well in front cover a character. */
@@ -690,28 +651,33 @@ export class Hall {
       const p = 1 - (1 - shock.t / 0.55) ** 3;
       const [x, y] = this.project(0, 1.6, 4.2);
       g.strokeStyle = look.light;
-      g.lineWidth = 34 * shock.size * (1 - p);
+      g.globalAlpha = 0.7 * (1 - p);
+      g.lineWidth = 9 * shock.size * (1 - p);
       g.beginPath();
       g.arc(x, y, p * 250 * shock.size, 0, TAU);
       g.stroke();
     }
-    // Every puff's shade first, then every puff, so the smoke is one cloud.
-    for (const lit of [false, true]) {
-      for (const puff of this.puffs) {
-        if (puff.age < 0) continue;
-        const spread = ((1 - Math.exp(-puff.age * 4)) / 4) * 3;
-        const [x, y, k] = this.project(puff.x + puff.vx * spread, puff.y + puff.vy * spread, 4.1);
-        const swell = Math.sin(Math.PI * clamp(puff.age / puff.life, 0, 1) ** 0.42);
-        const radius = puff.size * k * swell * (lit ? 0.94 : 1.04);
-        if (radius <= 0) continue;
-        g.fillStyle = lit ? puff.colour : puff.shade;
-        g.beginPath();
-        g.arc(x + (lit ? -1.5 : 3), y + (lit ? -1.5 : 3), radius, 0, TAU);
-        g.fill();
-      }
+    // Soft to the edge, so many of them are one cloud.
+    for (const puff of this.puffs) {
+      if (puff.age < 0) continue;
+      const spread = ((1 - Math.exp(-puff.age * 4)) / 4) * 3;
+      const [x, y, k] = this.project(puff.x + puff.vx * spread, puff.y + puff.vy * spread, 4.1);
+      const swell = Math.sin(Math.PI * clamp(puff.age / puff.life, 0, 1) ** 0.42);
+      const radius = puff.size * k * swell * 1.7;
+      if (radius <= 0) continue;
+      const cloud = g.createRadialGradient(x, y, 0, x, y, radius);
+      cloud.addColorStop(0, puff.colour);
+      cloud.addColorStop(0.45, puff.shade);
+      cloud.addColorStop(1, clearOf(puff.shade));
+      g.globalAlpha = 0.85 * swell;
+      g.fillStyle = cloud;
+      g.beginPath();
+      g.arc(x, y, radius, 0, TAU);
+      g.fill();
     }
+    g.globalAlpha = 1;
     if (this.flash > 0.02 && !this.calm) {
-      g.globalAlpha = this.flash * 0.85;
+      g.globalAlpha = this.flash * 0.4;
       g.fillStyle = look.light;
       g.fillRect(0, 0, this.width, this.height);
       g.globalAlpha = 1;
@@ -761,27 +727,9 @@ export function clearOf(colour: string): string {
     : `${name}(${channels.trim()} / 0)`;
 }
 
-function fillShape(
-  g: CanvasRenderingContext2D,
-  points: readonly Point[],
-  colour: string,
-  alpha = 1,
-): void {
-  g.globalAlpha = alpha;
-  g.fillStyle = colour;
-  g.beginPath();
-  points.forEach(([x, y], i) => {
-    if (i === 0) g.moveTo(x, y);
-    else g.lineTo(x, y);
-  });
-  g.closePath();
-  g.fill();
-  g.globalAlpha = 1;
-}
-
 const SPRITE_PX = 96;
 
-/** Each sign in each colour, drawn once: a tiny glove with a face. */
+/** Each sign in each colour, drawn once: a tiny glove. */
 function signSprites(look: HallLook): HTMLCanvasElement[] {
   const colours = [
     [look.me.mid, look.me.high],
@@ -818,30 +766,13 @@ function signSprites(look: HallLook): HTMLCanvasElement[] {
           g.stroke();
         }
       };
-      const palm = (colour: string, grow: number): void => {
-        g.fillStyle = colour;
-        g.beginPath();
-        g.roundRect(-23 - grow, -12 - grow, 46 + 2 * grow, 40 + 2 * grow, 15 + grow);
-        g.fill();
-      };
-      fingers(look.ink, 16, 0);
-      palm(look.ink, 3.5);
       fingers(body, 10, 0);
-      palm(body, 0);
+      g.fillStyle = body;
+      g.beginPath();
+      g.roundRect(-23, -12, 46, 40, 15);
+      g.fill();
       g.globalAlpha = 0.75;
       fingers(shine, 2.6, -1.5);
-      g.globalAlpha = 1;
-      g.fillStyle = look.ink;
-      for (const x of [-8, 8]) {
-        g.beginPath();
-        g.ellipse(x, 4, 3.6, 5, 0, 0, TAU);
-        g.fill();
-      }
-      g.strokeStyle = look.ink;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(0, 11, 6, 0.3, 2.84);
-      g.stroke();
       return [canvas];
     }),
   );
