@@ -7,6 +7,8 @@
  * demand.
  */
 
+import { isEmail } from 'class-validator';
+import { createTransport } from 'nodemailer';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { EnvService } from '../../../src/env/env.service.js';
@@ -280,6 +282,74 @@ function sendGridClient(): SendGridClient & {
     },
   };
 }
+
+/**
+ * TASK-299: Nodemailer 11 reads an address only when all of it is one, and fails
+ * the send otherwise. These run its real parser, building the message in memory.
+ */
+describe('SmtpEmailAdapter against Nodemailer’s own address rules', () => {
+  function realAdapter() {
+    const adapter = new SmtpEmailAdapter(fakeEnv({ SMTP_URL: 'smtp://127.0.0.1:1025' }));
+    const transport = createTransport({ streamTransport: true, buffer: true });
+    const built: { to: unknown; raw: string }[] = [];
+    (adapter as unknown as { transport: unknown }).transport = {
+      sendMail: async (options: Parameters<typeof transport.sendMail>[0]) => {
+        const info = await transport.sendMail(options);
+        built.push({ to: info.envelope.to, raw: String(info.message) });
+        return info;
+      },
+      close: () => undefined,
+    };
+    return { adapter, built };
+  }
+
+  it.each([
+    ['ada@example.org', 'ada@example.org'],
+    ['ada+events@example.org', 'ada+events@example.org'],
+    ["o'brien@example.ie", "o'brien@example.ie"],
+    ['{x}/a=b@example.org', '{x}/a=b@example.org'],
+    ['josé@example.org', 'josé@example.org'],
+    ['ada@münchen.de', 'ada@xn--mnchen-3ya.de'],
+    ['"ada maria"@example.org', '"ada maria"@example.org'],
+  ])('delivers to %s, which our own validation accepts', async (to, envelope) => {
+    expect(isEmail(to)).toBe(true);
+    const { adapter, built } = realAdapter();
+    await adapter.send({ ...message, to });
+    expect(built[0]?.to).toEqual([envelope]);
+  });
+
+  it.each(['ada@exam ple.org', 'ada@example.org\r\nBcc: eve@example.org', 'ada@example.org Ada'])(
+    'refuses %j rather than guess a mailbox',
+    async (to) => {
+      expect(isEmail(to)).toBe(false);
+      const { adapter, built } = realAdapter();
+      await expect(adapter.send({ ...message, to })).rejects.toMatchObject({ code: 'EENVELOPE' });
+      expect(built).toEqual([]);
+    },
+  );
+
+  it('refuses a sender that is more than an address', async () => {
+    const { adapter } = realAdapter();
+    await expect(
+      adapter.send({ ...message, fromAddress: 'JEIGER <no-reply@jeiger.local>' }),
+    ).rejects.toMatchObject({ code: 'EENVELOPE' });
+  });
+
+  it('sends the one-click unsubscribe pair once, as given', async () => {
+    const { adapter, built } = realAdapter();
+    await adapter.send({
+      ...message,
+      headers: {
+        'List-Unsubscribe': '<https://jeiger.test/u?token=abc>',
+        'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+      },
+    });
+    expect(built[0]?.raw.match(/^List-Unsubscribe.*$/gmu)?.map((line) => line.trim())).toEqual([
+      'List-Unsubscribe: <https://jeiger.test/u?token=abc>',
+      'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
+    ]);
+  });
+});
 
 describe('SmtpEmailAdapter', () => {
   it('is unconfigured without SMTP_URL, which is how the registry skips it', () => {

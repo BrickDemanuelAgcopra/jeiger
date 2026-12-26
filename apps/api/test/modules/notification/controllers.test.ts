@@ -316,6 +316,33 @@ describe('AdminNotificationTemplatesController', () => {
     });
   });
 
+  it('takes only an address as an email’s sender, and any sender id for SMS (TASK-299)', async () => {
+    const { controller, writes } = adminController();
+    const write = (channel: 'email' | 'sms', sender: string) =>
+      controller.set(
+        TEMPLATE_ADMIN,
+        { key: 'account.verification', channel, locale: 'en' },
+        { body: 'New', enabled: true, sender },
+      );
+
+    for (const sender of ['JEIGER <no-reply@jeiger.com>', 'JEIGER', 'a@b.com, c@d.com']) {
+      // oxlint-disable-next-line no-await-in-loop -- three refusals in order
+      const refused = await write('email', sender).catch((error: unknown) => error);
+      expect(refused).toBeInstanceOf(BadRequestException);
+      expect((refused as BadRequestException).getResponse()).toMatchObject({
+        fieldErrors: [{ path: 'sender', code: 'invalid' }],
+      });
+    }
+    expect(writes).toEqual([]);
+
+    await write('email', 'events@jeiger.com');
+    await write('sms', 'JEIGER');
+    expect(writes.map((call) => (call[2] as { sender: string }).sender)).toEqual([
+      'events@jeiger.com',
+      'JEIGER',
+    ]);
+  });
+
   it('answers 404 when deleting a row that does not exist', async () => {
     const { controller } = adminController([], false);
     await expect(

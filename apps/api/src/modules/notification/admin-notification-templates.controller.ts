@@ -26,6 +26,7 @@
  */
 
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -50,6 +51,7 @@ import {
   notificationTemplate,
   type NotificationTemplateDefinition,
 } from '@jeiger/contracts';
+import { isEmail } from 'class-validator';
 
 import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
@@ -134,6 +136,19 @@ export class AdminNotificationTemplatesController {
     const definition = notificationTemplate(params.key);
     /* c8 ignore next */
     if (definition === undefined) throw new NotFoundException('Unknown notification template.');
+
+    /*
+     * An email's sender is an address and nothing else (contracts, `sender`).
+     * Nodemailer 11 refuses anything more, `JEIGER <no-reply@…>` included, so
+     * one saved here would fail every email of the template (TASK-299).
+     */
+    if (params.channel === 'email' && body.sender != null && !isEmail(body.sender)) {
+      const message = 'Give the sender as an email address only, without a name.';
+      throw new BadRequestException({
+        message,
+        fieldErrors: [{ path: 'sender', code: 'invalid', message }],
+      });
+    }
 
     await this.templates.set(
       params,
