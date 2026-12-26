@@ -118,21 +118,19 @@ to the app chooser and iOS opens Safari. Recorded under PRD §12.
 returns through `next` (checked against the deep-link allow-list, `src/lib/return-path.ts`); a signed-in
 stranger gets a sentence; a player gets the arena.
 
-| Piece                             | Where                                                     | Note                                                                                                                           |
-| --------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| The room (Colyseus SDK as a view) | `src/components/play/use-rps-room.ts`                     | Joins with the API's room JWT on `client.http.authToken`, `?game=` on every request, re-joins a closed room with a fresh token |
-| The projection and the pose       | `@jeiger/contracts` `rps-projection.ts`                   | `toViewState`, `poseFor`, `chooseRenderMode` — shared with the web so both clients show one game                               |
-| The 3D scene                      | `src/components/play/RpsScene.tsx`, `RpsArena3D.tsx`      | React Three Fiber on `expo-gl`; the GL view is hidden from the accessibility tree and the native `RpsPickPanel` sits under it  |
-| The 2D arena                      | `@jeiger/ui-native` `RpsArena2D`                          | Drawn for `rps.render_mode = '2d'`, reduced motion, a GL failure, or the viewer's remembered choice                            |
-| The moves                         | `src/lib/api/games.ts`                                    | `POST /games/:id/commit` carries the hash only; `/reveal` the pick and nonce — the phone holds the session, so no BFF          |
-| The commitment                    | `src/lib/game/commitment.ts`                              | `expo-crypto` SHA-256, proved byte for byte against `@jeiger/contracts/crypto` in `test/commitment.test.ts`                    |
-| The sealed pick                   | `src/lib/game/nonce-store.ts` → `session/secure-store.ts` | Memory first, the keychain as the mirror, one entry per game and cycle, removed once revealed                                  |
-| Haptics and sound                 | `src/lib/game/feedback.ts`, `assets/sounds/*.wav`         | Assets rendered by `scripts/synthesise-sounds.mjs` from the web's cue table; `test/sounds.test.ts` compares bytes              |
+| Piece                             | Where                                                                               | Note                                                                                                                                                                            |
+| --------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The room (Colyseus SDK as a view) | `src/components/play/use-rps-room.ts`                                               | Joins with the API's room JWT on `client.http.authToken`, `?game=` on every request, re-joins a closed room with a fresh token                                                  |
+| The projection and the pose       | `@jeiger/contracts` `rps-projection.ts`                                             | `toViewState`, `poseFor`, `chooseRenderMode` — shared with the web so both clients show one game                                                                                |
+| The 3D arena                      | `src/components/play/FaceOff.tsx`, `RpsArena3D.tsx`, `assets/arena/arena-page.json` | The website's arena in an offline web view, built by `pnpm --filter @jeiger/web build:phone-arena`; hidden from the accessibility tree, with the native `RpsPickPanel` under it |
+| The 2D arena                      | `@jeiger/ui-native` `RpsArena2D`                                                    | Drawn for `rps.render_mode = '2d'`, reduced motion, an arena that will not draw, or the viewer's remembered choice                                                              |
+| The moves                         | `src/lib/api/games.ts`                                                              | `POST /games/:id/commit` carries the hash only; `/reveal` the pick and nonce — the phone holds the session, so no BFF                                                           |
+| The commitment                    | `src/lib/game/commitment.ts`                                                        | `expo-crypto` SHA-256, proved byte for byte against `@jeiger/contracts/crypto` in `test/commitment.test.ts`                                                                     |
+| The sealed pick                   | `src/lib/game/nonce-store.ts` → `session/secure-store.ts`                           | Memory first, the keychain as the mirror, one entry per game and cycle, removed once revealed                                                                                   |
+| Haptics and sound                 | `src/lib/game/feedback.ts`, `assets/sounds/*.wav`                                   | Assets rendered by `scripts/synthesise-sounds.mjs` from the web's cue table; `test/sounds.test.ts` compares bytes                                                               |
 
-**Two build facts** are recorded where they bit: `metro.config.cjs` resolves `ws` (the Colyseus SDK's Node
-fallback) to an empty module, because Metro applies no `browser` condition on a phone; and
-`src/components/play/three-jsx.ts` restates R3F's JSX augmentation as a module the scene imports, because
-the library's own did not apply under TypeScript 7 with pnpm's layout.
+**One build fact** is recorded where it bit: `metro.config.cjs` resolves `ws` (the Colyseus SDK's Node
+fallback) to an empty module, because Metro applies no `browser` condition on a phone.
 
 `e2e/play.test.ts` is the Detox journey: sign in, receive the challenge push (simulated on iOS with
 `userNotification`; on Android the URL the tap resolves to), open Play, join the room, commit a pick — and
@@ -482,8 +480,8 @@ An emulator booted from a snapshot came up without networking once; `-no-snapsho
 
 **What the first run found** (PRD §12 q441): the app crashed at startup on Android, twice over —
 `@colyseus/schema` needs `FinalizationRegistry` at module load (Hermes has none; polyfilled in
-`src/lib/game/hermes-polyfills.ts`), and `@react-three/fiber/native` threw on evaluation (now loaded inside
-the 3D arena's error boundary, so it falls back to 2D). Expo Router evaluates every route at startup, so
+`src/lib/game/hermes-polyfills.ts`), and `@react-three/fiber/native` threw on evaluation (gone since
+TASK-302: the arena is a web view). Expo Router evaluates every route at startup, so
 either one took down every screen; `expo export` bundles and never executes, which is why neither showed.
 
 **P87f: the emulator could not load a Metro bundle at all.** `okhttp

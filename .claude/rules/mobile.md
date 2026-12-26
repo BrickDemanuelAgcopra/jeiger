@@ -256,3 +256,11 @@ Loaded only when Claude works with files matching the paths above.
   digest satisfies Android's `<pin-set>` and never iOS. Links the OS opens reach Expo Router directly unless
   `app/+native-intent.tsx`'s `redirectSystemPath` sends them through the same `pathFromDeepLink` a push uses;
   it must not throw (Expo Router warns it can crash the app), so anything unrecognised opens home.
+- **One animated engine for two clients (`apps/web` arena, `apps/mobile`, TASK-302).** An imperative canvas
+  scene the web already has is **built into one offline page the app carries** (`build-phone-arena.mjs` →
+  `assets/arena/arena-page.json`), never drawn a second time natively: a test on the web rebuilds it and
+  compares, the rule `sounds.test.ts` set for rendered assets. The page has no origin, `default-src 'none'` and
+  no navigation; the app owns the clock and injects **one whole state**, and the page's vocabulary back is a
+  closed schema in contracts. Bundle a constant out of `@jeiger/contracts` as plain data, or its every schema
+  comes along. **Whatever names a winner waits for the show** (sound, haptic, score, victory animation, the
+  who-pays sheet), not only the result card.

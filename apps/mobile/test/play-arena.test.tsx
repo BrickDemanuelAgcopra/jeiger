@@ -73,16 +73,9 @@ jest.mock('expo-audio', () => ({
 }));
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), replace: jest.fn() } }));
 jest.mock('@colyseus/sdk', () => ({ Client: jest.fn() }));
-jest.mock('@react-three/fiber/native', () => {
-  const React = require('react') as typeof import('react');
-  const { View } = require('react-native') as typeof import('react-native');
-  return {
-    Canvas: () => React.createElement(View, { testID: 'gl-canvas' }),
-    useFrame: () => null,
-    useThree: () => () => undefined,
-  };
-});
 
+const { ROUND_HOLD_MS } =
+  require('@/components/play/FaceOff') as typeof import('@/components/play/FaceOff');
 const { PlayArena } =
   require('@/components/play/PlayArena') as typeof import('@/components/play/PlayArena');
 
@@ -245,20 +238,44 @@ describe('PlayArena', () => {
     mockGames.revealPick.mockResolvedValue({ cycleNo: 1, resolved: false });
   });
 
-  it('draws the 2D arena when the rule says so, with no GL view', async () => {
+  it('draws the 2D arena when the rule says so, with no arena page', async () => {
     await arena({ rules: { renderMode: '2d', reminders: [10, 1], outageGraceMinutes: 60 } });
     expect(screen.getByTestId('rps-mode-2d')).toBeTruthy();
-    expect(screen.queryByTestId('gl-canvas', { includeHiddenElements: true })).toBeNull();
+    expect(screen.queryByTestId('rps-face-off-page', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByTestId('rps-tile-rock')).toBeTruthy();
   });
 
   it('draws the 3D arena when the rule says so, over the same pick controls', async () => {
     await arena({ rules: { renderMode: '3d', reminders: [10, 1], outageGraceMinutes: 60 } });
     expect(screen.getByTestId('rps-mode-3d')).toBeTruthy();
-    // The GL view is hidden from the accessibility tree on purpose (no accessible tree of its own).
-    expect(screen.getByTestId('gl-canvas', { includeHiddenElements: true })).toBeTruthy();
+    // The arena is hidden from the accessibility tree on purpose (it has none of its own).
+    expect(screen.getByTestId('rps-face-off-page', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('rps-tile-rock')).toBeTruthy();
     expect(screen.getByTestId('rps-commit')).toBeTruthy();
+  });
+
+  it('keeps the result, its sound and its point back until the fight is over (q1505)', async () => {
+    const { room, feedback } = await arena({
+      rules: { renderMode: '3d', reminders: [10, 1], outageGraceMinutes: 60 },
+    });
+    jest.useFakeTimers();
+    try {
+      await act(async () => {
+        room.patch(snapshot({ challengerScore: 1, cycles: [CYCLE_1] }));
+        room.message('cycle_resolved', CYCLE_1);
+      });
+      expect(screen.queryByText('Rock crushes scissors.')).toBeNull();
+      expect(feedback.cues).not.toContain('win');
+      expect(screen.getByLabelText(/You 0, Ravi 0\./u)).toBeTruthy();
+
+      await act(async () => {
+        jest.advanceTimersByTime(ROUND_HOLD_MS);
+      });
+      expect(screen.getByText('Rock crushes scissors.')).toBeTruthy();
+      expect(feedback.cues).toContain('win');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('commits a hash on the API, nudges the room with the cycle, and holds the pair to reveal', async () => {

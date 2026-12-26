@@ -13,7 +13,7 @@
 
 import { DEFAULT_ARENA_SKIN_ID } from '@jeiger/contracts';
 
-import { DEFAULT_GLOW } from '@/lib/game/cosmetics';
+import { DEFAULT_GLOW } from '@/lib/game/default-glow';
 import type { ScenePose } from '@/lib/game/scene-pose';
 import type { HallLook, HouseLook, Shades } from '@/components/play/hall';
 
@@ -63,8 +63,11 @@ const HOUSE: HouseLook = {
   hair: [INK, step(200), mix('var(--color-ember-700)', step(200), 30), step(500)],
 };
 
+/** The part of a pose the room is painted from. */
+export type HallScene = Pick<ScenePose, 'skin' | 'hands' | 'ring' | 'urgent' | 'mood'>;
+
 /** The look as CSS colours, before a browser resolves them. */
-export function hallColours(pose: ScenePose): HallLook {
+export function hallColours(pose: HallScene): HallLook {
   const { skin, hands } = pose;
   const themed = skin.id !== DEFAULT_ARENA_SKIN_ID;
   const waiting = pose.mood === 'waiting';

@@ -1,0 +1,10 @@
+{
+  "$schema": "../../node_modules/turbo/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "description": "Unit tests (vitest). test/unit/phone-arena-page.test.ts compares the arena page the phone app carries, outside this package, with a fresh build of it (TASK-302), so a change to it must invalidate a cached result. apps/api/test/infra/turbo-test-inputs.test.ts holds this list to what the tests read.",
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/apps/mobile/assets/arena/arena-page.json"]
+    }
+  }
+}

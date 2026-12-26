@@ -10,23 +10,16 @@
  */
 
 import { RPS_PLAY_DEEP_LINK_TEMPLATE } from '@jeiger/contracts';
-import type { HandPose, RpsViewState, ScenePose } from '@jeiger/contracts';
+import type { RpsViewState } from '@jeiger/contracts';
 
 import { describeScene } from '@/components/play/PlayArena';
-import { ringFor } from '@/components/play/RpsScene';
 import { APP_SCHEME, pathFromDeepLink } from '@/lib/deep-links';
 import { createFeedback, SOUND_ASSETS, type PlayerLike, type SoundCue } from '@/lib/game/feedback';
 import { presentationFor, stakeOf } from '@/lib/game/presentation';
-import { arenaCosmeticsOf, arenaPalette } from '@/lib/game/cosmetics';
+import { arenaCosmeticsOf, arenaScene } from '@/lib/game/cosmetics';
 import { pathFromNotification } from '@/lib/push/handlers';
 import { HOME_PATH, returnPath } from '@/lib/return-path';
-import { makeTheme } from '@jeiger/ui-native';
 
-jest.mock('@react-three/fiber/native', () => ({
-  Canvas: () => null,
-  useFrame: () => null,
-  useThree: () => () => undefined,
-}));
 jest.mock('expo-haptics', () => ({
   selectionAsync: async () => undefined,
   impactAsync: async () => undefined,
@@ -100,7 +93,6 @@ describe('returnPath', () => {
 
 /* ---------------------------------------------------------- the scene */
 
-const theme = makeTheme('dark');
 const PHOBOS = {
   sku: 'phobos',
   kind: 'arena_theme',
@@ -109,57 +101,27 @@ const PHOBOS = {
 } as const;
 const EMBER = { sku: 'ember', kind: 'skin', name: 'Ember', assets: { glow: '#ff3d5a' } } as const;
 const { lookup } = arenaCosmeticsOf([PHOBOS, EMBER], null);
-const palette = arenaPalette(lookup, { arena: 'default' }, theme);
 
 describe('the scene’s pure parts', () => {
-  const idle: HandPose = { kind: null, sealed: false, shown: false, lit: 'none' };
-
-  it('draws the ring as the server’s fraction, full while waiting, danger in the last tenth', () => {
-    const base: ScenePose = {
-      me: idle,
-      opponent: idle,
-      ring: 0.5,
-      urgent: false,
-      mood: 'commit',
-      skin: 'default',
-      glow: { me: null, opponent: null },
-    };
-    expect(ringFor(base, palette)).toStrictEqual({
-      arc: Math.PI,
-      color: palette.glow,
-      visible: true,
-    });
-    expect(ringFor({ ...base, ring: 0.05, urgent: true }, palette).color).toBe(palette.danger);
-    expect(ringFor({ ...base, ring: null, mood: 'waiting' }, palette)).toMatchObject({
-      color: palette.accent,
-      visible: true,
-    });
-    expect(ringFor({ ...base, ring: null, mood: 'over' }, palette).visible).toBe(false);
-  });
-
-  it('draws the default arena and glow in theme tokens, and an unknown SKU as the default (P102c)', () => {
-    const colours = Object.values(theme.colors);
-    for (const skins of [
-      { arena: 'default' },
-      { arena: 'ultra_rare_2099', glow: { me: 'gone', opponent: null } },
-    ]) {
-      const p = arenaPalette(lookup, skins, theme);
-      const { hands, ...flat } = p;
-      for (const value of [...Object.values(flat), hands.me, hands.opponent]) {
-        expect(colours).toContain(value);
-      }
-    }
+  it('names no glow for the free ones, and an unknown SKU is the default arena (P102c)', () => {
+    const free = arenaScene(lookup, { arena: 'default' });
+    expect(free.skin).toMatchObject({ id: 'default', glow: null });
+    expect(free.hands).toStrictEqual({ me: null, opponent: null });
+    expect(
+      arenaScene(lookup, { arena: 'ultra_rare_2099', glow: { me: 'gone', opponent: null } }),
+    ).toStrictEqual(free);
   });
 
   it('paints an equipped arena and each seat’s skin in the catalogue’s colours (PRD §12 q1023)', () => {
-    const p = arenaPalette(
-      lookup,
-      { arena: 'phobos', glow: { me: null, opponent: 'ember' } },
-      theme,
-    );
-    expect(p).toMatchObject({ floor: '#140b0b', grid: '#3d1f1f', accent: '#f59e0b' });
-    expect(p.glow).toBe(theme.colors.brand);
-    expect(p.hands).toStrictEqual({ me: theme.colors.brand, opponent: '#ff3d5a' });
+    const scene = arenaScene(lookup, { arena: 'phobos', glow: { me: null, opponent: 'ember' } });
+    expect(scene.skin).toStrictEqual({
+      id: 'phobos',
+      floor: '#140b0b',
+      grid: '#3d1f1f',
+      accent: '#f59e0b',
+      glow: null,
+    });
+    expect(scene.hands).toStrictEqual({ me: null, opponent: '#ff3d5a' });
   });
 
   it('offers the four free emotes without a catalogue, the viewer’s own with one', () => {

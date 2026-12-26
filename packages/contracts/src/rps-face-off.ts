@@ -2,8 +2,8 @@
  * What each seat's character does in the 3D arena's face-off (TASK-154/155,
  * PRD §12 q1251).
  *
- * The characters stand over the scene (web `components/play/face-off.tsx`,
- * phone `components/play/FaceOff.tsx`); this module turns a seat's `HandPose`
+ * The characters stand in the arena (web `components/play/face-off.tsx`, phone
+ * `components/play/FaceOff.tsx`); this module turns a seat's `HandPose`
  * — `poseFor(state)`, the server's truth — into an act, a signal and a mood.
  * Pure, and here rather than in either app for the reason `poseFor` is: two
  * clients drawing the same game must draw it the same way.
@@ -15,26 +15,21 @@
  * reveal, which is the game. Only the viewer's own pick, before it is sealed,
  * is drawn as itself — it is on their screen already, in the tiles.
  *
- * ## "Rock, paper, scissors — shoot"
+ * ## The round
  *
  * The room resolves a cycle and opens the next window inside two seconds, so a
- * pose that shows both picks may be on screen for a frame. The shot is
- * therefore keyed to the newest decided cycle itself (`cycles.at(-1)`, the
- * server's projection — it keeps the match-ending one too): when a new one arrives both fists pump for
- * {@link PUMP_MS}, then {@link seatsForResult} shows the two signs for
- * {@link SHOW_MS} — the winner laughing, the loser dizzy — whatever the live
- * pose has moved on to. The result card waits {@link REVEAL_HOLD_MS}, so the
- * shot lands before it covers the arena.
+ * pose that shows both picks may be on screen for a frame. The round is
+ * therefore keyed to the newest decided cycle itself ({@link newestCycle}):
+ * when a new one arrives the arena plays {@link seatsForResult} from it,
+ * whatever the live pose has moved on to. How long that takes is the arena's
+ * (`face-off-motion.ts` on the web, which the phone plays too);
+ * {@link toldScores} keeps the point back until it has been seen.
  */
 import type { HandPose } from './rps-projection.js';
-import type { RpsCycleResult, RpsHandKind } from './rps-view-state.js';
+import type { RpsCycleResult, RpsHandKind, RpsViewState } from './rps-view-state.js';
 
-/** Four beats of the pump at 360 ms (`--animate-char-pump`). */
-export const PUMP_MS = 1_440;
-/** How long the two signs stay up after the pump. */
+/** How long a result stands under reduced motion, where no round is played. */
 export const SHOW_MS = 3_000;
-/** The pump, then the signs long enough to be seen, then the result card. */
-export const REVEAL_HOLD_MS = PUMP_MS + 1_400;
 
 export type SeatAct = 'idle' | 'sealed' | 'pump' | 'win' | 'lose' | 'draw';
 export type SeatMood = 'idle' | 'happy' | 'asleep' | 'dizzy';
@@ -89,4 +84,26 @@ export function seatsForResult(result: RpsCycleResult): {
         opponent: { act: 'draw', kind: theirs, mood: 'happy' },
       };
   }
+}
+
+/** The part of the view a score is told from. */
+export type ToldState = Pick<RpsViewState, 'scores' | 'cycles' | 'lastCycleResult'>;
+
+/** The newest decided cycle: `cycles` keeps the one that ended the match. */
+export function newestCycle(state: ToldState): RpsCycleResult | undefined {
+  return state.cycles?.at(-1) ?? state.lastCycleResult;
+}
+
+/**
+ * The score as far as the arena has told it (PRD §12 q1502): until the cycle
+ * `told` has caught up with the newest one, that cycle's point is left off, so
+ * the number does not give the ending away before somebody is seen to win.
+ */
+export function toldScores(state: ToldState, told: number): RpsViewState['scores'] {
+  const newest = newestCycle(state);
+  if (newest === undefined || newest.cycleNo <= told) return state.scores;
+  return {
+    me: Math.max(0, state.scores.me - (newest.outcome === 'win' ? 1 : 0)),
+    opponent: Math.max(0, state.scores.opponent - (newest.outcome === 'loss' ? 1 : 0)),
+  };
 }

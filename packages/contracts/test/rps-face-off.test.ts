@@ -7,10 +7,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  PUMP_MS,
-  REVEAL_HOLD_MS,
+  PhoneArenaEventSchema,
   seatView,
   seatsForResult,
+  toldScores,
   type HandPose,
   type RpsCycleResult,
 } from '../src/index.js';
@@ -105,8 +105,39 @@ describe('seatsForResult', () => {
     const forfeit = seatsForResult(result({ opponentPick: null, reason: 'forfeit' }));
     expect(forfeit.opponent).toEqual({ act: 'lose', kind: 'rock', mood: 'dizzy' });
   });
+});
 
-  it('holds the result card until the signs have been up a moment', () => {
-    expect(REVEAL_HOLD_MS).toBeGreaterThan(PUMP_MS);
+describe('toldScores', () => {
+  const won = {
+    cycleNo: 2,
+    myPick: 'paper',
+    opponentPick: 'rock',
+    outcome: 'win',
+    reason: 'played',
+  } as const;
+  const state = { scores: { me: 2, opponent: 1 }, cycles: [won] };
+
+  it('leaves the newest point off until its cycle has been told', () => {
+    expect(toldScores(state, 1)).toEqual({ me: 1, opponent: 1 });
+    expect(toldScores({ ...state, cycles: [{ ...won, outcome: 'loss' }] }, 1)).toEqual({
+      me: 2,
+      opponent: 0,
+    });
+    expect(toldScores(state, 2)).toEqual({ me: 2, opponent: 1 });
+  });
+
+  it('holds nothing back on a draw, or before any cycle', () => {
+    expect(toldScores({ ...state, cycles: [{ ...won, outcome: 'draw' }] }, 1)).toEqual(
+      state.scores,
+    );
+    expect(toldScores({ scores: state.scores, cycles: [] }, 0)).toEqual(state.scores);
+  });
+});
+
+describe('PhoneArenaEventSchema', () => {
+  it('takes the two things the page may say and nothing else', () => {
+    expect(PhoneArenaEventSchema.safeParse({ type: 'ready' }).success).toBe(true);
+    expect(PhoneArenaEventSchema.safeParse({ type: 'win' }).success).toBe(false);
+    expect(PhoneArenaEventSchema.safeParse({ type: 'ready', url: 'x' }).success).toBe(false);
   });
 });

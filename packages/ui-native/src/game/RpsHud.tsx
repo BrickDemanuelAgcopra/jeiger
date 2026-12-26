@@ -15,6 +15,8 @@ export interface RpsHudProps {
    * product rule. Omit to leave the strip off.
    */
   reminders?: readonly number[];
+  /** In the flow, above an arena, instead of laid over one. */
+  bar?: boolean;
   /** Slot for room controls (sound, leave). Kept a slot so the HUD owns no navigation. */
   actions?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -25,15 +27,13 @@ export interface RpsHudProps {
  * The heads-up display over the arena — scoreboard, cycle counter, both
  * players' status, and whether the opponent is still connected.
  *
- * ## It is built to sit on top of a `GLView`
+ * ## Over the 2D arena, above the 3D one
  *
- * `rps.render_mode` (PDD §21) picks between a React Three Fiber scene and the
- * 2D fallback, and **the HUD is the same in both**. So this component is
- * absolutely positioned over a transparent parent and never paints a
- * background: P63 renders `<GLView/>` then `<RpsHud/>` in the same stack, and
- * `RpsArena2D` renders it over the tile grid. `pointerEvents="box-none"` is what
- * lets a touch fall through to the scene underneath — without it the HUD would
- * swallow every tap on a 3D hand.
+ * `rps.render_mode` (PDD §21) picks the arena, and **the HUD is the same in
+ * both**. Over the 2D tile grid it is laid absolutely, paints no background,
+ * and `pointerEvents="box-none"` lets a touch fall through. The 3D arena is
+ * full of people up to its top edge, so there it is a `bar` above the scene
+ * (PRD §12 q1503 (5), q1505), as on the website.
  *
  * ## Everything on it comes from the server
  *
@@ -46,7 +46,7 @@ export interface RpsHudProps {
  * The connection state is announced as text as well as coloured, because a grey
  * dot is not a message (WCAG 1.4.1).
  */
-export function RpsHud({ state, reminders, actions, style, testID }: RpsHudProps) {
+export function RpsHud({ state, reminders, bar = false, actions, style, testID }: RpsHudProps) {
   const theme = useTheme();
 
   const connection = connectionLabel(state);
@@ -59,15 +59,19 @@ export function RpsHud({ state, reminders, actions, style, testID }: RpsHudProps
     <View
       testID={testID}
       pointerEvents="box-none"
-      style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }, style]}
+      style={[
+        bar ? undefined : { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+        style,
+      ]}
     >
-      <CornerBrackets />
+      {bar ? null : <CornerBrackets />}
 
       <View
         pointerEvents="box-none"
         style={{
           paddingHorizontal: theme.space[4],
-          paddingTop: theme.space[4],
+          paddingTop: bar ? theme.space[2] : theme.space[4],
+          paddingBottom: bar ? theme.space[3] : 0,
           gap: theme.space[3],
         }}
       >

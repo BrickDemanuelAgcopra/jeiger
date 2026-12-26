@@ -27,8 +27,9 @@ import {
   type EmoteLook,
 } from '@jeiger/contracts';
 
-/** The arena's own glow, for a seat with no `skin` equipped (P62's default ember). */
-export const DEFAULT_GLOW = '#ff6a3d';
+import { DEFAULT_GLOW } from '@/lib/game/default-glow';
+
+export { DEFAULT_GLOW };
 
 export interface ArenaSkin {
   readonly id: string;

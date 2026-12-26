@@ -1,6 +1,7 @@
 # ADR-071 — The mobile arena: React Three Fiber on `expo-gl`, one projection for both clients
 
-**Status** Accepted · 2026-09-17 · P63 · TASK-063
+**Status** Accepted · 2026-09-17 · P63 · TASK-063. **The renderer is superseded** (2026-12-26, TASK-302, PRD §12
+q1505): the phone plays the website's own arena in an offline web view; the one projection still holds.
 **References** PRD RPS-2 · RPS-3 · RPS-5 · RPS-6 · PDD §9.2 · PDD §9.3 · PDD §12 · PDD §18 · PDD §21
 (`rps.render_mode`) · ADR-012 §5 (the design system's game layer) · ADR-066 (the RPS domain) · ADR-067
 (the room is a view) · ADR-070 (the web arena) · PRD §12 q351–q353, q355–q358

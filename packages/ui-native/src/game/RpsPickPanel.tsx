@@ -21,6 +21,11 @@ export interface RpsPickPanelProps {
   /** Haptic and sound hooks. Props, so this package causes no side effects. */
   onHaptic?: (feedback: RpsFeedback) => void;
   onSound?: (feedback: RpsFeedback) => void;
+  /**
+   * Told which tile this player is on before they commit, `null` when a new
+   * cycle clears it, so an arena can draw it. Local intent: never sent on.
+   */
+  onPick?: (pick: RpsHandKind | null) => void;
   /** The tile size. The 2D arena draws 100; a scene with its own hands can go smaller. */
   tileSize?: number;
   style?: StyleProp<ViewStyle>;
@@ -54,6 +59,7 @@ export function RpsPickPanel({
   emotes,
   onHaptic,
   onSound,
+  onPick,
   tileSize = TILE,
   style,
   testID,
@@ -76,6 +82,14 @@ export function RpsPickPanel({
       setPick(null);
     }
   }, [cycle]);
+
+  const tellPick = useRef(onPick);
+  useEffect(() => {
+    tellPick.current = onPick;
+  });
+  useEffect(() => {
+    tellPick.current?.(pick);
+  }, [pick]);
 
   const committed = state.myCommit !== 'none';
 

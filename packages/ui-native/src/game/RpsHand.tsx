@@ -37,8 +37,8 @@ const HAND_COLOR = {
  *
  * This is what `rps.render_mode = "2d"` renders (PDD §9.3, `rps.render_mode`
  * from PDD §21): three tiles, a `CountdownRing` and a Lock button. The 3D mode
- * is a React Three Fiber scene over `expo-gl`, with these same colours; the
- * fallback exists so a low-end device, a GL failure or an accessibility
+ * draws an arena behind these same tiles; the
+ * fallback exists so a low-end device, an arena that will not draw or an accessibility
  * preference never blocks a game that money depends on.
  *
  * **The tile never decides anything.** Selecting one is a local intent; the

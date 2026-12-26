@@ -1,38 +1,29 @@
 /**
  * The 3D arena — what `rps.render_mode = "3d"` draws on a phone (PDD §9.3;
- * P63 · TASK-063).
+ * P63 · TASK-063; the hall, the crowd and the bout, TASK-302, PRD §12 q1505).
  *
- * A GL view behind the same controls the 2D arena uses (`RpsPickPanel` from
- * `@jeiger/ui-native`), so a pick is made with the same tiles, the same
- * Commit button and the same test ids whatever is drawn. The GL view is
- * hidden from the accessibility tree: what VoiceOver and TalkBack get is the
- * panel, the HUD and one polite sentence describing the scene, because a GL
- * context has no accessible tree.
+ * `FaceOff` over the same controls the 2D arena uses (`RpsPickPanel` from
+ * `@jeiger/ui-native`), so a pick is made with the same tiles, the same Commit
+ * button and the same test ids whatever is drawn. The arena is hidden from the
+ * accessibility tree: what VoiceOver and TalkBack get is the panel, the HUD
+ * and one polite sentence describing the scene.
  *
- * ## When the device cannot draw it
- *
- * `expo-gl` throws from `onContextCreate` on a device or emulator with no
- * usable GL, and React Three Fiber's `Canvas` surfaces that as a render
- * error. `SceneBoundary` catches it and tells the arena through
+ * Until TASK-302 the room was a React Three Fiber scene over `expo-gl`, which
+ * no Android device ever drew (PRD §12 q441). It is now the website's own
+ * arena in a web view. A device that cannot draw that either says so through
  * `onUnavailable`, which switches the screen to the 2D arena — the "low-end
- * devices fall back to 2D" half of PDD §9.3, as a fact the device reported
- * rather than a heuristic (PRD §12 q353).
- *
- * ## The GL stack is loaded when the scene is drawn, not when the app starts
- *
- * P73's first device run found that evaluating `@react-three/fiber/native`
- * throws on Android ("undefined is not a function", PRD §12 q441). Expo
- * Router evaluates every route module at startup, so a static import made
- * that throw a startup crash of the **whole app** — no screen, not only no
- * arena — which `expo export` (it bundles, it does not run) could not show.
- * The scene is therefore `require`d inside `SceneBoundary`: a module that
- * fails to evaluate is one more "this device cannot draw it", and the arena
- * falls back to 2D exactly as it does for a GL context that will not open.
+ * devices fall back to 2D" half of PDD §9.3, as a fact the device reported.
  */
 
-import { Component, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Text, View } from 'react-native';
-import type { RpsClientMessage, RpsViewState, ScenePose } from '@jeiger/contracts';
+import {
+  newestCycle,
+  type RpsClientMessage,
+  type RpsHandKind,
+  type RpsViewState,
+  type ScenePose,
+} from '@jeiger/contracts';
 import {
   CountdownRing,
   RpsPickPanel,
@@ -41,60 +32,14 @@ import {
   type RpsMessageComposer,
 } from '@jeiger/ui-native';
 
-import type { ArenaPalette } from '@/lib/game/cosmetics';
-import { FaceOff } from '@/components/play/FaceOff';
-
-interface SceneModules {
-  readonly Canvas: ComponentType<Record<string, unknown>>;
-  readonly RpsScene: ComponentType<{ pose: ScenePose; palette: ArenaPalette }>;
-}
-
-let loaded: SceneModules | Error | undefined;
-
-/**
- * The R3F canvas and the scene, evaluated on first use and remembered —
- * including a failure, so a device that cannot load them is asked once.
- */
-function sceneModules(): SceneModules {
-  if (loaded === undefined) {
-    try {
-      /* oxlint-disable-next-line typescript/no-require-imports -- deferred on purpose; see the header */
-      const fiber = require('@react-three/fiber/native') as { Canvas: SceneModules['Canvas'] };
-      /* oxlint-disable-next-line typescript/no-require-imports -- the scene imports R3F too */
-      const scene = require('@/components/play/RpsScene') as { RpsScene: SceneModules['RpsScene'] };
-      loaded = { Canvas: fiber.Canvas, RpsScene: scene.RpsScene };
-    } catch (error) {
-      loaded = error instanceof Error ? error : new Error(String(error));
-    }
-  }
-  if (loaded instanceof Error) throw loaded;
-  return loaded;
-}
-
-/** The canvas and scene, drawn from the deferred modules (throws into `SceneBoundary`). */
-function Scene({ pose, palette }: { pose: ScenePose; palette: ArenaPalette }) {
-  const { Canvas, RpsScene } = sceneModules();
-  return (
-    <Canvas
-      style={{ flex: 1 }}
-      // Nothing in the scene moves between poses (the hands are `FaceOff`), so
-      // it renders on demand: one frame per pose (TASK-155).
-      frameloop="demand"
-      camera={CAMERA}
-      onCreated={({ camera }: { camera: { lookAt: (x: number, y: number, z: number) => void } }) =>
-        camera.lookAt(0, 0.8, 0)
-      }
-    >
-      <RpsScene pose={pose} palette={palette} />
-    </Canvas>
-  );
-}
+import type { ArenaScene } from '@/lib/game/cosmetics';
+import { FaceOff, type FaceOffStage } from '@/components/play/FaceOff';
 
 export interface RpsArena3DProps {
   readonly state: RpsViewState;
   readonly pose: ScenePose;
-  readonly palette: ArenaPalette;
-  readonly reducedMotion: boolean;
+  /** What the arena and each seat are painted with. */
+  readonly scene: ArenaScene;
   readonly cycleSeconds: number;
   readonly now: number;
   readonly compose: RpsMessageComposer;
@@ -103,44 +48,17 @@ export interface RpsArena3DProps {
   readonly onHaptic?: (feedback: RpsFeedback) => void;
   readonly onSound?: (feedback: RpsFeedback) => void;
   readonly onUnavailable: () => void;
+  /** Told each stage of a round, so the screen can keep the score until it is seen. */
+  readonly onStage?: (stage: FaceOffStage) => void;
   /** The polite sentence a screen reader gets in place of the scene. */
   readonly description: string;
   readonly testID?: string;
 }
 
-interface BoundaryProps {
-  readonly onUnavailable: () => void;
-  readonly children: ReactNode;
-}
-
-/** Turns a GL failure into a fallback rather than a red screen. */
-class SceneBoundary extends Component<BoundaryProps, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError(): { failed: boolean } {
-    return { failed: true };
-  }
-
-  override componentDidCatch(error: Error, _info: ErrorInfo): void {
-    // The stack, not only the message: a module that fails to evaluate names
-    // itself only there (q441).
-    console.warn('The 3D arena could not be drawn on this device; showing 2D.', error.stack);
-    this.props.onUnavailable();
-  }
-
-  override render(): ReactNode {
-    return this.state.failed ? null : this.props.children;
-  }
-}
-
-/** The camera the web scene uses, so both arenas frame the hands alike. */
-const CAMERA = { position: [0, 3.4, 6.8] as [number, number, number], fov: 42, near: 0.1, far: 50 };
-
 export function RpsArena3D({
   state,
   pose,
-  palette,
-  reducedMotion,
+  scene,
   cycleSeconds,
   now,
   compose,
@@ -149,10 +67,14 @@ export function RpsArena3D({
   onHaptic,
   onSound,
   onUnavailable,
+  onStage,
   description,
   testID,
 }: RpsArena3DProps) {
   const theme = useTheme();
+  // The tile this viewer is on, so their character becomes it. It stays on this
+  // phone: only the Commit's hash is ever sent, and once sealed it is a fist.
+  const [picked, setPicked] = useState<RpsHandKind | null>(null);
   const remaining =
     state.closesAt === null
       ? null
@@ -165,17 +87,17 @@ export function RpsArena3D({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <SceneBoundary onUnavailable={onUnavailable}>
-          <Scene pose={pose} palette={palette} />
-        </SceneBoundary>
-
-        {/* The hands (TASK-155): two characters over the scene, keyed to the
-            newest decided cycle — `cycles` keeps the one that ended the match. */}
         <FaceOff
           pose={pose}
-          palette={palette}
-          result={state.cycles?.at(-1) ?? state.lastCycleResult}
-          reducedMotion={reducedMotion}
+          skin={scene.skin}
+          hands={scene.hands}
+          result={newestCycle(state)}
+          picked={state.phase === 'commit' && state.myCommit === 'none' ? picked : null}
+          armed={
+            (state.phase === 'commit' && state.myCommit === 'committed') || state.phase === 'reveal'
+          }
+          onStage={onStage}
+          onUnavailable={onUnavailable}
           testID={`${testID ?? 'rps'}-face-off`}
         />
 
@@ -183,11 +105,11 @@ export function RpsArena3D({
           <CountdownRing
             total={cycleSeconds}
             remaining={remaining}
-            size={theme.control.xl * 2}
-            stroke={6}
+            size={theme.control.xl + theme.space[4]}
+            stroke={4}
             label="to commit"
             announce="left to commit your pick"
-            style={{ position: 'absolute', right: theme.space[3], bottom: theme.space[3] }}
+            style={{ position: 'absolute', right: theme.space[3], top: theme.space[3] }}
             testID={`${testID ?? 'rps'}-ring`}
           />
         ) : null}
@@ -214,6 +136,7 @@ export function RpsArena3D({
           emotes={emotes}
           onHaptic={onHaptic}
           onSound={onSound}
+          onPick={setPicked}
           tileSize={theme.control.xl + theme.space[4]}
           testID={testID}
         />

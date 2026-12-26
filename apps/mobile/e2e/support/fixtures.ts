@@ -1056,10 +1056,8 @@ export async function cycleWhere(
 /**
  * `rps.render_mode = '2d'` for a Detox run of the arena (P75).
  *
- * The 3D arena cannot load on the Android emulator (PRD §12 q441: the
- * `@react-three/fiber/native` require yields `undefined`); the arena's error
- * boundary falls back to 2D, but the development LogBox still raises a
- * full-screen "Render Error" over it, which Detox cannot see past. The pick
+ * The 3D arena holds a result back for eleven seconds of fight (TASK-302), which
+ * this journey has no use for, and its page has no test ids. The pick
  * panel is one tree in both modes (P63), so the §7.1 journey is the same
  * journey in 2D — asked the way an administrator would, through the platform's
  * own rule. `restoreRenderMode` removes the row.

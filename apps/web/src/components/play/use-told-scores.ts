@@ -12,16 +12,15 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { RpsViewState } from '@jeiger/contracts';
+import { newestCycle, toldScores, type RpsViewState, type ToldState } from '@jeiger/contracts';
 
 import type { FaceOffStage } from '@/components/play/face-off';
 
 export function useToldScores(
-  state: Pick<RpsViewState, 'scores' | 'cycles' | 'lastCycleResult'>,
+  state: ToldState,
   holding: boolean,
 ): { readonly scores: RpsViewState['scores']; readonly onStage: (stage: FaceOffStage) => void } {
-  const newest = state.cycles?.at(-1) ?? state.lastCycleResult;
-  const cycleNo = newest?.cycleNo ?? 0;
+  const cycleNo = newestCycle(state)?.cycleNo ?? 0;
   // A cycle already decided when the page opened is not replayed, so it is told.
   const [told, setTold] = useState(cycleNo);
   if (!holding && told !== cycleNo) setTold(cycleNo);
@@ -33,13 +32,5 @@ export function useToldScores(
     [cycleNo],
   );
 
-  const { me, opponent } = state.scores;
-  if (!holding || cycleNo <= told) return { scores: state.scores, onStage };
-  return {
-    scores: {
-      me: Math.max(0, me - (newest?.outcome === 'win' ? 1 : 0)),
-      opponent: Math.max(0, opponent - (newest?.outcome === 'loss' ? 1 : 0)),
-    },
-    onStage,
-  };
+  return { scores: holding ? toldScores(state, told) : state.scores, onStage };
 }

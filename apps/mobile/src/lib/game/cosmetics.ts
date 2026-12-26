@@ -8,19 +8,16 @@
  * `arena_theme` is the floor, grid and accent; a `skin` is the glow — the ring
  * and the lit joints; nothing changes a hand's shape (the P12b rule).
  *
- * ## The default arena is the theme's; a catalogue arena is its own
+ * ## The default arena is the arena's own
  *
- * ADR-012 keeps literal colours out of this app so every screen follows the
- * light and dark themes, and P63 drew all three stub arenas as theme tokens.
- * A catalogue item is different: its colours are **data** an administrator
+ * The free arena and the default glow are drawn from the design tokens inside
+ * the arena page (TASK-302), so nothing is named for them here: a glow nobody
+ * equipped is `null`. A catalogue item's colours are **data** an administrator
  * chose (`#rrggbb`, checked by the compliance guard's asset schema), not a
- * literal in the source, and drawing them is the item. So the free default
- * arena and the default glow stay theme tokens — the arena everybody sees
- * still follows the theme — and an equipped arena or skin paints the
- * catalogue's colours (PRD §12 q1023).
+ * literal in the source, and drawing them is the item (PRD §12 q1023).
  *
  * Without a catalogue read the lookup knows only the seeded defaults, so the
- * arena draws the theme's arena and offers the four free emotes.
+ * arena is the default one and offers the four free emotes.
  */
 
 import {
@@ -30,25 +27,12 @@ import {
   type CosmeticItem,
   type CosmeticsLookup,
   type EmoteLook,
+  type PhoneArenaScene,
   type RpsViewState,
 } from '@jeiger/contracts';
-import type { Theme } from '@jeiger/ui-native';
 
-/** What the scene paints with, resolved against the theme and the catalogue. */
-export interface ArenaPalette {
-  readonly floor: string;
-  readonly grid: string;
-  /** The ring: the viewer's own glow. */
-  readonly glow: string;
-  readonly accent: string;
-  /** The ring in its last tenth. */
-  readonly danger: string;
-  /** An unlit hand, and a losing one. */
-  readonly hand: string;
-  readonly dim: string;
-  /** Each hand's lit colour: its seat's skin, or the arena's own glow. */
-  readonly hands: { readonly me: string; readonly opponent: string };
-}
+/** What the arena paints with: the room's theme and each seat's glow. */
+export type ArenaScene = Pick<PhoneArenaScene, 'skin' | 'hands'>;
 
 export interface ArenaCosmetics {
   readonly lookup: CosmeticsLookup;
@@ -65,22 +49,20 @@ export function arenaCosmeticsOf(
   return { lookup, emotes: sendableEmotes(lookup, emoteIds ?? undefined) };
 }
 
-export function arenaPalette(
-  lookup: CosmeticsLookup,
-  skins: RpsViewState['skins'],
-  theme: Theme,
-): ArenaPalette {
-  const arena = skins.arena === DEFAULT_ARENA_SKIN_ID ? undefined : lookup.arena(skins.arena);
-  const glowOf = (sku: string | null): string => lookup.glow(sku) ?? theme.colors.brand;
-  const mine = glowOf(skins.glow?.me ?? null);
+/** An arena or a glow this catalogue does not know is the default one. */
+export function arenaScene(lookup: CosmeticsLookup, skins: RpsViewState['skins']): ArenaScene {
+  const arena = lookup.arena(skins.arena) ?? lookup.arena(DEFAULT_ARENA_SKIN_ID)!;
+  const glowOf = (sku: string | null | undefined): string | null =>
+    lookup.glow(sku ?? null) ?? null;
+  const mine = glowOf(skins.glow?.me);
   return {
-    floor: arena?.floor ?? theme.colors.canvas,
-    grid: arena?.grid ?? theme.colors.borderStrong,
-    accent: arena?.accent ?? theme.colors.uv,
-    glow: mine,
-    danger: theme.colors.danger,
-    hand: theme.colors.foreground,
-    dim: theme.colors.foregroundSubtle,
-    hands: { me: mine, opponent: glowOf(skins.glow?.opponent ?? null) },
+    skin: {
+      id: arena.sku,
+      floor: arena.floor,
+      grid: arena.grid,
+      accent: arena.accent,
+      glow: mine,
+    },
+    hands: { me: mine, opponent: glowOf(skins.glow?.opponent) },
   };
 }

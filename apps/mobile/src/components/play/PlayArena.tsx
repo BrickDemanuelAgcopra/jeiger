@@ -32,8 +32,8 @@
  * `rules.renderMode` (`rps.render_mode`) says what the platform wants; the
  * device may still say no. `chooseRenderMode` in the contracts draws 2D when
  * the rule says so, when the viewer asked the OS for reduced motion (WCAG
- * 2.3.3 — a scene that idles and tweens is motion), when `expo-gl` could not
- * make a context, or when the viewer chose it (a remembered preference, not a
+ * 2.3.3 — a scene that idles and tweens is motion), when the arena could
+ * not be drawn, or when the viewer chose it (a remembered preference, not a
  * rule). PRD §12 q353.
  */
 
@@ -60,7 +60,6 @@ import {
   type RpsRoomMatchDecided,
   type RpsRoomResolvedCycle,
   type RpsViewState,
-  REVEAL_HOLD_MS,
 } from '@jeiger/contracts';
 import {
   Button,
@@ -77,9 +76,11 @@ import {
   type RpsMessageComposer,
 } from '@jeiger/ui-native';
 
+import { ROUND_HOLD_MS } from '@/components/play/FaceOff';
 import { RpsArena3D } from '@/components/play/RpsArena3D';
 import { RpsPaymentSheet } from '@/components/play/RpsPaymentSheet';
 import { useRpsRoom, type UseRpsRoomOptions } from '@/components/play/use-rps-room';
+import { useToldScores } from '@/components/play/use-told-scores';
 import { describeError } from '@/lib/api/describe';
 import { commitPick, revealPick, roomToken } from '@/lib/api/games';
 import { commitHash, newNonce } from '@/lib/game/commitment';
@@ -92,7 +93,7 @@ import {
   type SealedPick,
 } from '@/lib/game/nonce-store';
 import { definePreference } from '@/lib/game/preferences';
-import { arenaCosmeticsOf, arenaPalette } from '@/lib/game/cosmetics';
+import { arenaCosmeticsOf, arenaScene } from '@/lib/game/cosmetics';
 
 export interface PlayArenaProps {
   readonly game: GameView;
@@ -226,18 +227,31 @@ export function PlayArena({
   // live screen opens the sheet when the room announces the decision.
   const [sheetOpen, setSheetOpen] = useState(game.outcome !== undefined);
   /*
-   * TASK-155: in the 3D arena the characters pump and shoot before the result
-   * is told (`FaceOff`), so the sheet waits out the shot instead of covering
-   * it. The 2D arena and reduced motion open it at once. `sheetHold` is set
+   * TASK-302: in the 3D arena the two signs fight before anybody wins, so the
+   * sheet and its cue wait the round out instead of giving it away. The 2D
+   * arena, which is also reduced motion's, tells it at once. `sheetHold` is set
    * below, once the arena is chosen; the room's handler reads it via the ref.
    */
   const sheetHold = useRef(0);
   const sheetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const openSheet = useCallback((): void => {
-    clearTimeout(sheetTimer.current);
-    if (sheetHold.current === 0) setSheetOpen(true);
-    else sheetTimer.current = setTimeout(() => setSheetOpen(true), sheetHold.current);
-  }, []);
+  const [sheetPending, setSheetPending] = useState(false);
+  const openSheet = useCallback(
+    (cue: SoundCue): void => {
+      clearTimeout(sheetTimer.current);
+      const open = (): void => {
+        setSheetPending(false);
+        setSheetOpen(true);
+        play(cue);
+      };
+      if (sheetHold.current === 0) {
+        open();
+        return;
+      }
+      setSheetPending(true);
+      sheetTimer.current = setTimeout(open, sheetHold.current);
+    },
+    [play],
+  );
   useEffect(() => () => clearTimeout(sheetTimer.current), []);
   const [emoteShown, setEmoteShown] = useState<{ id: string; at: number } | null>(null);
 
@@ -248,14 +262,13 @@ export function PlayArena({
           const cycle = RpsRoomResolvedCycleSchema.safeParse(payload);
           if (!cycle.success) return;
           setAnnounced(cycle.data);
-          openSheet();
           const mine = cycleResultFor(seat, {
             cycleNo: cycle.data.cycleNo,
             challengerPick: cycle.data.challengerPick,
             challengeePick: cycle.data.challengeePick,
             resolution: toResolution(cycle.data),
           });
-          play(mine.outcome === 'win' ? 'win' : mine.outcome === 'loss' ? 'loss' : 'draw');
+          openSheet(mine.outcome === 'win' ? 'win' : mine.outcome === 'loss' ? 'loss' : 'draw');
           return;
         }
         case 'match_decided': {
@@ -263,8 +276,7 @@ export function PlayArena({
           if (!match.success) return;
           setAnnounced(null);
           setDecided(match.data);
-          openSheet();
-          play(match.data.winner === seat ? 'win' : 'loss');
+          openSheet(match.data.winner === seat ? 'win' : 'loss');
           return;
         }
         case 'emote': {
@@ -332,8 +344,8 @@ export function PlayArena({
   });
   const onUnavailable = useCallback(() => setGlUnavailable(true), []);
   useEffect(() => {
-    sheetHold.current = renderMode === '3d' && !reducedMotion ? REVEAL_HOLD_MS : 0;
-  }, [renderMode, reducedMotion]);
+    sheetHold.current = renderMode === '3d' ? ROUND_HOLD_MS : 0;
+  }, [renderMode]);
 
   /* --------------------------------------------------------- the seal */
   const cycleNo = room.snapshot?.cycleNo ?? game.currentCycle?.cycleNo ?? 0;
@@ -387,10 +399,10 @@ export function PlayArena({
     () => poseFor(view, cycleSeconds, now, localPick),
     [view, cycleSeconds, now, localPick],
   );
-  const palette = useMemo(
-    () => arenaPalette(lookup, view.skins, theme),
-    [lookup, view.skins, theme],
-  );
+  const scene = useMemo(() => arenaScene(lookup, view.skins), [lookup, view.skins]);
+  // What is on screen never runs ahead of the fight (PRD §12 q1502).
+  const told = useToldScores(view, renderMode === '3d');
+  const shown = useMemo(() => ({ ...view, scores: told.scores }), [view, told.scores]);
 
   /* --------------------------------------------------------- the moves */
   const compose: RpsMessageComposer = useCallback(
@@ -510,6 +522,11 @@ export function PlayArena({
       <View testID={`rps-room-${room.status}`} />
       <View testID={`rps-mode-${renderMode}`} />
 
+      {/* Above the 3D arena rather than over it: the crowd is behind the fighters' heads. */}
+      {!terminal && renderMode === '3d' ? (
+        <RpsHud bar state={shown} reminders={game.rules.reminders} actions={hudActions} />
+      ) : null}
+
       {terminal ? (
         <RpsFallbackNotice
           state={view}
@@ -526,8 +543,7 @@ export function PlayArena({
         <RpsArena3D
           state={view}
           pose={pose}
-          palette={palette}
-          reducedMotion={reducedMotion}
+          scene={scene}
           cycleSeconds={cycleSeconds}
           now={now}
           compose={compose}
@@ -536,7 +552,8 @@ export function PlayArena({
           onHaptic={play}
           onSound={play}
           onUnavailable={onUnavailable}
-          description={describeScene(view)}
+          onStage={told.onStage}
+          description={describeScene(shown)}
           testID="rps"
         />
       ) : (
@@ -554,7 +571,7 @@ export function PlayArena({
         />
       )}
 
-      {!terminal ? (
+      {!terminal && renderMode === '2d' ? (
         <RpsHud state={view} reminders={game.rules.reminders} actions={hudActions} />
       ) : null}
 
@@ -598,7 +615,7 @@ export function PlayArena({
         </Text>
       ) : null}
 
-      {view.phase === 'match_result' && view.victory !== undefined ? (
+      {view.phase === 'match_result' && view.victory !== undefined && !told.telling ? (
         <RpsVictoryBurst
           animation={view.victory}
           reducedMotion={reducedMotion}
@@ -658,7 +675,7 @@ export function PlayArena({
         >
           <RpsPaymentSheet
             view={payment}
-            suppressed={sheetPhase && sheetOpen}
+            suppressed={sheetPending || (sheetPhase && sheetOpen)}
             onChanged={(next) => onPaymentChanged?.(next)}
           />
         </View>
