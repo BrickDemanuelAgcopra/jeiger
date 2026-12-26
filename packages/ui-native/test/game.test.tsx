@@ -136,7 +136,10 @@ describe('RpsHand', () => {
   it('takes each hand colour from the RPS tokens', async () => {
     const theme = makeTheme('dark');
     await renderThemed(<RpsHand kind="scissors" />);
-    expect(JSON.stringify(screen.toJSON())).toContain(theme.colors.rpsScissors);
+    // The glove is shaded, so its colour is a gradient stop, which
+    // react-native-svg carries as a signed ARGB integer rather than a string.
+    const argb = (0xff << 24) | Number.parseInt(theme.colors.rpsScissors.slice(1), 16);
+    expect(JSON.stringify(screen.toJSON())).toContain(String(argb));
   });
 
   it('labels itself with the hand by default and takes an override', async () => {
