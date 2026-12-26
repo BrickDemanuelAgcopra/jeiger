@@ -1232,6 +1232,7 @@ describe('venue bookings', () => {
       };
       const offers = {
         externalBookingUrl: async () => null,
+        courtRules: async () => [],
         instantOffer: async () => ({ instantBook: true, minNoticeHours: 0, tier: 'verified' }),
         courtPrice: async () => ({
           unitPriceMinor: terms.baseMinor,

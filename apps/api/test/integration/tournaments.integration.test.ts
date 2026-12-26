@@ -2881,7 +2881,13 @@ describe('tournaments (TASK-244b, TASK-244i)', () => {
     // The business module's sheet service, its reads of the listing stubbed as in the tee-sheet suite.
     const sheets = new TeeSheetsService(
       dataSource,
-      { findById: async () => ({ id: business, venuePricing: { currency: 'USD' } }) } as never,
+      {
+        findById: async () => ({
+          id: business,
+          status: 'published',
+          venuePricing: { currency: 'USD' },
+        }),
+      } as never,
       { get: async () => ({ name: 'Golf course', bookingModel: 'places' }) } as never,
       { timezoneOf: async () => 'UTC' } as never,
       { isOn: async () => true } as never,

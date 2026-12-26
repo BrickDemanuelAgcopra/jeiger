@@ -64,7 +64,13 @@ describe('tee sheets: the turn and two-tee starts (TASK-243j/k)', () => {
     await dataSource.initialize();
     sheets = new TeeSheetsService(
       dataSource,
-      { findById: async () => ({ id: BUSINESS, venuePricing: { currency: 'GBP' } }) } as never,
+      {
+        findById: async () => ({
+          id: BUSINESS,
+          status: 'published',
+          venuePricing: { currency: 'GBP' },
+        }),
+      } as never,
       { get: async () => ({ name: 'Golf course', bookingModel: 'places' }) } as never,
       { timezoneOf: async () => 'UTC' } as never,
       { isOn: async () => true } as never,

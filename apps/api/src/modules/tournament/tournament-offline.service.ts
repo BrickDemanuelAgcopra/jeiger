@@ -159,7 +159,7 @@ export class TournamentOfflineScoreService {
     now: Date,
   ): Promise<TournamentOfflineScoreResult> {
     const seen = await this.scores.scoreByClientId(this.scores.pool, item.clientId);
-    if (seen !== null) return this.answerSeen(actor, tournamentId, item, seen);
+    if (seen !== null) return this.answerSeen(actor, tournamentId, item, seen, now);
     // Written by `decide` inside the transaction (a holder, so the compiler sees the writes).
     const decision: { verdict: OfflineScoreVerdict | null; duplicate: boolean } = {
       verdict: null,
@@ -198,7 +198,7 @@ export class TournamentOfflineScoreService {
       );
       if (decision.duplicate) {
         const raced = await this.scores.scoreByClientId(this.scores.pool, item.clientId);
-        if (raced !== null) return this.answerSeen(actor, tournamentId, item, raced);
+        if (raced !== null) return this.answerSeen(actor, tournamentId, item, raced, now);
       }
       const decided: OfflineScoreVerdict = decision.verdict ?? { kind: 'apply' };
       return {
@@ -226,6 +226,7 @@ export class TournamentOfflineScoreService {
     tournamentId: string,
     item: TournamentOfflineScoreItem,
     seen: OfflineScoreRow,
+    now: Date,
   ): Promise<TournamentOfflineScoreResult> {
     if (seen.userId !== actor.userId || seen.tournamentId !== tournamentId) {
       return {
@@ -238,7 +239,7 @@ export class TournamentOfflineScoreService {
     }
     let match: TournamentOfflineScoreResult['match'] = null;
     try {
-      match = await this.matchService.matchView(actor, tournamentId, seen.matchId);
+      match = await this.matchService.matchView(actor, tournamentId, seen.matchId, now);
     } catch (error) {
       if (!(error instanceof TournamentRejectedError)) throw error;
     }
