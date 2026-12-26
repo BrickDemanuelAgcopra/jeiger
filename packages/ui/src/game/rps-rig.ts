@@ -13,7 +13,13 @@
  * motion, where the drawing's own pose already reads.
  */
 
-import type { RpsHandKind } from '@jeiger/contracts';
+import {
+  fingerShape,
+  palmPath,
+  RPS_HAND_POSE,
+  thumbTransform,
+  type RpsHandKind,
+} from '@jeiger/contracts';
 
 import {
   BOUT_CLINCH_S,
@@ -25,7 +31,7 @@ import {
   type RpsBlow,
 } from './rps-bout.js';
 import { RPS_FACE, type RpsFacePart, type RpsCharacterMood } from './rps-character.js';
-import { fingerShape, palmPath, RPS_HAND_POSE, RPS_SKIN, thumbTransform } from './rps-hand-pose.js';
+import { RPS_SKIN } from './rps-hand-pose.js';
 
 export type RpsRigAct =
   /** Standing about; an arena seat now and then does its sign's own hello. */

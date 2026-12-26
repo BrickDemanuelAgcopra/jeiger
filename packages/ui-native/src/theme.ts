@@ -855,12 +855,6 @@ export const scrim = Object.freeze({
 });
 
 /**
- * The extruded shadow face under an RPS tile — again theme-independent, because
- * the tile is lit by the arena, not by the surface it sits on.
- */
-export const tileShadowFace = 'rgba(0, 0, 0, 0.45)';
-
-/**
  * The two colours a QR code is drawn in (`RSVP-3`; P86c).
  *
  * Theme-independent for a stronger reason than the scrim's: this is not a
@@ -905,7 +899,6 @@ export interface Theme {
   masonry: typeof masonry;
   fonts: typeof fonts;
   scrim: typeof scrim;
-  tileShadowFace: typeof tileShadowFace;
 }
 
 const THEMES: Readonly<Record<ThemeName, Theme>> = Object.freeze({
@@ -926,7 +919,6 @@ const THEMES: Readonly<Record<ThemeName, Theme>> = Object.freeze({
     masonry,
     fonts,
     scrim,
-    tileShadowFace,
   }),
   light: Object.freeze({
     name: 'light',
@@ -945,7 +937,6 @@ const THEMES: Readonly<Record<ThemeName, Theme>> = Object.freeze({
     masonry,
     fonts,
     scrim,
-    tileShadowFace,
   }),
 });
 

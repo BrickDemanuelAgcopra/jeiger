@@ -1,8 +1,9 @@
-import type { RpsClientMessage } from '@jeiger/contracts';
+import { RPS_SKIN_STEPS, type RpsClientMessage } from '@jeiger/contracts';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { cycleOpen, committedWaiting, revealPending, revealed } from '../src/fixtures/rps';
 import { RpsPickPanel } from '../src/game/RpsPickPanel';
+import { makeTheme } from '../src/theme';
 import { THEMES, renderThemed } from './helpers';
 
 /**
@@ -164,6 +165,15 @@ describe('the pick tiles are characters (TASK-155, PRD §12 q1251)', () => {
     expect(state('scissors', 'asleep', 'doze')).not.toBeNull();
     expect(screen.queryByTestId('rps-tile-paper-burst', HIDDEN)).not.toBeNull();
     expect(screen.queryByTestId('rps-tile-rock-burst', HIDDEN)).toBeNull();
+  });
+
+  it('finds a palette colour for every step the shared glove is painted with (TASK-297)', () => {
+    const { palette } = makeTheme('dark');
+    for (const skin of Object.values(RPS_SKIN_STEPS)) {
+      for (const name of Object.values(skin)) {
+        expect(palette).toHaveProperty(name.replace('-', ''), expect.stringMatching(/^#/u));
+      }
+    }
   });
 
   it('hops and laughs while pressed', async () => {

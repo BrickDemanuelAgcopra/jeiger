@@ -54,7 +54,6 @@ export {
   scrim,
   shadows,
   space,
-  tileShadowFace,
   type,
   type ColorName,
   type Colors,

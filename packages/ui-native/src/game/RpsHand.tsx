@@ -1,5 +1,14 @@
 import { useState } from 'react';
-import { Animated, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useTheme } from '../ThemeProvider';
 import { RpsBurst, RpsCharacter } from './RpsCharacter';
@@ -32,6 +41,9 @@ const HAND_COLOR = {
   scissors: 'rpsScissors',
 } as const;
 
+/** A chosen tile's edge, in its sign's colour. */
+const EDGE = { rock: 'ember300', paper: 'bone', scissors: 'uv300' } as const;
+
 /**
  * A pick tile for the 2D Rock-Paper-Scissors fallback.
  *
@@ -40,6 +52,10 @@ const HAND_COLOR = {
  * draws an arena behind these same tiles; the
  * fallback exists so a low-end device, an arena that will not draw or an accessibility
  * preference never blocks a game that money depends on.
+ *
+ * One dark face with a hairline edge, lit faintly from above in its sign's
+ * colour; chosen, the edge and a glow say so. The web's tile (`rps-hand.tsx`),
+ * with the same character standing in it (TASK-297).
  *
  * **The tile never decides anything.** Selecting one is a local intent; the
  * commit-reveal handshake and the result are the server's (CLAUDE.md,
@@ -59,8 +75,7 @@ export function RpsHand({
 }: RpsHandProps) {
   const theme = useTheme();
   const color = theme.colors[HAND_COLOR[kind]];
-  const depth = Math.round(size * 0.1);
-  const corner = size * 0.22;
+  const corner = size * 0.24;
 
   const [scale] = useState(() => new Animated.Value(1));
   const [pressed, setPressed] = useState(false);
@@ -91,35 +106,10 @@ export function RpsHand({
         press(1);
         setPressed(false);
       }}
-      style={[{ alignItems: 'center', gap: theme.space[2] + theme.space[1] / 2 }, style]}
+      // A chosen character stands in front of its neighbours.
+      style={[{ alignItems: 'center', gap: theme.space[2], zIndex: selected ? 1 : 0 }, style]}
     >
-      <Animated.View style={{ width: size + depth, height: size + depth, transform: [{ scale }] }}>
-        {/* Two offset slabs read as an extruded edge — the flat stand-in for
-            the 3D mode's actual geometry. */}
-        <View
-          style={{
-            position: 'absolute',
-            left: depth * 0.6,
-            top: depth,
-            width: size,
-            height: size,
-            borderRadius: corner,
-            backgroundColor: theme.tileShadowFace,
-          }}
-        />
-        <View
-          style={{
-            position: 'absolute',
-            left: depth * 0.4,
-            top: depth * 0.7,
-            width: size,
-            height: size,
-            borderRadius: corner,
-            backgroundColor: theme.colors.surface,
-            opacity: 0.55,
-          }}
-        />
-
+      <Animated.View style={{ width: size, height: size, transform: [{ scale }] }}>
         <View
           style={[
             {
@@ -129,15 +119,19 @@ export function RpsHand({
               backgroundColor: hidden ? theme.colors.surfaceMuted : theme.colors.surface,
               alignItems: 'center',
               justifyContent: 'center',
-              borderWidth: selected ? 2 : 1,
-              borderColor: selected ? theme.palette.bone : theme.colors.borderStrong,
+              borderWidth: 1,
+              borderColor: hidden
+                ? theme.colors.borderStrong
+                : selected
+                  ? theme.palette[EDGE[kind]]
+                  : theme.colors.border,
               opacity: locked && !selected ? theme.opacity.disabled : 1,
             },
             selected
               ? kind === 'scissors'
                 ? theme.shadows.glowUv
                 : theme.shadows.glowEmber
-              : theme.shadows.lg,
+              : theme.shadows.md,
           ]}
         >
           {hidden ? (
@@ -148,18 +142,15 @@ export function RpsHand({
             <>
               {/* A tint of the hand's colour behind its character (a rock on a
                   solid rock square would vanish). */}
-              <View
-                style={{
-                  position: 'absolute',
-                  top: size * 0.06,
-                  left: size * 0.06,
-                  right: size * 0.06,
-                  bottom: size * 0.06,
-                  borderRadius: corner * 0.8,
-                  backgroundColor: color,
-                  opacity: 0.2,
-                }}
-              />
+              <Svg width={size - 2} height={size - 2} style={StyleSheet.absoluteFill}>
+                <Defs>
+                  <LinearGradient id="tint" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <Stop offset="0" stopColor={color} stopOpacity={0.25} />
+                    <Stop offset="1" stopColor={color} stopOpacity={0.05} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width={size - 2} height={size - 2} rx={corner - 1} fill="url(#tint)" />
+              </Svg>
               <RpsCharacter
                 kind={kind}
                 size={Math.round(size * 0.9)}
@@ -184,8 +175,9 @@ export function RpsHand({
       {caption === null ? null : (
         <Text
           style={{
-            ...theme.type.label,
-            color: selected ? theme.colors.foreground : theme.colors.foregroundSubtle,
+            ...theme.type.bodySm,
+            textTransform: 'capitalize',
+            color: selected ? theme.colors.foreground : theme.colors.foregroundMuted,
           }}
         >
           {caption}

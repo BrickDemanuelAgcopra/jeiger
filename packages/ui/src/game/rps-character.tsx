@@ -1,10 +1,18 @@
 'use client';
 
 import { useId, type ComponentProps, type CSSProperties } from 'react';
-import type { RpsHandKind } from '@jeiger/contracts';
+import {
+  fingerShape,
+  palmPath,
+  RPS_FINGER_ORDER,
+  RPS_GLOVE,
+  RPS_HAND_POSE,
+  thumbTransform,
+  type RpsHandKind,
+} from '@jeiger/contracts';
 
 import { cn } from '../lib/cn.js';
-import { fingerShape, palmPath, RPS_HAND_POSE, RPS_SKIN, thumbTransform } from './rps-hand-pose.js';
+import { RPS_SKIN } from './rps-hand-pose.js';
 
 /**
  * How the character looks right now. Each mood only swaps parts — eyes and
@@ -52,9 +60,6 @@ export const RPS_FACE: Readonly<Record<RpsCharacterMood, readonly RpsFacePart[]>
   dizzy: ['eyes-x', 'mouth-sad'],
 };
 
-/** A trainer's upper from the front, narrow at the ankle and widest at the toe. */
-const SHOE_BODY = 'M-18.5 2 C-19.5 -12 -13 -27 -7 -28 H7 C14 -27 21.5 -12 21.5 2 Z';
-
 const STAR_POINTS =
   'M0 -13 L3.6 -4.2 L13 -3.6 L5.8 2.4 L8.2 11.6 L0 6.4 L-8.2 11.6 L-5.8 2.4 L-13 -3.6 L-3.6 -4.2Z';
 
@@ -80,10 +85,10 @@ function Face({ mood }: { mood: RpsCharacterMood }) {
         ))}
       </g>
       <g data-part="eyes-happy" opacity={shown('eyes-happy')} {...line} strokeWidth={8}>
-        <path d="M84 156 Q98 134 112 156 M128 156 Q142 134 156 156" />
+        <path d={RPS_GLOVE.eyesHappy} />
       </g>
       <g data-part="eyes-shut" opacity={shown('eyes-shut')} {...line}>
-        <path d="M85 150 Q98 162 111 150 M129 150 Q142 162 155 150" />
+        <path d={RPS_GLOVE.eyesShut} />
       </g>
       <g data-part="eyes-x" opacity={shown('eyes-x')} {...line}>
         <path d="M88 139 L108 159 M108 139 L88 159 M132 139 L152 159 M152 139 L132 159" />
@@ -91,16 +96,13 @@ function Face({ mood }: { mood: RpsCharacterMood }) {
       <path
         data-part="mouth-smile"
         opacity={shown('mouth-smile')}
-        d="M107 178 Q120 191 133 178"
+        d={RPS_GLOVE.mouthSmile}
         {...line}
       />
       <g data-part="mouth-open" opacity={shown('mouth-open')}>
-        <path d="M98 173 Q120 178 142 173 Q142 204 120 204 Q98 204 98 173 Z" fill={INK} />
-        <path
-          d="M107 197 Q120 184 133 197 Q127 204 120 204 Q113 204 107 197Z"
-          fill="var(--color-ember-500)"
-        />
-        <path d="M104 175.5 Q120 179 136 175.5 L135 181 Q120 184 105 181 Z" fill={BONE} />
+        <path d={RPS_GLOVE.mouthOpen} fill={INK} />
+        <path d={RPS_GLOVE.tongueOut} fill="var(--color-ember-500)" />
+        <path d={RPS_GLOVE.teeth} fill={BONE} />
       </g>
       <path
         data-part="mouth-sad"
@@ -153,23 +155,14 @@ function Legs() {
           <g transform={x < 120 ? 'scale(-1 1)' : undefined}>
             {/* Sock, then the shoe's body with its far side in shade. */}
             <rect x={-10} y={-33} width={19} height={14} rx={4.5} fill={BONE} />
-            <path d={SHOE_BODY} fill="var(--c-shoe)" />
-            <path
-              d="M8 -26 C16 -22 22 -11 21.5 2 L13 2 C15 -9 13 -19 8 -26Z"
-              fill={INK}
-              opacity={0.2}
-            />
+            <path d={RPS_GLOVE.shoe} fill="var(--c-shoe)" />
+            <path d={RPS_GLOVE.shoeShade} fill={INK} opacity={0.2} />
             {/* The tongue, and two rows of laces across it. */}
-            <path d="M-6.5 -28 Q0 -31 6.5 -28 L7.5 -13 H-6.5 Z" fill={INK} opacity={0.24} />
+            <path d={RPS_GLOVE.tongue} fill={INK} opacity={0.24} />
+            <path d={RPS_GLOVE.laces} stroke={BONE} strokeWidth={3} strokeLinecap="round" />
+            <path d={RPS_GLOVE.toeCap} fill={BONE} />
             <path
-              d="M-7 -23 H7.5 M-7.5 -17.5 H8.5"
-              stroke={BONE}
-              strokeWidth={3}
-              strokeLinecap="round"
-            />
-            <path d="M-16 1 C-16 -9 -8 -13.5 2 -13.5 C12 -13.5 19.5 -9 19.5 1 Z" fill={BONE} />
-            <path
-              d="M-10 -5 Q-6.5 -9.5 -0.5 -10"
+              d={RPS_GLOVE.toeShine}
               fill="none"
               stroke="var(--c-shoe)"
               strokeWidth={2}
@@ -178,7 +171,7 @@ function Legs() {
             />
             <rect x={-21} y={-2} width={45} height={10} rx={5} fill={BONE} />
             <path
-              d="M-17 1.2 H20"
+              d={RPS_GLOVE.sole}
               stroke="var(--c-shoe)"
               strokeWidth={2}
               strokeLinecap="round"
@@ -190,9 +183,6 @@ function Legs() {
     </>
   );
 }
-
-/** The outer fingers sit behind the middle two. */
-const FINGER_ORDER = [0, 3, 1, 2] as const;
 
 /**
  * Rock, paper and scissors as cartoon gloves with a face, legs and trainers
@@ -254,7 +244,7 @@ export function RpsCharacter({
         </>
       )}
       <g data-part="body">
-        {FINGER_ORDER.map((i) => {
+        {RPS_FINGER_ORDER.map((i) => {
           const [extension, angle] = pose.fingers[i] ?? [0, 0];
           const shape = fingerShape(i, extension, angle);
           return (
@@ -282,7 +272,7 @@ export function RpsCharacter({
         <path data-part="palm" d={palmPath(0)} fill={`url(#${id}b)`} />
         <path
           data-part="rim"
-          d="M179 166 C178 200 156 216 124 217"
+          d={RPS_GLOVE.rim}
           fill="none"
           stroke="var(--c-hi)"
           strokeWidth={5}
@@ -291,7 +281,7 @@ export function RpsCharacter({
         />
         <path
           data-part="creases"
-          d="M89.5 104 v13 M120.5 102 v14 M151 104 v13"
+          d={RPS_GLOVE.creases}
           fill="none"
           stroke="var(--c-deep)"
           strokeWidth={4.5}

@@ -169,6 +169,7 @@ export * from './rps-room.js';
 export * from './rps-wire.js';
 export * from './rps-projection.js';
 export * from './rps-face-off.js';
+export * from './rps-hand-pose.js';
 export * from './rps-phone-arena.js';
 /* TASK-211 · `RPS-5`: the loser confirms before anybody pays (PRD §12 q1338). */
 export * from './rps-payment.js';

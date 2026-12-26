@@ -264,3 +264,7 @@ Loaded only when Claude works with files matching the paths above.
   closed schema in contracts. Bundle a constant out of `@jeiger/contracts` as plain data, or its every schema
   comes along. **Whatever names a winner waits for the show** (sound, haptic, score, victory animation, the
   who-pays sheet), not only the result card.
+- **A drawing two clients share is one table in contracts (`rps-hand-pose.ts`, TASK-303).** Poses, outlines and
+  palette **step names** live there; each client owns only its elements and how it resolves a step. A copied
+  drawing drifted within weeks. A native `Svg` clips at its box where the web's spills, so check the crop.
+  Animate by springing from the live value to an act's target, never by resetting a value to 0 between acts.

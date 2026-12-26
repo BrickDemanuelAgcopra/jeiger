@@ -253,7 +253,8 @@ export {
   type RpsCharacterMood,
   type RpsCharacterProps,
 } from './game/rps-character.js';
-export { RPS_HAND_POSE, RPS_SKIN, type RpsHandPose } from './game/rps-hand-pose.js';
+export { RPS_SKIN } from './game/rps-hand-pose.js';
+export { RPS_HAND_POSE, type RpsHandPose } from '@jeiger/contracts';
 export {
   FRAME_GAP_MS,
   RIG_BEAT_S,
