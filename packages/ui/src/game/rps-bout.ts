@@ -12,7 +12,7 @@
 
 export type Keys = readonly (readonly [at: number, value: number])[];
 
-export type RpsBlowMove = 'jab' | 'hook' | 'kick' | 'uppercut' | 'clash' | 'flying-kick';
+export type RpsBlowMove = 'jab' | 'hook' | 'kick' | 'uppercut' | 'clash' | 'leap';
 
 export interface RpsBlow {
   /** Seconds into the bout. */
@@ -199,7 +199,7 @@ export const RPS_MOVES: Readonly<Record<RpsBlowMove, RpsMove>> = {
     ],
     hit: { x: -28, lean: -20, squash: 0.22, height: 150 },
   },
-  'flying-kick': {
+  leap: {
     lands: 0.36,
     lasts: 0.7,
     x: [
@@ -249,5 +249,5 @@ export const RPS_BOUT: readonly RpsBlow[] = [
   { at: 4.2, move: 'clash', by: 'both' },
   { at: 4.85, move: 'uppercut', by: 'first' },
   { at: 5.45, move: 'hook', by: 'second' },
-  { at: 5.95, move: 'flying-kick', by: 'both' },
+  { at: 5.95, move: 'leap', by: 'both' },
 ];

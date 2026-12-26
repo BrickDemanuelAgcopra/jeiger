@@ -119,6 +119,8 @@ function build() {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // jsdom has no scrolling, and lays every arena out at the very top.
+  vi.spyOn(globalThis, 'scrollBy').mockImplementation(() => undefined);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
     this: HTMLCanvasElement,
   ) {
@@ -190,7 +192,8 @@ describe('FaceOffMotion', () => {
       vi.advanceTimersByTime(BURST_AT_MS - 5_000);
       // The bout is on and nobody has been named.
       expect(call).not.toHaveTextContent(/win|same/iu);
-      vi.advanceTimersByTime(4_000);
+      // Past the last blow, short of the explosion.
+      vi.advanceTimersByTime(4_500);
       motion.dispose();
       return { landed: land.mock.calls, cheered: cheer.mock.calls };
     });
