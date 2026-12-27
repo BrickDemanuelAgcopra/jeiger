@@ -152,25 +152,52 @@ function ResendButton({ seconds }: { readonly seconds: number }): React.JSX.Elem
   );
 }
 
-/** Re-reads the page when it is looked at; the server redirects once confirmed. */
+/**
+ * Asks whether the address was confirmed elsewhere, and re-reads the page only
+ * then; the server redirects it.
+ *
+ * A plain request rather than `router.refresh()` each time: a refresh cut short
+ * by somebody leaving makes Next load this page again instead, which pulled
+ * them back from wherever they were going.
+ */
 export function VerifyEmailWatcher(): null {
   const router = useRouter();
 
   useEffect(() => {
-    const look = (): void => {
-      if (document.visibilityState === 'visible') router.refresh();
+    const stop = new AbortController();
+    const { signal } = stop;
+
+    const look = async (): Promise<void> => {
+      if (document.visibilityState !== 'visible') return;
+      if (await confirmedElsewhere(signal)) {
+        stop.abort();
+        clearInterval(timer);
+        router.refresh();
+      }
     };
-    const timer = setInterval(look, WATCH_MS);
-    document.addEventListener('visibilitychange', look);
-    globalThis.addEventListener('focus', look);
+    const timer = setInterval(() => void look(), WATCH_MS);
+    document.addEventListener('visibilitychange', () => void look(), { signal });
+    globalThis.addEventListener('focus', () => void look(), { signal });
     return () => {
+      stop.abort();
       clearInterval(timer);
-      document.removeEventListener('visibilitychange', look);
-      globalThis.removeEventListener('focus', look);
     };
   }, [router]);
 
   return null;
+}
+
+async function confirmedElsewhere(signal: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch('/api/account/email-verified', { signal, cache: 'no-store' });
+    if (!response.ok) return false;
+    const { verified } = (await response.json()) as { verified?: unknown };
+    // Two asks can be in the air; the first to hear "yes" stops the other.
+    return verified === true && !signal.aborted;
+  } catch {
+    // Offline, or the page is being left. Asked again next time.
+    return false;
+  }
 }
 
 export function VerifyEmailSignedOut({ csrf }: { readonly csrf: string }): React.JSX.Element {

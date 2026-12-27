@@ -5,7 +5,9 @@
  * - A refusal is worded from its reason and empties the boxes.
  * - A new code can be asked for only when the wait is over, and each send starts
  *   the wait again.
- * - The page looks again when it is returned to, so confirming elsewhere frees it.
+ * - The page asks again when it is returned to, and is read again only once the
+ *   address was confirmed elsewhere: a refresh cut short pulls back somebody who
+ *   is leaving.
  */
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -95,13 +97,31 @@ describe('signed in', () => {
     expect(screen.queryByRole('button', { name: 'Send a new code' })).toBeNull();
   });
 
-  it('looks again when the tab is returned to', () => {
+  it('asks again when returned to, and moves on only once confirmed elsewhere', async () => {
+    let verified = false;
+    const ask = vi.fn(async () => Response.json({ verified }));
+    vi.stubGlobal('fetch', ask);
+    const comeBack = async (): Promise<void> => {
+      await act(async () => {
+        globalThis.dispatchEvent(new Event('focus'));
+      });
+    };
     draw(form());
+
+    await comeBack();
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
     expect(refresh).not.toHaveBeenCalled();
-    act(() => {
-      globalThis.dispatchEvent(new Event('focus'));
-    });
-    expect(refresh).toHaveBeenCalledTimes(1);
+
+    ask.mockRejectedValueOnce(new TypeError('offline'));
+    await comeBack();
+    expect(refresh).not.toHaveBeenCalled();
+
+    verified = true;
+    await comeBack();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    await comeBack();
+    expect(ask).toHaveBeenCalledTimes(3);
+    vi.unstubAllGlobals();
   });
 });
 

@@ -13,7 +13,7 @@
  *   verifies on render and reports the outcome.
  *
  * A confirmed account has nothing to do here and is sent on, whichever device
- * confirmed it. `VerifyEmailWatcher` re-reads this page while it is open, which
+ * confirmed it. `VerifyEmailWatcher` keeps asking while this page is open, which
  * is what moves a waiting laptop on after a phone did the confirming.
  *
  * ## Verifying during a GET, and why that is acceptable here
