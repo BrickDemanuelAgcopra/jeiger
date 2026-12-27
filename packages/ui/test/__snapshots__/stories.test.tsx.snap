@@ -4310,6 +4310,40 @@ exports[`Core/Primitives > Branding > renders the markup it is committed to 1`] 
       >
         <svg
           aria-hidden="true"
+          class="lucide lucide-menu shrink-0 size-5"
+          data-slot="icon"
+          fill="none"
+          focusable="false"
+          height="1em"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.75"
+          viewBox="0 0 24 24"
+          width="1em"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <path
+            d="M4 5h16"
+          />
+          <path
+            d="M4 12h16"
+          />
+          <path
+            d="M4 19h16"
+          />
+        </svg>
+        <code
+          class="type-label truncate text-foreground-subtle"
+        >
+          menu
+        </code>
+      </span>
+      <span
+        class="grid w-20 justify-items-center gap-1.5"
+      >
+        <svg
+          aria-hidden="true"
           class="lucide lucide-minus shrink-0 size-5"
           data-slot="icon"
           fill="none"
