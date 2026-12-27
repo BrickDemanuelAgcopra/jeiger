@@ -19,6 +19,12 @@
  * disclosure in its own right. Signed in, the caller *is* the account, so it is
  * told exactly what went wrong and how long to wait.
  *
+ * **Only the public resend counts against the caller's IP.** That allowance is
+ * shared with phone and guest codes, and an office or a mobile network is one
+ * address: counting sign-ups in it left the twenty-first in an hour waiting for
+ * a code that was never sent. The signed-in codes go to the account's own
+ * address, under the per-address limits and `/auth`'s own throttle.
+ *
  * **Links already mailed still work** (`verify`), until they expire
  * (`security.email_verification_ttl_hours`). Nothing issues a new one.
  *
@@ -62,8 +68,8 @@ export class EmailVerificationService {
    * Never throws: an account whose code could not be sent is still an account,
    * and the page it lands on offers another.
    */
-  async send(user: User, ip: string | undefined): Promise<void> {
-    await this.quietly(user, 'verify_email', ip);
+  async send(user: User): Promise<void> {
+    await this.quietly(user, 'verify_email', undefined);
   }
 
   /**
@@ -87,9 +93,9 @@ export class EmailVerificationService {
    * address, one already verified, or one that is not active; refuses with the
    * wait when a code was sent too recently.
    */
-  async resendTo(user: User, ip: string | undefined): Promise<void> {
+  async resendTo(user: User): Promise<void> {
     if (!this.awaiting(user)) return;
-    const started = await this.start(user, 'verify_email', ip);
+    const started = await this.start(user, 'verify_email', undefined);
     if (started.kind === 'throttled') {
       throw new OtpRejectedError(
         'cooldown',

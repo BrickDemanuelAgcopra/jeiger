@@ -123,13 +123,10 @@ export class MeAccountController {
       'for within the cooldown, or past the resend limit, is a 429 with `retryAfterSeconds`.',
   })
   @ApiAcceptedResponse({ type: AcknowledgementDto })
-  async resendVerification(
-    @Req() request: ContextualRequest,
-    @CurrentUser() principal: Principal,
-  ): Promise<AcknowledgementDto> {
+  async resendVerification(@CurrentUser() principal: Principal): Promise<AcknowledgementDto> {
     const user = await this.require(principal);
     try {
-      await this.verification.resendTo(user, request.ip);
+      await this.verification.resendTo(user);
     } catch (error) {
       rethrowAsHttp(error);
     }

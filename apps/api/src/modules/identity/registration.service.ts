@@ -90,7 +90,7 @@ export class RegistrationService {
     });
 
     const session = await this.sessions.open(user.id, context);
-    await this.verification.send(user, context.ip);
+    await this.verification.send(user);
     // After the transaction commits, for the reason `identity.events.ts`
     // records: an event announcing a user that rolled back is worse than a
     // missing one. Fire-and-forget, like the verification email above it.

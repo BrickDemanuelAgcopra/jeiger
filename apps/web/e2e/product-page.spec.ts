@@ -83,6 +83,10 @@ test.describe('the product page', () => {
     await expect(card).toBeVisible({ timeout: 30_000 });
     await hydrated(page, '[data-slot="product-card"] a');
 
+    // Below the category photos (TASK-305), so off screen until scrolled to, and a
+    // press at coordinates off screen lands on nothing.
+    await card.scrollIntoViewIfNeeded();
+
     // The upper third of the card: the photo, well away from the title band.
     const box = await card.boundingBox();
     if (box === null) throw new Error('the card has no box');

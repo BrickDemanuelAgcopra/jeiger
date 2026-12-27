@@ -358,11 +358,11 @@ const resendService = codeService;
 const throttled = async (): Promise<Started> => ({ kind: 'throttled', retryAfterSeconds: 42 });
 
 describe('EmailVerificationService codes (TASK-306)', () => {
-  it('sends the first code to the account address, for the signed-in purpose', async () => {
+  it('sends the first code to the account address, never counted against a shared IP', async () => {
     const { service, start } = codeService(user());
-    await service.send(user(), '203.0.113.9');
+    await service.send(user());
     expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'a@b.com', purpose: 'verify_email', ip: '203.0.113.9' }),
+      expect.objectContaining({ email: 'a@b.com', purpose: 'verify_email', ip: undefined }),
     );
   });
 
@@ -370,20 +370,20 @@ describe('EmailVerificationService codes (TASK-306)', () => {
     const { service } = codeService(user(), {
       started: () => Promise.reject(new Error('redis is down')),
     });
-    await expect(service.send(user(), undefined)).resolves.toBeUndefined();
+    await expect(service.send(user())).resolves.toBeUndefined();
   });
 
   it('keeps the public code apart from the one the owner is typing', async () => {
     const { service, start } = codeService(user());
-    await service.resend('a@b.com', undefined);
+    await service.resend('a@b.com', '203.0.113.9');
     expect(start).toHaveBeenCalledWith(
-      expect.objectContaining({ purpose: 'verify_email:signed_out' }),
+      expect.objectContaining({ purpose: 'verify_email:signed_out', ip: '203.0.113.9' }),
     );
   });
 
   it('tells the account how long to wait, and the public route nothing', async () => {
     const { service } = codeService(user(), { started: throttled });
-    await expect(service.resendTo(user(), undefined)).rejects.toMatchObject({
+    await expect(service.resendTo(user())).rejects.toMatchObject({
       reason: 'cooldown',
       retryAfterSeconds: 42,
     });

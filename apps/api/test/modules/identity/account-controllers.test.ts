@@ -163,12 +163,11 @@ describe('MeAccountController', () => {
 
   it('sends a new verification code to the caller’s own account, without asking for the address', async () => {
     const { controller, services } = build();
-    const response = await controller.resendVerification(httpRequest, principal);
+    const response = await controller.resendVerification(principal);
 
     expect(services.users.findById).toHaveBeenCalledWith(USER);
     expect(services.verification.resendTo).toHaveBeenCalledWith(
       expect.objectContaining({ id: USER }),
-      httpRequest.ip,
     );
     expect(response).toEqual({ accepted: true });
   });
@@ -179,7 +178,7 @@ describe('MeAccountController', () => {
         resendTo: vi.fn(() => Promise.reject(new OtpRejectedError('cooldown', 'Wait.', 42))),
       },
     });
-    const error = await controller.resendVerification(httpRequest, principal).catch((e) => e);
+    const error = await controller.resendVerification(principal).catch((e) => e);
     expect(error.getStatus()).toBe(429);
     expect(error.getResponse()).toMatchObject({ reason: 'cooldown', retryAfterSeconds: 42 });
   });
