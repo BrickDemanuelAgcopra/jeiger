@@ -39,9 +39,11 @@ jest.mock('@/lib/use-analytics-view', () => ({ useAnalyticsView: () => undefined
 // The screen reads every gate with one `canAll` (since TASK-200's q1254 refusals).
 jest.mock('@/lib/can', () => ({ canAll: jest.fn(async () => ({})) }));
 
-const mockDiscovery = { product: jest.fn() };
+const mockDiscovery = { product: jest.fn(), business: jest.fn(), productSearch: jest.fn() };
 jest.mock('@/lib/api/discovery', () => ({
   product: (...args: unknown[]) => mockDiscovery.product(...args),
+  business: (...args: unknown[]) => mockDiscovery.business(...args),
+  productSearch: (...args: unknown[]) => mockDiscovery.productSearch(...args),
 }));
 const mockFeed = {
   setProductLike: jest.fn(),
@@ -50,7 +52,14 @@ const mockFeed = {
   recordProductAction: jest.fn(async (..._args: unknown[]) => undefined),
   createEventDraft: jest.fn(),
 };
+// TASK-304: what the page draws around the product; `task-304-product-page.test.tsx` asserts it.
+jest.mock('@/lib/api/product-comments', () => ({
+  productComments: jest.fn(async () => ({ total: 0 })),
+}));
+jest.mock('@/lib/api/ads', () => ({ reportAdClick: jest.fn() }));
 jest.mock('@/lib/api/feed', () => ({
+  FEED_DISABLED: 'disabled',
+  masonryPage: jest.fn(async () => 'disabled'),
   setProductLike: (...args: unknown[]) => mockFeed.setProductLike(...args),
   setProductWishlist: (...args: unknown[]) => mockFeed.setProductWishlist(...args),
   rateProduct: (...args: unknown[]) => mockFeed.rateProduct(...args),
@@ -109,14 +118,25 @@ beforeEach(() => {
   for (const key of Object.keys(mockParams)) delete mockParams[key];
   mockParams['productId'] = PRODUCT;
   mockDiscovery.product.mockResolvedValue(view());
+  mockDiscovery.business.mockRejectedValue(new Error('not read here'));
+  mockDiscovery.productSearch.mockResolvedValue({ items: [], hasMore: false });
 });
+
+/** Rate, Gift this, Create Event and Visit Site are in the meatball's sheet (TASK-304). */
+const openMore = async (): Promise<void> => {
+  await fireEvent.press(screen.getByTestId('product-more'));
+};
+/** The rest of the description, with the specifications, is behind its dropdown (TASK-304). */
+const openDetails = async (): Promise<void> => {
+  await fireEvent.press(screen.getByTestId('product-description-toggle'));
+};
 
 describe('the product screen’s Like and Wishlist (q1292)', () => {
   it('starts from the viewer’s own state and the people count', async () => {
     await draw();
     expect(screen.getByRole('button', { name: 'Liked' })).toBeOnTheScreen();
     expect(screen.getByRole('button', { name: 'Save to wishlist' })).toBeOnTheScreen();
-    expect(screen.getByTestId('product-like-count')).toHaveTextContent('3 likes');
+    expect(screen.getByTestId('product-like-count')).toHaveTextContent('3');
   });
 
   it('un-likes with DELETE, ticks, and takes the server’s count', async () => {
@@ -130,7 +150,7 @@ describe('the product screen’s Like and Wishlist (q1292)', () => {
     await waitFor(() =>
       expect(screen.getByTestId('product-notice')).toHaveTextContent('Like removed.'),
     );
-    expect(screen.getByTestId('product-like-count')).toHaveTextContent('2 likes');
+    expect(screen.getByTestId('product-like-count')).toHaveTextContent('2');
     expect(screen.getByRole('button', { name: 'Like' })).toBeOnTheScreen();
   });
 
@@ -171,6 +191,7 @@ describe('the product screen’s Rate (q1292)', () => {
     mockFeed.rateProduct.mockResolvedValue({ myRating: 6 });
     await draw();
 
+    await openMore();
     await fireEvent.press(screen.getByTestId('product-rate'));
     expect(screen.getByTestId('rating-sheet')).toBeOnTheScreen();
     expect(screen.getAllByRole('radio')).toHaveLength(7);
@@ -185,6 +206,7 @@ describe('the product screen’s Rate (q1292)', () => {
         'Thanks — your rating was saved.',
       ),
     );
+    await openMore();
     expect(screen.getByRole('button', { name: 'Your rating: 6' })).toBeOnTheScreen();
   });
 
@@ -220,6 +242,8 @@ describe('the product screen’s Specifications (TASK-292)', () => {
       }),
     );
     await draw();
+    expect(screen.queryByText('Specifications')).toBeNull();
+    await openDetails();
     expect(screen.getByText('Specifications')).toBeOnTheScreen();
     expect(screen.getByTestId('product-spec-brand')).toHaveTextContent('Brand555');
     expect(screen.getByTestId('product-spec-net_weight')).toHaveTextContent('Net weight155 g');
@@ -402,6 +426,7 @@ describe('the product screen’s Permits line (TASK-295)', () => {
       }),
     );
     await draw();
+    await openDetails();
     expect(screen.getByTestId('product-specifications')).toBeOnTheScreen();
     expect(screen.getByTestId('product-permits')).toHaveTextContent('PermitsFDA CPR · FR-123456');
   });

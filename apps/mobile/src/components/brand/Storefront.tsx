@@ -12,7 +12,14 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AppState, Image, View } from 'react-native';
-import { JeigerLogo, JeigerMark, ThemeProvider, useTheme, Wordmark } from '@jeiger/ui-native';
+import {
+  JeigerLogo,
+  JeigerMark,
+  ThemeProvider,
+  useTheme,
+  Wordmark,
+  type SchemePreference,
+} from '@jeiger/ui-native';
 
 import {
   CORE_STOREFRONT_VIEW,
@@ -20,6 +27,7 @@ import {
   sameStorefront,
   type StorefrontView,
 } from '@/lib/api/brand';
+import { DEFAULT_APPEARANCE, rememberAppearance } from '@/lib/appearance';
 
 const StorefrontContext = createContext<StorefrontView>(CORE_STOREFRONT_VIEW);
 
@@ -30,9 +38,12 @@ export function useStorefront(): StorefrontView {
 
 export function StorefrontProvider({
   initial,
+  appearance = DEFAULT_APPEARANCE,
   children,
 }: {
   initial: StorefrontView;
+  /** The remembered Light / Dark / System choice (TASK-304). */
+  appearance?: SchemePreference;
   children: ReactNode;
 }) {
   const [view, setView] = useState(initial);
@@ -55,8 +66,14 @@ export function StorefrontProvider({
 
   return (
     <StorefrontContext.Provider value={view}>
-      {/* Dark, `ThemeProvider`'s default: the first screen is dark whatever the OS prefers. */}
-      <ThemeProvider brandColors={view.colors}>{children}</ThemeProvider>
+      {/* Dark until the person chooses otherwise in Settings, whatever the OS prefers. */}
+      <ThemeProvider
+        initial={appearance}
+        brandColors={view.colors}
+        onSchemeChange={rememberAppearance}
+      >
+        {children}
+      </ThemeProvider>
     </StorefrontContext.Provider>
   );
 }

@@ -140,7 +140,9 @@ describe('the masonry column count', () => {
   it('never returns zero, however narrow the screen', () => {
     // A `colMinPx` wider than the device would otherwise produce no columns
     // and an empty feed.
-    expect(columnsFor({ ...ladder, colMinPx: 800 }, 320)).toBe(1);
+    // A phone never holds a browser-sized minimum against itself (TASK-304).
+    expect(columnsFor({ ...ladder, colMinPx: 800 }, 320)).toBe(2);
+    expect(columnsFor({ ...ladder, colMinPx: 800 }, 780)).toBe(1);
   });
 
   it('honours the administrator’s ceiling for the breakpoint', () => {

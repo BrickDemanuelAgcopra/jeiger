@@ -16,6 +16,21 @@
 
 import type { MasonryColumnLadder } from '@jeiger/contracts';
 
+/** Below this a screen is a phone: the ladder's own `lg` breakpoint. */
+const PHONE_MAX_WIDTH = 768;
+/** The narrowest card two lines of a product's name still read in. */
+const PHONE_COLUMN_MIN = 140;
+/** The tight gutter a two-column phone feed is laid out on (TASK-304). */
+const PHONE_GAP = 8;
+
+const isPhone = (width: number): boolean => width < PHONE_MAX_WIDTH;
+
+/** The gutter between cards: the operator's, held tight on a phone. */
+export function gapFor(ladder: MasonryColumnLadder | null, width: number): number {
+  if (ladder === null) return PHONE_GAP;
+  return isPhone(width) ? Math.min(ladder.gapPx, PHONE_GAP) : ladder.gapPx;
+}
+
 /**
  * How many columns fit.
  *
@@ -28,10 +43,14 @@ import type { MasonryColumnLadder } from '@jeiger/contracts';
  * produce zero columns and an empty screen.
  */
 export function columnsFor(ladder: MasonryColumnLadder, width: number): number {
+  // `colMinPx` is tuned for a browser window (220 in production), and no phone
+  // fits two of those — so the phone's feed had been one column wide. On a
+  // phone the operator's `sm` decides, down to the narrowest readable card.
+  const colMin = isPhone(width) ? Math.min(ladder.colMinPx, PHONE_COLUMN_MIN) : ladder.colMinPx;
   // `+ gapPx` on both sides: n columns have n-1 inner gutters, so adding one
   // gutter to the available width makes the division exact. Without it the
   // count is short by one at every boundary.
-  const fitted = Math.floor((width + ladder.gapPx) / (ladder.colMinPx + ladder.gapPx));
+  const fitted = Math.floor((width + ladder.gapPx) / (colMin + ladder.gapPx));
   const ceiling = width >= 1_024 ? ladder.xl : width >= 768 ? ladder.lg : ladder.sm;
   return Math.max(1, Math.min(fitted, ceiling));
 }

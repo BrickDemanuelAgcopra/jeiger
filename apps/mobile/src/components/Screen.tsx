@@ -37,6 +37,7 @@ import { BottomTabBarHeightContext } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, GlassScene, GlassSurface, Icon, useTheme, type IconName } from '@jeiger/ui-native';
 
+import { BackButton } from '@/components/BackButton';
 import { floatingTabBar } from '@/lib/chrome';
 
 export interface ScreenProps {
@@ -94,7 +95,10 @@ export function Screen({ children, scroll = false, insetBottom = false, testID }
   );
 }
 
-/** A screen title plus optional actions, for the routes that are not tabs. */
+/**
+ * A screen title plus optional actions. On a screen that is not a tab it starts
+ * with the way back (`BackButton`, TASK-304), which no screen has to ask for.
+ */
 export function ScreenHeader({
   title,
   subtitle,
@@ -131,6 +135,7 @@ export function ScreenHeader({
         paddingVertical: theme.space[3],
       }}
     >
+      <BackButton />
       {leading}
       <View style={{ flex: 1 }}>
         {/* `role="header"` is what lets a screen reader jump between sections. */}

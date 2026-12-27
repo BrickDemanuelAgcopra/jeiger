@@ -22,6 +22,10 @@ export interface MasonryFeedProps extends Pick<
   columns?: number;
   gap?: number;
   padding?: number;
+  /** Above the header; `padding` unless given (a photo that starts at the top edge gives 0). */
+  paddingTop?: number;
+  /** Below the last card; `padding` unless given. */
+  paddingBottom?: number;
   header?: ReactElement | null;
   footer?: ReactElement | null;
   onEndReached?: () => void;
@@ -53,6 +57,8 @@ export function MasonryFeed({
   columns,
   gap,
   padding,
+  paddingTop,
+  paddingBottom,
   header,
   footer,
   onEndReached,
@@ -70,7 +76,12 @@ export function MasonryFeed({
   const gutter = gap ?? theme.masonry.gap;
   const inset = padding ?? theme.space[3];
 
-  const columnWidth = Math.floor((width - inset * 2 - gutter * (columnCount - 1)) / columnCount);
+  // Each cell carries half a gutter on both sides, so the list's own padding is
+  // short by that half: the outer edge is `inset` and the gap between two
+  // columns is `gutter`, exactly (TASK-304 — it had been half a gutter, with the
+  // right-hand column flush against its cell).
+  const listPadding = Math.max(0, inset - gutter / 2);
+  const columnWidth = Math.floor((width - listPadding * 2) / columnCount) - gutter;
 
   return (
     <FlashList
@@ -87,7 +98,11 @@ export function MasonryFeed({
       onEndReached={onEndReached}
       onEndReachedThreshold={0.6}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ padding: inset }}
+      contentContainerStyle={{
+        paddingHorizontal: listPadding,
+        paddingTop: paddingTop ?? inset,
+        paddingBottom: paddingBottom ?? inset,
+      }}
       /*
        * Flattened, not passed through: FlashList types its `style` as a bare
        * `ViewStyle`, which is narrower than the `StyleProp<ViewStyle>` every

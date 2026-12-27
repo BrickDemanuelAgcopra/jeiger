@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { brandTheme, makeTheme, type Theme, type ThemeName } from './theme';
@@ -29,6 +29,8 @@ export interface ThemeProviderProps {
    * object: a new one each render rebuilds the theme.
    */
   brandColors?: Readonly<Record<string, string>>;
+  /** Told when the person picks a scheme, so the app can remember it (TASK-304). */
+  onSchemeChange?: (scheme: SchemePreference) => void;
 }
 
 /**
@@ -44,9 +46,21 @@ export interface ThemeProviderProps {
  * anything sensitive, and a design-system package should not be choosing a
  * storage mechanism on an app's behalf.
  */
-export function ThemeProvider({ children, initial = 'dark', brandColors }: ThemeProviderProps) {
+export function ThemeProvider({
+  children,
+  initial = 'dark',
+  brandColors,
+  onSchemeChange,
+}: ThemeProviderProps) {
   const system = useColorScheme();
-  const [scheme, setScheme] = useState<SchemePreference>(initial);
+  const [scheme, setSchemeState] = useState<SchemePreference>(initial);
+  const setScheme = useCallback(
+    (next: SchemePreference) => {
+      setSchemeState(next);
+      onSchemeChange?.(next);
+    },
+    [onSchemeChange],
+  );
 
   const value = useMemo<ThemeContextValue>(() => {
     const name: ThemeName = scheme === 'system' ? (system === 'light' ? 'light' : 'dark') : scheme;
@@ -56,7 +70,7 @@ export function ThemeProvider({ children, initial = 'dark', brandColors }: Theme
       scheme,
       setScheme,
     };
-  }, [scheme, system, brandColors]);
+  }, [scheme, setScheme, system, brandColors]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

@@ -11,4 +11,9 @@ describe('app.config', () => {
     const config: ExpoConfig = appConfig({ config: {} } as Parameters<typeof appConfig>[0]);
     expect(config.android?.allowBackup).toBe(false);
   });
+
+  it('leaves light or dark to Settings ▸ Appearance (TASK-304)', () => {
+    const config: ExpoConfig = appConfig({ config: {} } as Parameters<typeof appConfig>[0]);
+    expect(config.userInterfaceStyle).toBe('automatic');
+  });
 });

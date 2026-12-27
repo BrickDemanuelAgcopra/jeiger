@@ -54,7 +54,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { PixelRatio, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
@@ -103,7 +103,8 @@ import {
 } from '@/lib/api/feed';
 import { myUserId } from '@/lib/session/me';
 import { shareUrlFor } from '@/lib/deep-links';
-import { columnWidthFor, columnsFor } from '@/lib/masonry';
+import { columnWidthFor, columnsFor, gapFor } from '@/lib/masonry';
+import { shareLink } from '@/lib/share';
 
 interface FeedState {
   readonly cards: readonly MasonryCard[];
@@ -290,7 +291,11 @@ export default function HomeScreen() {
 
   // Memoized so a product held by the actions sheet is the same object the feed drew.
   const products = useMemo(
-    () => cards.map((card) => toFeedProduct(card, columnWidth)),
+    () =>
+      cards.map((card) =>
+        // In pixels: picked in points, a card drew the 320 px thumbnail three times too small.
+        toFeedProduct(card, PixelRatio.getPixelSizeForLayoutSize(columnWidth)),
+      ),
     [cards, columnWidth],
   );
   // TASK-250b: a section's card is about a third of the screen wide, so the
@@ -302,7 +307,9 @@ export default function HomeScreen() {
         ? []
         : shelves.map((shelf) => ({
             section: shelf.section,
-            products: shelf.cards.map((card) => toFeedProduct(card, shelfCardWidth)),
+            products: shelf.cards.map((card) =>
+              toFeedProduct(card, PixelRatio.getPixelSizeForLayoutSize(shelfCardWidth)),
+            ),
           })),
     [shelves, shelfCardWidth],
   );
@@ -430,7 +437,8 @@ export default function HomeScreen() {
           if (card?.sponsored === true) reportAdClick(card.ad?.impressionId);
           await recordProductAction(product.id, { type: 'visit' });
           const target = card === undefined ? null : visitUrlFor(card);
-          if (target !== null) setNotice(`Opens ${target}`);
+          if (target === null) setNotice('This business has not listed a website.');
+          else await WebBrowser.openBrowserAsync(target);
           return;
         }
 
@@ -439,8 +447,13 @@ export default function HomeScreen() {
           // rows a white-label brand overrides (`MON-4`); the local fallback is
           // for a card that predates the field.
           const url = card?.share.url ?? shareUrlFor(`/products/${product.id}`);
-          await recordProductAction(product.id, { type: 'share' });
-          setNotice(url === null ? 'That link could not be built.' : url);
+          if (url === null) {
+            setNotice('That link could not be built.');
+            return;
+          }
+          if (await shareLink(url, product.name)) {
+            await recordProductAction(product.id, { type: 'share' });
+          }
           return;
         }
 
@@ -599,7 +612,8 @@ export default function HomeScreen() {
         <MasonryFeed
           products={products}
           columns={columns}
-          {...(ladder === null ? {} : { gap: ladder.gapPx })}
+          gap={gapFor(ladder, width)}
+          padding={theme.space[2]}
           onAction={(action, product) => void act(action, product)}
           onMore={setSheetFor}
           // A sponsored copy of a product is its own cell, keyed by its impression.

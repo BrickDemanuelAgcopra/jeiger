@@ -34,16 +34,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { Stack, router } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
 import { LogBox } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { SchemePreference } from '@jeiger/ui-native';
 
 import { BiometricLock } from '@/components/BiometricLock';
 import { StorefrontProvider } from '@/components/brand/Storefront';
 import { CallGate } from '@/components/calls/CallGate';
+import { SystemBars } from '@/components/SystemBars';
 import { installAnalyticsFlush } from '@/lib/analytics';
 import { readStorefront, type StorefrontView } from '@/lib/api/brand';
+import { loadAppearance } from '@/lib/appearance';
 import { isEndToEndRun } from '@/lib/env';
 import { FONT_ASSETS } from '@/lib/fonts';
 import { announceDatingChanged, datingPathOf } from '@/lib/dating/refresh';
@@ -75,6 +77,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts(FONT_ASSETS);
   const [sessionReady, setSessionReady] = useState(false);
   const [storefront, setStorefront] = useState<StorefrontView | null>(null);
+  const [appearance, setAppearance] = useState<SchemePreference | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,7 +98,15 @@ export default function RootLayout() {
       if (!cancelled) setStorefront(view);
     };
 
+    // TASK-304: the remembered theme, so a light app never opens dark first.
+    const look = async (): Promise<void> => {
+      const scheme = await loadAppearance();
+      if (!cancelled) setAppearance(scheme);
+    };
+
     void brand();
+
+    void look();
 
     void hydrate();
 
@@ -111,14 +122,18 @@ export default function RootLayout() {
    * legible. Holding the splash forever because a `.ttf` is corrupt would turn
    * that into an app that never starts, which is the worse failure.
    */
-  const ready = (fontsLoaded || fontError !== null) && sessionReady && storefront !== null;
+  const ready =
+    (fontsLoaded || fontError !== null) &&
+    sessionReady &&
+    storefront !== null &&
+    appearance !== null;
 
   const onLayout = useCallback(() => {
     if (ready) void SplashScreen.hideAsync().catch(() => undefined);
   }, [ready]);
 
   // Nothing is rendered until the splash can be replaced by a real screen.
-  if (!ready || storefront === null) return null;
+  if (!ready || storefront === null || appearance === null) return null;
 
   return (
     // The gesture root wraps everything: a pan handler (the dating deck's card)
@@ -127,16 +142,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider onLayout={onLayout}>
         {/* The theme, painted with the storefront's colours (TASK-107h). */}
-        <StorefrontProvider initial={storefront}>
-          {/*
-          The design system is dark-first, so the status-bar glyphs are light.
-
-          `expo-status-bar`'s `style` is one of `auto | inverted | light | dark`,
-          not a React Native style object — which is what `react/style-prop-object`
-          assumes any prop called `style` must be.
-        */}
-          {/* oxlint-disable-next-line style-prop-object */}
-          <StatusBar style="light" />
+        <StorefrontProvider initial={storefront} appearance={appearance}>
+          <SystemBars />
           <PushRouting />
           {/*
           TASK-104d · `SOC-3`: calls wrap the navigator, so a ring reaches any

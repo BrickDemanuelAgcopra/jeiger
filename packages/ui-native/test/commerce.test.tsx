@@ -204,7 +204,8 @@ describe('ProductCard', () => {
     // Like, Wishlist, Rate, Gift this and Create Event ▸ Meetup / Date live in
     // a Sheet the screen owns — a card does not decide what it may offer.
     const onMore = jest.fn();
-    await renderThemed(<ProductCard product={PRODUCT} width={180} revealed onMore={onMore} />);
+    // Always there, under the photo — no long press first (TASK-304).
+    await renderThemed(<ProductCard product={PRODUCT} width={180} onMore={onMore} />);
     await fireEvent.press(
       screen.getByRole('button', { name: 'More actions for Tonkotsu ramen set for two' }),
     );

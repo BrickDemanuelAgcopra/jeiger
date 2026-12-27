@@ -100,7 +100,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'portrait',
   // Dark, like every screen (`ThemeProvider` defaults to dark, TASK-117t), so
   // native pickers, alerts and the keyboard match the app rather than the OS.
-  userInterfaceStyle: 'dark',
+  // TASK-304: Settings ▸ Appearance chooses; `dark` here would pin the OS to dark.
+  userInterfaceStyle: 'automatic',
   // The design system is dark-first (`packages/ui-native/src/theme.ts`), so the
   // native window behind a screen has to be too — otherwise a white flash
   // shows through during navigation.

@@ -268,3 +268,6 @@ Loaded only when Claude works with files matching the paths above.
   palette **step names** live there; each client owns only its elements and how it resolves a step. A copied
   drawing drifted within weeks. A native `Svg` clips at its box where the web's spills, so check the crop.
   Animate by springing from the live value to an act's target, never by resetting a value to 0 between acts.
+- **A new screen gets its back button from `ScreenHeader`; without one, draw `<BackButton floating />` (TASK-304).**
+  97 screens shipped with only the OS gesture. Pick an image rung in device pixels
+  (`PixelRatio.getPixelSizeForLayoutSize`), never points, and share through `lib/share.ts`, never a printed URL.

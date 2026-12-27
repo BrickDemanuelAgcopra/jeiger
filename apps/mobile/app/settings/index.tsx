@@ -35,6 +35,7 @@ import {
 } from '@jeiger/contracts';
 import { GlassSurface, Icon, Switch, useTheme, type IconName } from '@jeiger/ui-native';
 
+import { AppearanceSection } from '@/components/AppearanceSection';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { datingMode, setDatingMode } from '@/lib/api/profile';
@@ -141,6 +142,9 @@ export default function SettingsScreen() {
     return (
       <Screen testID="settings-screen">
         <ScreenHeader title="Settings" />
+        <View style={{ paddingHorizontal: theme.space[4] }}>
+          <AppearanceSection />
+        </View>
         <ErrorState message={error} onRetry={() => void read()} />
       </Screen>
     );
@@ -150,6 +154,9 @@ export default function SettingsScreen() {
     return (
       <Screen testID="settings-screen">
         <ScreenHeader title="Settings" />
+        <View style={{ paddingHorizontal: theme.space[4] }}>
+          <AppearanceSection />
+        </View>
         <Loading />
       </Screen>
     );
@@ -179,6 +186,8 @@ export default function SettingsScreen() {
           gap: theme.space[4],
         }}
       >
+        <AppearanceSection />
+
         <GlassSurface>
           <View style={{ gap: theme.space[2] }}>
             <Switch

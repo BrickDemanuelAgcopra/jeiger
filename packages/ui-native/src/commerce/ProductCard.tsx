@@ -1,5 +1,4 @@
 import type { FeedProduct, ProductCardAction } from '@jeiger/contracts';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useState } from 'react';
 import {
   Animated,
@@ -46,18 +45,18 @@ export interface ProductCardProps {
 /**
  * The masonry product card (feature map §6).
  *
- * Carries the two overlay affordances — **Share** and **Visit Site** — plus the
- * meatball that opens the rest (**Like**, **Wishlist**, **Rate**, **Gift this**,
- * **Create Event ▸ Meetup / Date**).
+ * Laid out as Pinterest lays out a Pin (owner, 2026-12-26, TASK-304): the
+ * photograph at its own aspect with nothing drawn over it, then the words and a
+ * small meatball underneath. The meatball opens **Like**, **Wishlist**,
+ * **Rate**, **Gift this** and **Create Event ▸ Meetup / Date**, and is always
+ * there when the caller takes `onMore`; **Share** and **Visit Site** are
+ * revealed over the photo by a long press.
  *
  * ## What changed from the imported kit
  *
  * - **Money.** The kit took `price?: number` in major units and formatted with
  *   `toLocaleString()`. It now takes the contract's integer `priceMinor` plus an
  *   ISO currency and formats through `Intl` — CLAUDE.md forbids float money.
- * - **The protection gradient is a gradient.** The kit stacked two flat rgba
- *   `View`s, which bands visibly on a photo. `expo-linear-gradient` gives the
- *   real ramp, which is what its own README recommended.
  * - **Every colour comes from the theme.** The kit hard-coded `#FCFBF9`,
  *   `rgba(23,20,18,0.72)` and friends, so the card ignored the light theme.
  * - **Long-press is announced.** A reveal that only happens on long-press is
@@ -120,7 +119,11 @@ export function ProductCard({
         justifyContent: 'center',
       }}
     >
-      <Icon name={name} size={theme.space[4] + theme.space[1] / 2} color={theme.palette.bone} />
+      <Icon
+        name={name}
+        size={theme.space[4] + theme.space[1] / 2}
+        color={theme.colors.foreground}
+      />
     </Pressable>
   );
 
@@ -137,16 +140,14 @@ export function ProductCard({
         onAccessibilityAction={reveal}
         onPress={fire('open')}
         onLongPress={reveal}
-        onPressIn={() => lift(1.02)}
+        onPressIn={() => lift(theme.motion.pressScale)}
         onPressOut={() => lift(1)}
-        style={[
-          {
-            borderRadius: theme.radius.card,
-            overflow: 'hidden',
-            backgroundColor: theme.colors.surfaceMuted,
-          },
-          shown ? theme.shadows.lg : theme.shadows.sm,
-        ]}
+        style={{
+          borderRadius: theme.radius.card,
+          borderCurve: 'continuous',
+          overflow: 'hidden',
+          backgroundColor: theme.colors.surfaceMuted,
+        }}
       >
         <View style={{ width, height, backgroundColor: theme.colors.surfaceMuted }}>
           {product.imageUrl ? (
@@ -163,31 +164,22 @@ export function ProductCard({
             </View>
           )}
 
-          {/* The title and price sit on an arbitrary photograph, so their
-              contrast comes from the card rather than from luck (WCAG 1.4.3). */}
-          <LinearGradient
-            pointerEvents="none"
-            colors={[...theme.scrim.colors]}
-            locations={[...theme.scrim.locations]}
-            style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
-          />
-
           {marker && !shown ? (
             <View
               style={{
                 position: 'absolute',
-                top: theme.space[3],
-                left: theme.space[3],
+                top: theme.space[2],
+                left: theme.space[2],
                 paddingHorizontal: theme.space[2],
                 paddingVertical: theme.space[1] + 2,
-                borderRadius: theme.radius.xs + 2,
+                borderRadius: theme.radius.sm,
                 backgroundColor: product.sponsored ? theme.colors.glass : theme.colors.brand,
               }}
             >
               <Text
                 style={{
                   ...theme.type.label,
-                  color: product.sponsored ? theme.palette.bone : theme.colors.brandForeground,
+                  color: product.sponsored ? theme.colors.foreground : theme.colors.brandForeground,
                 }}
               >
                 {marker}
@@ -199,10 +191,10 @@ export function ProductCard({
             <View
               style={{
                 position: 'absolute',
-                top: theme.space[2] + 2,
-                right: theme.space[2] + 2,
+                top: theme.space[2],
+                right: theme.space[2],
                 flexDirection: 'row',
-                gap: theme.space[2] - theme.space[1] / 2,
+                gap: theme.space[2],
               }}
             >
               {/*
@@ -224,103 +216,106 @@ export function ProductCard({
                 fire('visit'),
                 'card-visit',
               )}
-              {overlay(
-                'more-horizontal',
-                `More actions for ${product.name}`,
-                () => onMore?.(product),
-                'card-more',
-              )}
             </View>
           ) : null}
+        </View>
+      </Pressable>
 
-          <View
+      {/* The words sit under the photograph, never on it (TASK-304). */}
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'flex-start',
+          paddingTop: theme.space[2],
+          paddingLeft: theme.space[1],
+          paddingBottom: theme.space[2],
+        }}
+      >
+        {/* The photograph above is the named control; this is the same press for a finger. */}
+        <Pressable accessible={false} onPress={fire('open')} style={{ flex: 1 }}>
+          <Text
+            numberOfLines={2}
             style={{
-              position: 'absolute',
-              left: theme.space[4] - theme.space[1] / 2,
-              right: theme.space[4] - theme.space[1] / 2,
-              bottom: theme.space[3],
-              flexDirection: 'row',
-              alignItems: 'flex-end',
-              justifyContent: 'space-between',
-              gap: theme.space[3] - theme.space[1] / 2,
+              ...theme.type.bodySm,
+              fontFamily: theme.fonts.body.semibold,
+              lineHeight: theme.space[5],
+              color: theme.colors.foreground,
             }}
           >
-            <View style={{ flex: 1 }}>
+            {product.name}
+          </Text>
+          <Text
+            numberOfLines={1}
+            style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+          >
+            {product.business}
+          </Text>
+          <Text
+            style={{
+              ...theme.type.bodySm,
+              fontFamily: theme.fonts.body.bold,
+              color: theme.colors.foreground,
+            }}
+          >
+            {price}
+          </Text>
+          {product.promotion === undefined ? null : (
+            // q996 · the creative's own words, under the product they promote.
+            <View testID="card-promotion" style={{ marginTop: theme.space[1] / 2 }}>
               <Text
                 numberOfLines={2}
                 style={{
-                  ...theme.type.bodySm,
-                  fontFamily: theme.fonts.display.semibold,
-                  letterSpacing: -0.2,
-                  color: theme.palette.bone,
-                }}
-              >
-                {product.name}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={{
                   ...theme.type.caption,
-                  color: theme.palette.regolith800,
-                  marginTop: theme.space[1] / 2,
+                  fontFamily: theme.fonts.body.semibold,
+                  color: theme.colors.foreground,
                 }}
               >
-                {product.business}
+                {product.promotion.headline}
               </Text>
-              {product.promotion === undefined ? null : (
-                // q996 · the creative's own words, under the product they promote.
-                <View testID="card-promotion" style={{ marginTop: theme.space[1] / 2 }}>
-                  <Text
-                    numberOfLines={2}
-                    style={{
-                      ...theme.type.caption,
-                      fontFamily: theme.fonts.display.semibold,
-                      color: theme.palette.bone,
-                    }}
-                  >
-                    {product.promotion.headline}
-                  </Text>
-                  {product.promotion.coBrandLabel === undefined ? null : (
-                    <View
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}
-                    >
-                      {/* q998 · the partner's logo; decorative, the label names it. */}
-                      {product.promotion.coBrandLogoUrl === undefined ? null : (
-                        <Image
-                          source={{ uri: product.promotion.coBrandLogoUrl }}
-                          accessible={false}
-                          resizeMode="contain"
-                          style={{ width: theme.space[4], height: theme.space[4] }}
-                          testID="card-co-brand-logo"
-                        />
-                      )}
-                      <Text
-                        numberOfLines={1}
-                        style={{ ...theme.type.caption, color: theme.palette.regolith800 }}
-                      >
-                        {product.promotion.coBrandLabel}
-                      </Text>
-                    </View>
+              {product.promotion.coBrandLabel === undefined ? null : (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space[1] }}>
+                  {/* q998 · the partner's logo; decorative, the label names it. */}
+                  {product.promotion.coBrandLogoUrl === undefined ? null : (
+                    <Image
+                      source={{ uri: product.promotion.coBrandLogoUrl }}
+                      accessible={false}
+                      resizeMode="contain"
+                      style={{ width: theme.space[4], height: theme.space[4] }}
+                      testID="card-co-brand-logo"
+                    />
                   )}
+                  <Text
+                    numberOfLines={1}
+                    style={{ ...theme.type.caption, color: theme.colors.foregroundMuted }}
+                  >
+                    {product.promotion.coBrandLabel}
+                  </Text>
                 </View>
               )}
             </View>
+          )}
+        </Pressable>
 
-            <View
-              style={{
-                paddingHorizontal: theme.space[2],
-                paddingVertical: theme.space[1] + 2,
-                borderRadius: theme.radius.sm,
-                backgroundColor: theme.colors.glass,
-                borderWidth: 1,
-                borderColor: theme.colors.borderStrong,
-              }}
-            >
-              <Text style={{ ...theme.type.price, color: theme.palette.bone }}>{price}</Text>
-            </View>
-          </View>
-        </View>
-      </Pressable>
+        {onMore === undefined ? null : (
+          <Pressable
+            testID="card-more"
+            accessibilityRole="button"
+            accessibilityLabel={`More actions for ${product.name}`}
+            hitSlop={(theme.control.hitTarget - theme.control.sm) / 2}
+            onPress={() => onMore(product)}
+            style={({ pressed }) => ({
+              width: theme.control.sm,
+              height: theme.control.sm,
+              marginTop: -theme.space[1],
+              alignItems: 'center',
+              justifyContent: 'center',
+              opacity: pressed ? theme.opacity.muted : 1,
+            })}
+          >
+            <Icon name="more-horizontal" size={theme.space[5]} color={theme.colors.foreground} />
+          </Pressable>
+        )}
+      </View>
     </Animated.View>
   );
 }

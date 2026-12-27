@@ -88,3 +88,10 @@ jest.mock('react-native-webview', () => {
  */
 jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+
+/*
+ * The back button (TASK-304) asks the router whether there is history, and it is
+ * in every `ScreenHeader` — so each screen test's own `expo-router` stand-in
+ * would have to answer for it. `task-304-back-button.test.tsx` draws the real one.
+ */
+jest.mock('@/components/BackButton', () => ({ BackButton: () => null, goBack: jest.fn() }));
