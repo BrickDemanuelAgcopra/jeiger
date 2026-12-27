@@ -33,6 +33,8 @@ export interface OauthFlowRecord {
   readonly redirectUri: string;
   /** Set when a signed-in user started the flow to *link* rather than sign in. */
   readonly linkToUserId?: string;
+  /** The hash the phone app started with; only its secret finishes the flow (TASK-306). */
+  readonly appChallenge?: string;
   readonly startedAt: number;
 }
 

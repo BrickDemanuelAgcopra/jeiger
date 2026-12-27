@@ -14,6 +14,14 @@ describe('redirectSystemPath', () => {
     expect(open('/groups/2')).toBe('/groups/2');
   });
 
+  it('leaves the sign-in screen where it is when a provider answers it (TASK-306)', () => {
+    const answer = 'jeiger://auth?code=c&state=app.s';
+    expect(redirectSystemPath({ path: answer, initial: false })).toBe('');
+    // Nothing is waiting for it after a cold start, and it is never a route.
+    expect(open(answer)).not.toContain('code=');
+    expect(redirectSystemPath({ path: 'jeiger://authors', initial: false })).not.toBe('');
+  });
+
   it('sends a foreign or malformed link home instead of routing it', () => {
     expect(open('https://evil.example/events/1')).toBe('/');
     expect(open('jeiger://events/../admin')).toBe('/');

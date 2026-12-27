@@ -40,13 +40,16 @@
  * that file already carries.
  */
 
+import { createHash } from 'node:crypto';
+
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type {
-  AuthSessionResponse,
-  LinkedIdentity,
-  OauthProvider,
-  OauthStartResponse,
+import {
+  OAUTH_APP_STATE_PREFIX,
+  type AuthSessionResponse,
+  type LinkedIdentity,
+  type OauthProvider,
+  type OauthStartResponse,
 } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 
@@ -74,6 +77,8 @@ export interface OauthCallbackInput {
   readonly state: string;
   /** The redirect's `iss` (RFC 9207), when the provider sent one. */
   readonly issuer?: string | undefined;
+  /** The phone app's secret, for a flow it started (`appChallenge`). */
+  readonly appVerifier?: string | undefined;
   readonly appleUser?: AppleFirstLoginHint | undefined;
 }
 
@@ -105,8 +110,16 @@ export class OauthService {
    * callback arrives from a browser redirect that may carry no session, and
    * trusting a claim in it would let anyone attach their provider account to
    * somebody else's JEIGER account.
+   *
+   * `appChallenge` marks a flow the phone app started. Its `state` says so to
+   * the website, which hands the answer on, and only the app that holds the
+   * secret behind the hash can finish it.
    */
-  async start(provider: OauthProvider, linkToUserId?: string): Promise<OauthStartResponse> {
+  async start(
+    provider: OauthProvider,
+    linkToUserId?: string,
+    appChallenge?: string,
+  ): Promise<OauthStartResponse> {
     const settings = await this.providers.resolve(provider);
     if (settings === undefined) {
       throw new OauthRejectedError('provider_disabled', 'That sign-in method is not available.');
@@ -115,6 +128,7 @@ export class OauthService {
     const request = await this.client.authorize({
       provider,
       redirectUri: settings.redirectUri,
+      ...(appChallenge === undefined ? {} : { statePrefix: OAUTH_APP_STATE_PREFIX }),
     });
 
     const expiresAt = await this.states.save(request.state, {
@@ -123,6 +137,7 @@ export class OauthService {
       nonce: request.nonce,
       redirectUri: settings.redirectUri,
       ...(linkToUserId === undefined ? {} : { linkToUserId }),
+      ...(appChallenge === undefined ? {} : { appChallenge }),
       startedAt: Date.now(),
     });
 
@@ -223,6 +238,12 @@ export class OauthService {
     // the record is single-use, so "it was valid once" is not a fact worth
     // confirming.
     if (flow === null || flow.provider !== input.provider) {
+      throw new OauthRejectedError('exchange_failed', 'That sign-in could not be completed.');
+    }
+
+    if (flow.appChallenge !== undefined && !provesApp(flow.appChallenge, input.appVerifier)) {
+      // The answer reached something other than the app that asked.
+      this.logger.warn(`a ${input.provider} sign-in came back without the app's secret`);
       throw new OauthRejectedError('exchange_failed', 'That sign-in could not be completed.');
     }
 
@@ -384,4 +405,10 @@ function appleNameOf(hint: AppleFirstLoginHint | undefined): string | null {
     (part): part is string => part !== undefined && part.length > 0,
   );
   return parts.length === 0 ? null : parts.join(' ');
+}
+
+function provesApp(challenge: string, verifier: string | undefined): boolean {
+  return (
+    verifier !== undefined && createHash('sha256').update(verifier).digest('hex') === challenge
+  );
 }

@@ -102,6 +102,16 @@ describe('authorize', () => {
     expect(paramsOf(request.authorizationUrl).get('nonce')).toBe(request.nonce);
   });
 
+  it('puts a prefix it is given before the random state', async () => {
+    const request = await adapter().authorize({
+      provider: 'google',
+      redirectUri: REDIRECT,
+      statePrefix: 'app.',
+    });
+    expect(request.state).toMatch(/^app\..{20,}$/u);
+    expect(new URL(request.authorizationUrl).searchParams.get('state')).toBe(request.state);
+  });
+
   it('asks Apple for a form post, without which the first-login profile is lost', async () => {
     const apple = await adapter().authorize({ provider: 'apple', redirectUri: REDIRECT });
     expect(paramsOf(apple.authorizationUrl).get('response_mode')).toBe('form_post');

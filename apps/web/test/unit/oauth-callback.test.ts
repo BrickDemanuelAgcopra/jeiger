@@ -100,6 +100,20 @@ describe('/auth/oauth/:provider/callback', () => {
     );
   });
 
+  it('hands a sign-in the phone app started to the app, and opens no session here', async () => {
+    const done = await call('google', 'state=app.s&iss=https%3A%2F%2Fg.test&code=c%2F1&scope=x');
+    expect(done.status).toBe(303);
+    expect(done.headers.get('Location')).toBe(
+      'jeiger://auth?code=c%2F1&state=app.s&iss=https%3A%2F%2Fg.test',
+    );
+
+    const cancelled = await call('google', 'error=access_denied&state=app.s');
+    expect(cancelled.headers.get('Location')).toBe('jeiger://auth?state=app.s&error=access_denied');
+
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(writeSession).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a cancel at the provider', 'google', 'error=access_denied&state=s', 'cancelled'],
     ['no code', 'google', 'state=s', 'failed'],

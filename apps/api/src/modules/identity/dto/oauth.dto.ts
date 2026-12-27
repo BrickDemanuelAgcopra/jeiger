@@ -14,7 +14,7 @@
  * is a stable cross-site identifier and a settings screen has no use for one.
  */
 
-import { OAUTH_PROVIDERS, type OauthProvider } from '@jeiger/contracts';
+import { OAUTH_APP_SECRET_PATTERN, OAUTH_PROVIDERS, type OauthProvider } from '@jeiger/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
@@ -25,6 +25,7 @@ import {
   IsString,
   IsUrl,
   Length,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
@@ -32,6 +33,17 @@ import {
 import { DeviceHintDto } from './auth.dto.js';
 
 export class OauthStartDto {
+  @ApiPropertyOptional({
+    pattern: OAUTH_APP_SECRET_PATTERN.source,
+    description:
+      'The phone app only: the SHA-256, in hex, of a secret it sends back as `appVerifier`. ' +
+      'The website then hands the provider’s answer on to the app.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(OAUTH_APP_SECRET_PATTERN)
+  appChallenge?: string;
+
   @ApiPropertyOptional({ type: () => DeviceHintDto })
   @IsOptional()
   @ValidateNested()
@@ -88,6 +100,15 @@ export class OauthCallbackDto {
   @IsString()
   @Length(1, 512)
   iss?: string;
+
+  @ApiPropertyOptional({
+    pattern: OAUTH_APP_SECRET_PATTERN.source,
+    description: 'The secret behind `appChallenge`. Required when the flow was started with one.',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(OAUTH_APP_SECRET_PATTERN)
+  appVerifier?: string;
 
   @ApiPropertyOptional({
     type: () => AppleUserDto,

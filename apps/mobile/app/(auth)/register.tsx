@@ -68,7 +68,8 @@ export default function RegisterScreen() {
 
       resetEntitlements();
       await adoptSession(result);
-      router.replace('/(tabs)');
+      // The code is in their inbox by now (TASK-306); the screen can be skipped.
+      router.replace({ pathname: '/settings/email' as never, params: { first: '1' } });
     } catch (caught) {
       setError(describeError(caught));
       setFields(fieldErrorsOf(caught));

@@ -28,8 +28,6 @@
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
-import { makeRedirectUri } from 'expo-auth-session';
 import type { OauthProvider } from '@jeiger/contracts';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
@@ -37,10 +35,17 @@ import { BrandHero, BrandMark, useStorefront } from '@/components/brand/Storefro
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { forBusinessUrl, openOnSite } from '@/lib/for-business';
-import { completeOauth, login, oauthProviders, startOauth } from '@/lib/api/identity';
+import { login, oauthProviders } from '@/lib/api/identity';
 import { resetEntitlements } from '@/lib/can';
+import { signInWithProvider } from '@/lib/oauth';
 import { returnPath } from '@/lib/return-path';
 import { adoptSession } from '@/lib/session/session-store';
+
+const PROVIDER_NAMES: Readonly<Record<OauthProvider, string>> = {
+  google: 'Google',
+  apple: 'Apple',
+  facebook: 'Facebook',
+};
 
 export default function LoginScreen() {
   const storefront = useStorefront();
@@ -53,9 +58,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [providers, setProviders] = useState<readonly { provider: string; displayName: string }[]>(
-    [],
-  );
+  const [providers, setProviders] = useState<readonly OauthProvider[]>([]);
 
   // oxlint-disable-next-line set-state-in-effect -- the fetch-on-mount
   // pattern: the value comes from the network, so it cannot be derived during
@@ -113,42 +116,13 @@ export default function LoginScreen() {
     }
   };
 
-  const signInWith = async (provider: string): Promise<void> => {
+  const signInWith = async (provider: OauthProvider): Promise<void> => {
     setBusy(true);
     setError(null);
 
     try {
-      /*
-       * `makeRedirectUri` builds `jeiger://auth` from the scheme in
-       * `app.config.ts`, so the provider's allow-list and the app's registered
-       * scheme are one value rather than two that can disagree.
-       */
-      const redirectUri = makeRedirectUri({ path: 'auth' });
-      const start = await startOauth(provider as OauthProvider, redirectUri);
-
-      /*
-       * `openAuthSessionAsync`, not a `WebView`.
-       *
-       * Google refuses an embedded WebView outright, and an embedded browser is
-       * also the version where this app could read the user's password at the
-       * provider. The auth session hands the flow to Safari/Chrome Custom Tabs,
-       * which shares the system cookie jar — so somebody already signed in to
-       * Google does not type anything.
-       */
-      const outcome = await WebBrowser.openAuthSessionAsync(start.authorizationUrl, redirectUri);
-      if (outcome.type !== 'success') return;
-
-      const code = new URL(outcome.url).searchParams.get('code');
-      if (code === null) {
-        setError('That sign-in did not complete. Try again.');
-        return;
-      }
-
-      const result = await completeOauth(provider as OauthProvider, {
-        code,
-        state: start.state,
-        redirectUri,
-      });
+      const result = await signInWithProvider(provider);
+      if (result === null) return;
 
       if ('mfaRequired' in result) {
         router.push({
@@ -227,16 +201,16 @@ export default function LoginScreen() {
             <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
               Or continue with
             </Text>
-            {providers.map((option) => (
+            {providers.map((provider) => (
               <Button
-                key={option.provider}
+                key={provider}
                 variant="secondary"
                 fullWidth
                 disabled={busy}
-                onPress={() => void signInWith(option.provider)}
-                testID={`login-oauth-${option.provider}`}
+                onPress={() => void signInWith(provider)}
+                testID={`login-oauth-${provider}`}
               >
-                {option.displayName}
+                {PROVIDER_NAMES[provider]}
               </Button>
             ))}
           </View>

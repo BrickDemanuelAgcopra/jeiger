@@ -66,6 +66,8 @@ const LINKS: readonly { href: string; label: string; icon: IconName; testID: str
   },
   // `PAY-2` (TASK-094i): the consumables wallet — balances, lots, history, packs.
   { href: '/settings/wallet', label: 'Wallet', icon: 'hand-coins', testID: 'settings-wallet' },
+  // `AUTH-3` (TASK-306): the code from the confirmation email.
+  { href: '/settings/email', label: 'Confirm your email', icon: 'check', testID: 'settings-email' },
   { href: '/settings/privacy', label: 'Privacy', icon: 'lock', testID: 'settings-privacy' },
   /*
    * `PROF-6` (P87d's API, P87f's screens). Here as well as on a profile,

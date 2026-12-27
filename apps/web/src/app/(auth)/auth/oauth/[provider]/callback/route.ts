@@ -15,6 +15,12 @@
  * browser lands on `/` signed in, or on `/login?oauth=<reason>` with a reason
  * from a closed list.
  *
+ * **A sign-in the phone app started is handed on, not finished** (TASK-306).
+ * The provider only returns here, so an app's `state` carries a prefix and the
+ * answer goes to the app's own link. No session is opened in this browser, and
+ * the API completes the flow only for the app that holds the secret it began
+ * with. The address is a constant: nothing in the query decides where this goes.
+ *
  * The session goes into cookies through `writeSession`, the one function every
  * sign-in passes through (so an affiliate click is claimed here too).
  */
@@ -22,6 +28,8 @@
 import { NextResponse } from 'next/server';
 import {
   AuthSessionResponseSchema,
+  OAUTH_APP_RETURN_URL,
+  OAUTH_APP_STATE_PREFIX,
   OAUTH_PROVIDERS,
   OauthDenyReasonSchema,
 } from '@jeiger/contracts';
@@ -48,6 +56,16 @@ function refused(reason: OauthLanding): NextResponse {
   return land(`${SIGN_IN_PATH}?oauth=${reason}`);
 }
 
+/** The provider's answer, passed to the app: these four values and no others. */
+function toApp(query: URLSearchParams): NextResponse {
+  const answer = new URLSearchParams();
+  for (const name of ['code', 'state', 'iss', 'error']) {
+    const value = query.get(name);
+    if (value !== null) answer.set(name, value);
+  }
+  return land(`${OAUTH_APP_RETURN_URL}?${answer.toString()}`);
+}
+
 function reasonOf(error: unknown): OauthLanding {
   if (!(error instanceof ApiError)) return 'failed';
   const parsed = OauthDenyReasonSchema.safeParse(error.envelope.details?.['reason']);
@@ -63,6 +81,10 @@ export async function GET(
   const url = new URL(request.url);
 
   if (!(OAUTH_PROVIDERS as readonly string[]).includes(provider)) return refused('failed');
+
+  if (url.searchParams.get('state')?.startsWith(OAUTH_APP_STATE_PREFIX) === true) {
+    return toApp(url.searchParams);
+  }
 
   // The person pressed Cancel on the provider's consent screen.
   if (url.searchParams.get('error') !== null) return refused('cancelled');

@@ -121,10 +121,10 @@ export class OauthController {
   @ApiForbiddenResponse({ description: 'That sign-in method is not available.' })
   async start(
     @Param('provider', parseProvider()) provider: OauthProvider,
-    @Body() _body: OauthStartDto,
+    @Body() body: OauthStartDto,
   ): Promise<OauthStartResponseDto> {
     try {
-      return await this.oauth.start(provider);
+      return await this.oauth.start(provider, undefined, body.appChallenge);
     } catch (error) {
       rethrowAsHttp(error);
     }
@@ -167,6 +167,7 @@ export class OauthController {
           code: body.code,
           state: body.state,
           ...(body.iss === undefined ? {} : { issuer: body.iss }),
+          ...(body.appVerifier === undefined ? {} : { appVerifier: body.appVerifier }),
           ...(body.user === undefined
             ? {}
             : {

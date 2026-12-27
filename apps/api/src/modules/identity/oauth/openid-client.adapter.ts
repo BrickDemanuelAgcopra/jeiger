@@ -82,13 +82,14 @@ export class OpenIdClientAdapter implements OidcClient {
   async authorize(input: {
     provider: OauthProvider;
     redirectUri: string;
+    statePrefix?: string | undefined;
   }): Promise<OidcAuthorizationRequest> {
     const settings = await this.require(input.provider);
     const config = await this.configurationFor(settings, { purpose: 'authorize' });
 
     const codeVerifier = client.randomPKCECodeVerifier();
     const codeChallenge = await client.calculatePKCECodeChallenge(codeVerifier);
-    const state = client.randomState();
+    const state = `${input.statePrefix ?? ''}${client.randomState()}`;
     const nonce = client.randomNonce();
 
     const parameters: Record<string, string> = {

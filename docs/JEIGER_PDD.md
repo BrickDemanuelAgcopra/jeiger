@@ -1448,6 +1448,8 @@ POST /auth/verify-email/code                 {email, code}, public; one refusal 
 
 **The OAuth redirect's `iss` (RFC 9207, q1509).** The web callback forwards `code`, `state` and `iss`; `openid-client` requires `iss` from a provider whose discovery document sets `authorization_response_iss_parameter_supported`, as Google's does, and refuses a different issuer.
 
+**The phone app signs in through the website's callback (q1509).** A provider returns only to its registered address, so the app starts with `appChallenge` (SHA-256 of a secret it keeps); the flow's `state` then begins `app.`, on which the web callback opens no session and redirects `code`, `state`, `iss` and `error` to `jeiger://auth`. The app posts them with `appVerifier`; the API refuses the flow without the right secret, because any app may claim a custom scheme. The app's own code screen is `/settings/email`.
+
 **Address (q1276).** `GET /events/:eventId` omits `address` and `locationHint` for a Meetup unless the viewer is a host, an accepted participant, or a guest whose status is Going, Maybe, PendingApproval or Approved; the city and area remain. Erasure: an account's guest rows go with its other event rows; account-less rows are erased by the 28-day job once the event has ended `rsvp.guest_retention_days` ago.
 
 **Invitations, delivery, reminders, blasts, QR (`NOT-3`, `NOT-4`, `EVT-13`, TASK-174, q1277–q1282).**

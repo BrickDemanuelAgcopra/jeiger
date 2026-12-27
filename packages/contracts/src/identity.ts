@@ -634,7 +634,29 @@ export const OAUTH_DENY_REASONS = [
 export const OauthDenyReasonSchema = z.enum(OAUTH_DENY_REASONS);
 export type OauthDenyReason = z.infer<typeof OauthDenyReasonSchema>;
 
-export const OauthStartRequestSchema = z.object({ device: DeviceHintSchema.optional() }).strict();
+/**
+ * Signing in with a provider from the phone app (TASK-306).
+ *
+ * A provider only returns to an address registered with it, which is the
+ * website's, so the website hands an app's answer on to
+ * {@link OAUTH_APP_RETURN_URL}. It knows one by its `state`, which starts with
+ * {@link OAUTH_APP_STATE_PREFIX}.
+ *
+ * Any app on a phone may claim a custom scheme, so the answer alone must not be
+ * worth anything: the app starts with the SHA-256 of a secret it keeps
+ * (`appChallenge`) and finishes with the secret (`appVerifier`), RFC 7636's
+ * idea one hop further in. Both are 64 hex characters.
+ */
+export const OAUTH_APP_STATE_PREFIX = 'app.';
+export const OAUTH_APP_RETURN_URL = 'jeiger://auth';
+export const OAUTH_APP_SECRET_PATTERN = /^[0-9a-f]{64}$/u;
+
+export const OauthStartRequestSchema = z
+  .object({
+    device: DeviceHintSchema.optional(),
+    appChallenge: z.string().regex(OAUTH_APP_SECRET_PATTERN).optional(),
+  })
+  .strict();
 export type OauthStartRequest = z.infer<typeof OauthStartRequestSchema>;
 
 /**
@@ -687,6 +709,8 @@ export const OauthCallbackRequestSchema = z
      * redeemed. Checked against the discovered issuer, never trusted.
      */
     iss: z.url().max(512).optional(),
+    /** The phone app's secret, when the flow was started with its `appChallenge`. */
+    appVerifier: z.string().regex(OAUTH_APP_SECRET_PATTERN).optional(),
     /** Apple only, first login only. See `AppleUserPayloadSchema`. */
     user: AppleUserPayloadSchema.optional(),
     device: DeviceHintSchema.optional(),

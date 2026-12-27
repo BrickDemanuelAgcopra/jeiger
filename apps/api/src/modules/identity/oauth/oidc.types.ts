@@ -64,6 +64,8 @@ export interface OidcClient {
   authorize(input: {
     readonly provider: OauthProvider;
     readonly redirectUri: string;
+    /** Put before the random `state`, for whoever receives the redirect to read. */
+    readonly statePrefix?: string | undefined;
   }): Promise<OidcAuthorizationRequest>;
 
   /** Redeem the authorization code and resolve who it belongs to. */

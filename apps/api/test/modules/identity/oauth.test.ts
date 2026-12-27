@@ -12,6 +12,8 @@
  * the two functions that hold them.
  */
 
+import { createHash } from 'node:crypto';
+
 import { generateKeyPairSync } from 'node:crypto';
 
 import { ConflictException, ForbiddenException } from '@nestjs/common';
@@ -268,6 +270,44 @@ describe('starting a flow', () => {
     await expect(
       service.completeSignIn({ provider: 'apple', code: 'code-1', state: started.state }, context),
     ).rejects.toMatchObject({ reason: 'exchange_failed' });
+  });
+});
+
+describe('a flow the phone app started (TASK-306)', () => {
+  const verifier = 'a1'.repeat(32);
+  const challenge = createHash('sha256').update(verifier).digest('hex');
+
+  const finish = async (appVerifier?: string) => {
+    const { service, authorize, exchange, openSession } = await build();
+    const { state } = await service.start('google', undefined, challenge);
+    const done = service.completeSignIn(
+      {
+        provider: 'google',
+        code: 'c',
+        state,
+        ...(appVerifier === undefined ? {} : { appVerifier }),
+      },
+      context,
+    );
+    return { done, authorize, exchange, openSession };
+  };
+
+  it('marks its state for the website, and completes with the app’s secret', async () => {
+    const { done, authorize, openSession } = await finish(verifier);
+    await expect(done).resolves.toBeDefined();
+    expect(authorize).toHaveBeenCalledWith(expect.objectContaining({ statePrefix: 'app.' }));
+    expect(openSession).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['no secret', undefined],
+    ['another secret', 'b2'.repeat(32)],
+    ['the hash itself', challenge],
+  ])('is refused with %s, before the code is redeemed', async (_name, secret) => {
+    const { done, exchange, openSession } = await finish(secret);
+    await expect(done).rejects.toMatchObject({ reason: 'exchange_failed' });
+    expect(exchange).not.toHaveBeenCalled();
+    expect(openSession).not.toHaveBeenCalled();
   });
 });
 

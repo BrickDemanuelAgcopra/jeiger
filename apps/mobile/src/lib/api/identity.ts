@@ -29,8 +29,10 @@ import {
   AccountDeletionResponseSchema,
   AcknowledgementResponseSchema,
   DataRequestSchema,
+  EmailVerificationStatusSchema,
   LoginResultSchema,
   MfaVerifyRequestSchema,
+  OAUTH_PROVIDERS,
   OauthStartResponseSchema,
   OtpChallengeResponseSchema,
   RegisterRequestSchema,
@@ -38,8 +40,10 @@ import {
   type AccountDeletionResponse,
   type AcknowledgementResponse,
   type DataRequest,
+  type EmailVerificationStatus,
   type LoginResult,
   type MfaVerifyRequest,
+  type OauthCallbackRequest,
   type OauthProvider,
   type OauthStartResponse,
   type OtpChallengeResponse,
@@ -100,9 +104,23 @@ export async function resetPassword(input: {
   );
 }
 
-export async function resendVerification(email: string): Promise<AcknowledgementResponse> {
-  return apiCredential(
-    { method: 'POST', path: '/auth/verify-email/resend', body: { email } },
+/** Whether the signed-in account's address is confirmed (`AUTH-3`, TASK-306). */
+export async function emailVerification(): Promise<EmailVerificationStatus> {
+  return api({ path: '/me/account/email/verification' }, EmailVerificationStatusSchema.loose());
+}
+
+/** The code from the email. Refused with a reason the server words. */
+export async function confirmEmail(code: string): Promise<EmailVerificationStatus> {
+  return api(
+    { method: 'POST', path: '/me/account/email/verification/confirm', body: { code } },
+    EmailVerificationStatusSchema.loose(),
+  );
+}
+
+/** A new code. 429 when the last one was sent moments ago. */
+export async function resendEmailCode(): Promise<AcknowledgementResponse> {
+  return api(
+    { method: 'POST', path: '/me/account/email/verification' },
     AcknowledgementResponseSchema.loose(),
   );
 }
@@ -170,35 +188,29 @@ export async function verifyPhone(input: {
  *
  * Server-driven, and that is `AUTH-2`: a provider whose *secret* is not
  * deployed resolves **disabled** rather than broken, so the sign-in screen
- * shows the buttons that will actually work. A client with a hard-coded row of
- * three logos would offer one that fails.
+ * shows the buttons that will actually work. One this build has no name for is
+ * left out.
  */
-export const OauthProviderOptionSchema = z
-  .object({ provider: z.string(), displayName: z.string() })
-  .loose();
+const OauthProvidersSchema = z.object({ providers: z.array(z.string()) }).loose();
 
-export async function oauthProviders() {
-  const { items } = await apiCredential(
+export async function oauthProviders(): Promise<readonly OauthProvider[]> {
+  const { providers } = await apiCredential(
     { path: '/auth/oauth/providers' },
-    listOf(OauthProviderOptionSchema),
+    OauthProvidersSchema,
   );
-  return items;
+  return OAUTH_PROVIDERS.filter((provider) => providers.includes(provider));
 }
 
 /**
- * `POST /auth/oauth/:provider/start`.
- *
- * Answers with the authorization URL and the state. The app opens it in
- * `expo-web-browser`'s **auth session**, not in a `WebView`: an in-app WebView
- * is refused outright by Google, and it is also what would let this app see the
- * user's password at the provider.
+ * `POST /auth/oauth/:provider/start` — the authorization URL and the state.
+ * `appChallenge` is what makes it a flow for this app: see `lib/oauth.ts`.
  */
 export async function startOauth(
   provider: OauthProvider,
-  redirectUri: string,
+  appChallenge: string,
 ): Promise<OauthStartResponse> {
   return apiCredential(
-    { method: 'POST', path: `/auth/oauth/${provider}/start`, body: { redirectUri } },
+    { method: 'POST', path: `/auth/oauth/${provider}/start`, body: { appChallenge } },
     OauthStartResponseSchema.loose(),
   );
 }
@@ -206,7 +218,7 @@ export async function startOauth(
 /** `POST /auth/oauth/:provider/callback` — the code the browser came back with. */
 export async function completeOauth(
   provider: OauthProvider,
-  input: { readonly code: string; readonly state: string; readonly redirectUri: string },
+  input: Pick<OauthCallbackRequest, 'code' | 'state' | 'iss' | 'appVerifier'>,
 ): Promise<LoginResult> {
   return apiCredential(
     { method: 'POST', path: `/auth/oauth/${provider}/callback`, body: input },
