@@ -22,10 +22,12 @@
 
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { LIQUID_SHOW } from '@jeiger/contracts';
 
+import { LiquidProducts } from '@/components/auth/liquid-products';
 import { LoginForm } from '@/components/auth/login-form';
 import { SocialButtons } from '@/components/auth/social-buttons';
-import { cachedOauthProviders } from '@/lib/server/cached';
+import { cachedOauthProviders, cachedShowcase } from '@/lib/server/cached';
 import { csrfToken } from '@/lib/server/csrf';
 import { OAUTH_LANDINGS } from '@/lib/oauth-landing';
 import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
@@ -41,11 +43,12 @@ export default async function LoginPage({
   // Next 16: `searchParams` is a promise.
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const [t, params, csrf, providers] = await Promise.all([
+  const [t, params, csrf, providers, pictures] = await Promise.all([
     getTranslations('auth.signIn'),
     searchParams,
     csrfToken(),
     cachedOauthProviders(),
+    cachedShowcase(),
   ]);
 
   const raw = params['next'];
@@ -61,6 +64,9 @@ export default async function LoginPage({
 
   return (
     <div className="flex flex-col gap-6">
+      {/* TASK-307: the sign-up page's pictures, here too. */}
+      {pictures.length < LIQUID_SHOW.fewest ? null : <LiquidProducts pictures={pictures} />}
+
       <div>
         <h1 className="type-h2">{t('title')}</h1>
         <p className="text-sm text-foreground-muted">{t('subtitle')}</p>

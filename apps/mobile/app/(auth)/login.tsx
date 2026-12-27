@@ -31,7 +31,8 @@ import { Link, router, useLocalSearchParams } from 'expo-router';
 import type { OauthProvider } from '@jeiger/contracts';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
-import { BrandHero, BrandMark, useStorefront } from '@/components/brand/Storefront';
+import { LiquidProducts } from '@/components/brand/LiquidProducts';
+import { BrandMark, useStorefront } from '@/components/brand/Storefront';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { forBusinessUrl, openOnSite } from '@/lib/for-business';
@@ -148,93 +149,94 @@ export default function LoginScreen() {
 
   return (
     <Screen scroll insetBottom testID="login-screen">
-      <BrandHero />
-      <ScreenHeader
-        title="Sign in"
-        subtitle={`${storefront.name} — local places, real plans.`}
-        leading={<BrandMark />}
-      />
-
-      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-        <Input
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          textContentType="username"
-          testID="login-email"
-        />
-        <Input
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="current-password"
-          textContentType="password"
-          testID="login-password"
+      <LiquidProducts>
+        <ScreenHeader
+          title="Sign in"
+          subtitle={`${storefront.name} — local places, real plans.`}
+          leading={<BrandMark />}
         />
 
-        {error === null ? null : (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={{ ...theme.type.bodySm, color: theme.colors.stateExpired }}
-            testID="login-error"
-          >
-            {error}
-          </Text>
-        )}
+        <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+          <Input
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            textContentType="username"
+            testID="login-email"
+          />
+          <Input
+            label="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="current-password"
+            textContentType="password"
+            testID="login-password"
+          />
 
-        <Button fullWidth loading={busy} onPress={() => void submit()} testID="login-submit">
-          Sign in
-        </Button>
-
-        <Link href="/(auth)/phone" asChild>
-          <Button variant="secondary" fullWidth testID="login-phone">
-            Use a phone number
-          </Button>
-        </Link>
-
-        {providers.length === 0 ? null : (
-          <View style={{ gap: theme.space[2] }}>
-            <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
-              Or continue with
+          {error === null ? null : (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ ...theme.type.bodySm, color: theme.colors.stateExpired }}
+              testID="login-error"
+            >
+              {error}
             </Text>
-            {providers.map((provider) => (
-              <Button
-                key={provider}
-                variant="secondary"
-                fullWidth
-                disabled={busy}
-                onPress={() => void signInWith(provider)}
-                testID={`login-oauth-${provider}`}
-              >
-                {PROVIDER_NAMES[provider]}
-              </Button>
-            ))}
+          )}
+
+          <Button fullWidth loading={busy} onPress={() => void submit()} testID="login-submit">
+            Sign in
+          </Button>
+
+          <Link href="/(auth)/phone" asChild>
+            <Button variant="secondary" fullWidth testID="login-phone">
+              Use a phone number
+            </Button>
+          </Link>
+
+          {providers.length === 0 ? null : (
+            <View style={{ gap: theme.space[2] }}>
+              <Text style={{ ...theme.type.label, color: theme.colors.foregroundMuted }}>
+                Or continue with
+              </Text>
+              {providers.map((provider) => (
+                <Button
+                  key={provider}
+                  variant="secondary"
+                  fullWidth
+                  disabled={busy}
+                  onPress={() => void signInWith(provider)}
+                  testID={`login-oauth-${provider}`}
+                >
+                  {PROVIDER_NAMES[provider]}
+                </Button>
+              ))}
+            </View>
+          )}
+
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Link href="/(auth)/forgot-password" style={linkStyle(theme)}>
+              Forgot password
+            </Link>
+            <Link href="/(auth)/register" style={linkStyle(theme)} testID="login-register">
+              Create an account
+            </Link>
           </View>
-        )}
 
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Link href="/(auth)/forgot-password" style={linkStyle(theme)}>
-            Forgot password
-          </Link>
-          <Link href="/(auth)/register" style={linkStyle(theme)} testID="login-register">
-            Create an account
-          </Link>
+          {/* TASK-252 (q1480): business sign-up is on the web; this is the way to it. */}
+          <Text
+            accessibilityRole="link"
+            onPress={() => void openOnSite(forBusinessUrl())}
+            style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
+            testID="login-for-business"
+          >
+            Own a business? <Text style={linkStyle(theme)}>JEIGER for Business</Text>
+          </Text>
         </View>
-
-        {/* TASK-252 (q1480): business sign-up is on the web; this is the way to it. */}
-        <Text
-          accessibilityRole="link"
-          onPress={() => void openOnSite(forBusinessUrl())}
-          style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
-          testID="login-for-business"
-        >
-          Own a business? <Text style={linkStyle(theme)}>JEIGER for Business</Text>
-        </Text>
-      </View>
+      </LiquidProducts>
     </Screen>
   );
 }

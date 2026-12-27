@@ -31,7 +31,7 @@ and the client asks `can(user, "event.create.date")` rather than `if (plan === "
 
 | Feature | Consumer | Business/Organizer | Super Admin | Src |
 |---|---|---|---|---|
-| Registration (email / phone) — **TASK-306 (q1509): three random product pictures at a time in moving water shapes around the form** | Register | Business/organizer registration | Enable/disable registration by country & platform; registration config | Y M B |
+| Registration (email / phone) — **TASK-306, TASK-307 (q1509, q1510): three random product pictures at a time in moving water shapes around the sign-up and sign-in forms, web and phone app** | Register | Business/organizer registration | Enable/disable registration by country & platform; registration config | Y M B |
 | Social login: Google, Apple, Facebook | OAuth sign-in | Same | OAuth provider config (keys, enable/disable) | Y M B |
 | Phone number required for dating mode | Add/change phone | — | Phone-auth rules, OTP length/expiry/retries/resend limits, voice-call fallback | B |
 | Email verification — **TASK-306 (q1509): a 6-digit code by email, not a link; the page moves on by itself, also when the address was confirmed on another device** | Verify | Verify business email | Verification rules & templates | Y M B |

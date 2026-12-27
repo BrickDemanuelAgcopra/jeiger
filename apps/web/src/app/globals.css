@@ -151,8 +151,8 @@
 
 /*
  * A product picture on the sign-up page (TASK-306): it wells up, is whole for
- * three seconds, and drains away. The shares of the time are `FADE_MS` and
- * `HOLD_MS` in `liquid-products.tsx`, which also sets the duration.
+ * three seconds, and drains away. The shares of the time are `LIQUID_SHOW` in
+ * `@jeiger/contracts`; `liquid-products.tsx` sets the duration.
  */
 .liquid-picture {
   animation: liquid-picture 4.2s ease-in-out both;

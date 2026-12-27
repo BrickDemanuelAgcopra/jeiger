@@ -39,9 +39,9 @@ export default function AuthLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
   return (
-    // `relative` and the slot name are what the sign-up page's product pictures
-    // are placed against (TASK-306); below `lg` there is no gutter for them, so
-    // the page that has them asks for room above and below the card.
+    // `relative` and the slot name are what the product pictures of the sign-up
+    // and sign-in pages are placed against (TASK-306); below `lg` there is no
+    // gutter for them, so they ask for room above and below the card.
     <div
       data-slot="auth-shell"
       className="relative flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10 max-lg:has-[[data-slot=liquid-products]]:py-28"

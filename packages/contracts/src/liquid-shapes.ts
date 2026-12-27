@@ -1,6 +1,8 @@
 /**
- * Water, as outlines (TASK-306): the shapes the sign-up page's product pictures
- * are cut to, and where those pictures go.
+ * Water, as outlines (TASK-306, TASK-307): the shapes the product pictures on
+ * the sign-up and sign-in screens are cut to, and where those pictures go. The
+ * web and the phone app both draw from here, so the phone's engine has to run
+ * it: Hermes has no `toSorted` or `toReversed`.
  *
  * Pure functions of their inputs, so a test can sweep them: a shape is a closed
  * SVG path in a 200 × 200 box at one instant `t` (seconds), and drawing it at
@@ -10,6 +12,18 @@
 
 export const LIQUID_KINDS = ['drop', 'puddle', 'splash', 'ripple', 'wave', 'merge'] as const;
 export type LiquidKind = (typeof LIQUID_KINDS)[number];
+
+/** How the pictures are shown: how many at a time, and for how long (q1509). */
+export const LIQUID_SHOW = {
+  count: 3,
+  /** How long a set is fully shown, and how long it takes to arrive and to leave. */
+  holdMs: 3_000,
+  fadeMs: 600,
+  /** Each picture starts this long after the one before it. */
+  staggerMs: 140,
+  /** Fewer than two sets would only repeat, so none are shown. */
+  fewest: 6,
+} as const;
 
 /** The box every path is drawn in. */
 export const LIQUID_BOX = 200;
@@ -147,10 +161,8 @@ export function liquidPath(kind: LiquidKind, seed: number, t: number): string {
         (44 + 5 * Math.sin(u * 5 - t * 1.2)) * Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 4));
       const across = Array.from({ length: 19 }, (_, index) => -1 + (index / 18) * 2);
       const top = across.map((u): Point => [CENTRE + 94 * u, line(u) - half(u)]);
-      const bottom = across
-        .slice(1, -1)
-        .toReversed()
-        .map((u): Point => [CENTRE + 94 * u, line(u) + half(u)]);
+      const back = Array.from({ length: 17 }, (_, index) => 1 - ((index + 1) / 18) * 2);
+      const bottom = back.map((u): Point => [CENTRE + 94 * u, line(u) + half(u)]);
       return closed([...top, ...bottom]);
     }
 
@@ -174,14 +186,14 @@ export function liquidPath(kind: LiquidKind, seed: number, t: number): string {
 
 /* ---------------------------------------------------------------- placement */
 
-export interface Box {
+export interface PictureBox {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-export interface Placement {
+export interface PicturePlacement {
   readonly x: number;
   readonly y: number;
   readonly size: number;
@@ -191,7 +203,7 @@ export interface Placement {
 const GAP = 10;
 const TRIES = 80;
 
-function apart(one: Box, other: Box): boolean {
+function apart(one: PictureBox, other: PictureBox): boolean {
   return (
     one.x + one.width + GAP <= other.x ||
     other.x + other.width + GAP <= one.x ||
@@ -213,13 +225,15 @@ export function placePictures({
   random,
 }: {
   readonly area: { readonly width: number; readonly height: number };
-  readonly obstacles: readonly Box[];
+  readonly obstacles: readonly PictureBox[];
   readonly count: number;
   readonly random: () => number;
-}): readonly Placement[] {
-  const [smallest, largest] = area.width < 1024 ? [68, 104] : [130, 320];
-  const taken: Box[] = [...obstacles];
-  const placed: Placement[] = [];
+}): readonly PicturePlacement[] {
+  // Small where the page is narrow, or the area is only a band of it (the phone app).
+  const small = area.width < 1024 || area.height < 320;
+  const [smallest, largest] = small ? [68, 104] : [130, 320];
+  const taken: PictureBox[] = [...obstacles];
+  const placed: PicturePlacement[] = [];
 
   // Largest first: the hard one to seat gets the emptiest page.
   for (let index = 0; index < count; index += 1) {

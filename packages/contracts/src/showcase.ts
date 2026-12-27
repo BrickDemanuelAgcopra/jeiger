@@ -1,10 +1,10 @@
 /**
  * A product picture small enough to hand to the browser (TASK-306): its CDN
  * addresses at two sizes and nothing else about the product, because the
- * sign-up page draws it as decoration.
+ * sign-up and sign-in screens draw it as decoration.
  */
 
-import type { MasonryCard } from '@jeiger/contracts';
+import type { MasonryCard } from './feed.js';
 
 export interface ShowcaseSource {
   readonly url: string;
@@ -27,7 +27,9 @@ const LARGE_ENOUGH = 640;
 export function showcaseOf(cards: readonly MasonryCard[]): readonly ShowcasePicture[] {
   return cards.flatMap((card) => {
     if (card.sponsored) return [];
-    const variants = card.image.variants.toSorted((a, b) => a.width - b.width);
+    // A copy sorted in place: the phone reads this, and Hermes has no `toSorted`.
+    const variants = [...card.image.variants];
+    variants.sort((a, b) => a.width - b.width);
     const small = variants.at(0);
     const large = variants.find((variant) => variant.width >= LARGE_ENOUGH) ?? variants.at(-1);
     if (small === undefined || large === undefined) return [];

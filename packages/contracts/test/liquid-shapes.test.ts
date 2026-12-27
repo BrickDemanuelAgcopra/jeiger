@@ -1,5 +1,5 @@
 /**
- * TASK-306 · the water shapes and where the sign-up page's pictures go.
+ * TASK-306, TASK-307 · the water shapes and where the pictures go.
  *
  * - Every outline stays inside its box and is a number everywhere, whatever the
  *   seed and the moment; it moves, and no two kinds are the same outline.
@@ -9,7 +9,6 @@
  * - A sponsored product is never shown: nobody labels or counts it here.
  */
 
-import type { MasonryCard } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -18,9 +17,10 @@ import {
   liquidPath,
   pickFresh,
   placePictures,
-  type Box,
-} from '@/lib/liquid-shapes';
-import { showcaseOf } from '@/lib/showcase';
+  type PictureBox,
+} from '../src/liquid-shapes.js';
+import type { MasonryCard } from '../src/feed.js';
+import { showcaseOf } from '../src/showcase.js';
 
 /** A repeatable random source (mulberry32). */
 function seeded(seed: number): () => number {
@@ -54,7 +54,7 @@ describe('liquidPath', () => {
   });
 });
 
-const overlaps = (a: Box, b: Box): boolean =>
+const overlaps = (a: PictureBox, b: PictureBox): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 describe('placePictures', () => {
@@ -87,6 +87,15 @@ describe('placePictures', () => {
     expect(full).toBeGreaterThan(190);
   });
 
+  it('fits a strip as wide as a tablet, where the page sizes would not', () => {
+    const area = { width: 1180, height: 120 };
+    for (let seed = 1; seed <= 50; seed += 1) {
+      expect(placePictures({ area, obstacles: [], count: 3, random: seeded(seed) })).toHaveLength(
+        3,
+      );
+    }
+  });
+
   it('draws nothing where there is no room', () => {
     const area = { width: 390, height: 600 };
     const obstacles = [{ x: 0, y: 40, width: 390, height: 520 }];
@@ -103,14 +112,14 @@ describe('pickFresh', () => {
   });
 });
 
-describe('showcaseOf', () => {
-  const card = (productId: string, sponsored: boolean, widths: number[]): MasonryCard =>
-    ({
-      productId,
-      sponsored,
-      image: { variants: widths.map((width) => ({ url: `https://cdn.test/${width}`, width })) },
-    }) as unknown as MasonryCard;
+const card = (productId: string, sponsored: boolean, widths: number[]): MasonryCard =>
+  ({
+    productId,
+    sponsored,
+    image: { variants: widths.map((width) => ({ url: `https://cdn.test/${width}`, width })) },
+  }) as unknown as MasonryCard;
 
+describe('showcaseOf', () => {
   it('leaves out sponsored products and picks two sizes', () => {
     expect(showcaseOf([card('1', false, [1280, 320, 640]), card('2', true, [320])])).toEqual([
       {

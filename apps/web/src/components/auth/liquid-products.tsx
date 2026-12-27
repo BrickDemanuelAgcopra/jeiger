@@ -3,7 +3,8 @@
 'use client';
 
 /**
- * Product pictures in water around the sign-up form (TASK-306, PRD §12 q1509).
+ * Product pictures in water around the sign-up and sign-in forms (TASK-306,
+ * TASK-307, PRD §12 q1509, q1510).
  *
  * Three at a time, each a different size and a different form of water, in new
  * places every time. A set is whole for three seconds, then gives way to three
@@ -12,8 +13,8 @@
  * ## Decoration, and it behaves like it
  *
  * - Hidden from assistive technology and from the pointer, drawn behind the
- *   form, and never under it: `placePictures` keeps clear of the logo and the
- *   card, so what is typed is always read on the plain glass.
+ *   form, and never under it: `placePictures` keeps clear of the logo, the card
+ *   and the "Hide pictures" button, so no words are read over a picture.
  * - A set is shown only once its pictures have loaded, so nobody watches an
  *   empty shape. A picture that fails is dropped for the visit.
  * - "Hide pictures" stops it (WCAG 2.2.2: content that changes by itself for
@@ -31,25 +32,20 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslations } from 'next-intl';
-
 import {
   LIQUID_BOX,
   LIQUID_KINDS,
+  LIQUID_SHOW,
   liquidPath,
   pickFresh,
   placePictures,
   type LiquidKind,
-  type Placement,
-} from '@/lib/liquid-shapes';
-import type { ShowcasePicture } from '@/lib/showcase';
+  type PicturePlacement,
+  type ShowcasePicture,
+} from '@jeiger/contracts';
 
-const COUNT = 3;
-/** How long a set is fully shown, and how long it takes to arrive and to leave. */
-const HOLD_MS = 3_000;
-const FADE_MS = 600;
-/** Each picture starts this long after the one before it. */
-const STAGGER_MS = 140;
-const PICTURE_MS = HOLD_MS + 2 * FADE_MS;
+const { count: COUNT, staggerMs: STAGGER_MS } = LIQUID_SHOW;
+const PICTURE_MS = LIQUID_SHOW.holdMs + 2 * LIQUID_SHOW.fadeMs;
 const FRAME_MS = 33;
 
 const SHELL = '[data-slot="auth-shell"]';
@@ -60,7 +56,7 @@ interface Shown {
   readonly src: string;
   readonly kind: LiquidKind;
   readonly seed: number;
-  readonly place: Placement;
+  readonly place: PicturePlacement;
 }
 
 interface Scene {
@@ -173,12 +169,14 @@ async function play(
 }
 
 /** Free spots around the logo and the card, in the shell's own coordinates. */
-function placesIn(shell: Element): readonly Placement[] {
+function placesIn(shell: Element): readonly PicturePlacement[] {
   const area = shell.getBoundingClientRect();
   const obstacles = [...shell.querySelectorAll(':scope > main, :scope > a')].map((element) => {
     const box = element.getBoundingClientRect();
     return { x: box.x - area.x, y: box.y - area.y, width: box.width, height: box.height };
   });
+  // The corner "Hide pictures" sits in; it is not drawn yet when the first set is placed.
+  obstacles.push({ x: area.width - 144, y: area.height - 44, width: 144, height: 44 });
   return placePictures({ area, obstacles, count: COUNT, random: Math.random });
 }
 

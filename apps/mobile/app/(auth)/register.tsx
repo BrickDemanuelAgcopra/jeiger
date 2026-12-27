@@ -27,7 +27,7 @@ import { Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { Button, Input, useTheme } from '@jeiger/ui-native';
 
-import { BrandHero } from '@/components/brand/Storefront';
+import { LiquidProducts } from '@/components/brand/LiquidProducts';
 import { Screen, ScreenHeader } from '@/components/Screen';
 import { describeError, fieldErrorsOf } from '@/lib/api/describe';
 import { register } from '@/lib/api/identity';
@@ -80,56 +80,57 @@ export default function RegisterScreen() {
 
   return (
     <Screen scroll insetBottom testID="register-screen">
-      <BrandHero />
-      <ScreenHeader title="Create an account" />
+      <LiquidProducts>
+        <ScreenHeader title="Create an account" />
 
-      <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
-        <Input
-          label="Email"
-          value={email}
-          onChangeText={setEmail}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          {...(fields['email'] === undefined ? {} : { error: fields['email'] })}
-          testID="register-email"
-        />
-        <Input
-          label="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          autoComplete="new-password"
-          {...(fields['password'] === undefined ? {} : { error: fields['password'] })}
-          testID="register-password"
-        />
-        <Input
-          label="Display name"
-          hint="Optional. You can change it later."
-          value={displayName}
-          onChangeText={setDisplayName}
-          {...(fields['displayName'] === undefined ? {} : { error: fields['displayName'] })}
-          testID="register-display-name"
-        />
+        <View style={{ paddingHorizontal: theme.space[4], gap: theme.space[4] }}>
+          <Input
+            label="Email"
+            value={email}
+            onChangeText={setEmail}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            {...(fields['email'] === undefined ? {} : { error: fields['email'] })}
+            testID="register-email"
+          />
+          <Input
+            label="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete="new-password"
+            {...(fields['password'] === undefined ? {} : { error: fields['password'] })}
+            testID="register-password"
+          />
+          <Input
+            label="Display name"
+            hint="Optional. You can change it later."
+            value={displayName}
+            onChangeText={setDisplayName}
+            {...(fields['displayName'] === undefined ? {} : { error: fields['displayName'] })}
+            testID="register-display-name"
+          />
 
-        {error === null ? null : (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={{ ...theme.type.bodySm, color: theme.colors.stateExpired }}
-            testID="register-error"
-          >
-            {error}
-          </Text>
-        )}
+          {error === null ? null : (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ ...theme.type.bodySm, color: theme.colors.stateExpired }}
+              testID="register-error"
+            >
+              {error}
+            </Text>
+          )}
 
-        <Button fullWidth loading={busy} onPress={() => void submit()} testID="register-submit">
-          Create account
-        </Button>
+          <Button fullWidth loading={busy} onPress={() => void submit()} testID="register-submit">
+            Create account
+          </Button>
 
-        <Link href="/(auth)/login" style={{ ...theme.type.bodySm, color: theme.colors.brand }}>
-          I already have an account
-        </Link>
-      </View>
+          <Link href="/(auth)/login" style={{ ...theme.type.bodySm, color: theme.colors.brand }}>
+            I already have an account
+          </Link>
+        </View>
+      </LiquidProducts>
     </Screen>
   );
 }

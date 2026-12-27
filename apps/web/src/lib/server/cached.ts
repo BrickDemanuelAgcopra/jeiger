@@ -35,11 +35,15 @@ import 'server-only';
  */
 
 import { cacheLife, cacheTag } from 'next/cache';
-import { MasonryPageSchema, type FlagKey } from '@jeiger/contracts';
+import {
+  MasonryPageSchema,
+  showcaseOf,
+  type FlagKey,
+  type ShowcasePicture,
+} from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
 import { hostForward, requestBrandHost } from '@/lib/server/bff';
-import { showcaseOf, type ShowcasePicture } from '@/lib/showcase';
 
 /**
  * Cache tags, so a Server Action can invalidate precisely.

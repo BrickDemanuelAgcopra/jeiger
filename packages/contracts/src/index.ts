@@ -342,3 +342,8 @@ export * from './value-drivers.js';
 /* TASK-092h · `MON-5`: ARPU/ARPPU, cohort LTV, a linear-trend forecast and the
    advertising invoice's CPC/CPM and per-market split — pure functions over rows. */
 export * from './finance-analytics.js';
+
+/* TASK-306, TASK-307 · `AUTH-1`: the product pictures in water on the sign-up and
+   sign-in screens, web and phone. After the feed's card, which it reads. */
+export * from './liquid-shapes.js';
+export * from './showcase.js';

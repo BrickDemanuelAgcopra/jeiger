@@ -122,13 +122,16 @@ export function BrandMark({ testID = 'brand-mark' }: { testID?: string }) {
  * only there. A brand, or a core an administrator renamed, keeps its name's
  * wordmark.
  */
-function isCore(storefront: StorefrontView): boolean {
+export function isCore(storefront: StorefrontView): boolean {
   return (
     storefront.brand === null &&
     storefront.logoUrl === null &&
     storefront.name === CORE_STOREFRONT_VIEW.name
   );
 }
+
+/** The logo's height above a sign-in screen; the pictures beside it keep clear of it. */
+export const HERO_LOGO_HEIGHT = 64;
 
 /**
  * JEIGER's handwritten logo above a sign-in screen, traced over and over
@@ -147,7 +150,7 @@ export function BrandHero({ testID = 'brand-hero' }: { testID?: string }) {
       importantForAccessibility="no-hide-descendants"
       style={{ alignItems: 'center', paddingTop: theme.space[6], paddingBottom: theme.space[2] }}
     >
-      <JeigerLogo animated height={64} />
+      <JeigerLogo animated height={HERO_LOGO_HEIGHT} />
     </View>
   );
 }

@@ -11,6 +11,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
+import { LIQUID_SHOW } from '@jeiger/contracts';
 
 import { LiquidProducts } from '@/components/auth/liquid-products';
 import { RegisterForm } from '@/components/auth/register-form';
@@ -47,8 +48,7 @@ export default async function RegisterPage({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* TASK-306: three at a time, so fewer than two sets would only repeat. */}
-      {pictures.length < 6 ? null : <LiquidProducts pictures={pictures} />}
+      {pictures.length < LIQUID_SHOW.fewest ? null : <LiquidProducts pictures={pictures} />}
 
       <div>
         <h1 className="type-h2">{t('title')}</h1>

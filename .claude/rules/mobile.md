@@ -271,3 +271,6 @@ Loaded only when Claude works with files matching the paths above.
 - **A new screen gets its back button from `ScreenHeader`; without one, draw `<BackButton floating />` (TASK-304).**
   97 screens shipped with only the OS gesture. Pick an image rung in device pixels
   (`PixelRatio.getPixelSizeForLayoutSize`), never points, and share through `lib/share.ts`, never a printed URL.
+- **A looping decoration on a stack screen stops on `useIsFocused` (TASK-307).** A pushed screen leaves the one
+  below mounted, so its timers keep running. A Detox run gets none of it (`isEndToEndRun()`): Detox waits for idle.
+  `react-native-svg` reads `clipRule` from the element being clipped, not from the path inside `ClipPath`.
