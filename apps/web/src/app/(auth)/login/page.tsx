@@ -51,6 +51,7 @@ export default async function LoginPage({
   const raw = params['next'];
   const next = safeReturnTo(typeof raw === 'string' ? raw : undefined);
   const wasReset = params['reset'] === '1';
+  const wasVerified = params['verified'] === '1';
   // Set by `/auth/oauth/:provider/callback`; anything off the list says nothing.
   const oauth = params['oauth'];
   const oauthRefusal =
@@ -68,6 +69,12 @@ export default async function LoginPage({
       {wasReset ? (
         <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
           {(await getTranslations('auth.password'))('resetDone')}
+        </output>
+      ) : null}
+
+      {wasVerified ? (
+        <output className="block rounded-md border border-border bg-surface-muted px-3 py-2 text-sm">
+          {(await getTranslations('auth.verifyEmail'))('verifiedSignIn')}
         </output>
       ) : null}
 

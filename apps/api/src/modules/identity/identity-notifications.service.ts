@@ -1,5 +1,5 @@
 /**
- * The seven things `identity` tells a user, and the links three of them carry.
+ * The things `identity` tells a user, and the links some of them carry.
  *
  * Everything goes through `NotificationsService.trigger()` — CLAUDE.md is
  * explicit that it is the only front door — so this file is not a mail sender.
@@ -16,8 +16,9 @@
  * itself only enqueues, so the failures this catches are a Redis outage or a
  * catalogue mistake, not a bounced email.
  *
- * **Which ones, and why.** `account.verification` and `account.password_reset`
- * are what the P10 prompt asks for. `account.registration` (the welcome) and
+ * **Which ones, and why.** `account.password_reset` is what the P10 prompt asks
+ * for; the address itself is confirmed with a code (`EmailVerificationService`,
+ * TASK-306), so `account.verification`, the link's template, is no longer sent. `account.registration` (the welcome) and
  * `account.security_alert` are catalogued, written and enabled by P09 with
  * nothing sending them; wiring them here is what stops them being templates
  * that look live and are not. The welcome is fired on *verification* rather
@@ -53,16 +54,6 @@ export class IdentityNotifications {
     private readonly config: ConfigStore,
     private readonly users: UserStore,
   ) {}
-
-  /** `account.verification` — the link, and how long it lasts. */
-  async sendEmailVerification(user: User, token: string, ttlMinutes: number): Promise<void> {
-    await this.send('account.verification', user, {
-      verifyUrl: await this.link(AUTH_LINK_PATHS.verifyEmail, token),
-      // The template's variable is named in hours; a TTL under an hour would
-      // render "0 hours", so it is rounded up to the smallest honest number.
-      expiresInHours: Math.max(1, Math.round(ttlMinutes / 60)),
-    });
-  }
 
   /**
    * `account.email_change` — the confirmation link, sent to the **new**

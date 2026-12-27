@@ -9953,6 +9953,19 @@
       }
     }
   },
+  "/api/v1/auth/verify-email/code": {
+    "post": {
+      "operationId": "AuthController_verifyEmailCode_v1",
+      "security": [],
+      "parameters": [],
+      "requestBody": "application/json:VerifyEmailCodeDto!",
+      "responses": {
+        "200": "application/json:AcknowledgementDto",
+        "400": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/auth/verify-email/resend": {
     "post": {
       "operationId": "AuthController_resendVerification_v1",
@@ -22587,6 +22600,19 @@
     }
   },
   "/api/v1/me/account/email/verification": {
+    "get": {
+      "operationId": "MeAccountController_verificationStatus_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:EmailVerificationStatusDto",
+        "401": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    },
     "post": {
       "operationId": "MeAccountController_resendVerification_v1",
       "security": [
@@ -22596,6 +22622,22 @@
       "requestBody": null,
       "responses": {
         "202": "application/json:AcknowledgementDto",
+        "401": "application/json:ErrorResponseDto",
+        "429": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/account/email/verification/confirm": {
+    "post": {
+      "operationId": "MeAccountController_confirmVerification_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": "application/json:ConfirmEmailCodeDto!",
+      "responses": {
+        "200": "application/json:EmailVerificationStatusDto",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "429": "application/json:ErrorResponseDto"
       }

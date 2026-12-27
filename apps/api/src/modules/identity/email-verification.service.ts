@@ -1,35 +1,48 @@
 /**
  * Email verification (`AUTH-3`, feature map §1).
  *
- * Three small behaviours carry the whole design.
+ * **A code, typed where the account was made (TASK-306, PRD §12 q1509).** The
+ * mail used to carry a link, and a link is opened wherever the mail is read: a
+ * person who registered on a laptop and opened it on a phone left the laptop on
+ * a page that never moved on. A code comes back to the page that is waiting.
+ * `EmailChallengeService` is the code, its limits and its email; what is here is
+ * which account it proves.
  *
- * **Resend never says whether the address exists.** `/auth/verify-email/resend`
- * answers 202 either way, and so does this service: an address with no account,
- * or with an account that is already verified, produces the same acknowledgement
- * and no email. A 404 or a different message would turn a public, unauthenticated
- * endpoint into an account-existence oracle, which on a platform with a dating
- * product is a disclosure in its own right.
+ * **Two purposes.** The signed-in account's code and the one the public route
+ * sends are separate challenges, so somebody who merely knows an address can
+ * neither replace nor use up the code its owner is typing.
  *
- * **Verifying twice is not an error.** A user forwards the mail, a mail client
- * prefetches the link, a proxy retries — the second click must land somewhere
- * sensible. The *token* is single-use and the second attempt is refused as
- * spent, so the endpoint answers 410; but a user whose address is already
- * verified asking for another link is simply told nothing more is needed.
+ * **The public routes never say whether the address exists.** Resend answers 202
+ * for every address, and a refused code is one message whether it was wrong, out
+ * of date, or for an address with no account. Anything else is an
+ * account-existence oracle, which on a platform with a dating product is a
+ * disclosure in its own right. Signed in, the caller *is* the account, so it is
+ * told exactly what went wrong and how long to wait.
  *
- * **The welcome is sent here, not at registration.** `account.registration` is
- * enabled with copy since P09 and nothing sent it. Firing it on successful
- * verification means the welcome lands in an inbox that has just been proven to
- * work, and a new user does not receive two emails in the same second.
- * Recorded as PRD §12 question 18.
+ * **Links already mailed still work** (`verify`), until they expire
+ * (`security.email_verification_ttl_hours`). Nothing issues a new one.
+ *
+ * **The welcome is sent here, not at registration**, so it lands in an inbox that
+ * has just been proven to work, and a new user does not receive two emails in the
+ * same second. Recorded as PRD §12 question 18.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
+import type { EmailVerificationStatus } from '@jeiger/contracts';
 
+import { ConfigStore } from '../config/config-store.service.js';
 import { IdentityNotifications } from './identity-notifications.service.js';
 import { User } from './entities/user.entity.js';
-import { SingleUseTokenRejectedError } from './identity.types.js';
+import { OtpRejectedError, SingleUseTokenRejectedError } from './identity.types.js';
+import {
+  EmailChallengeService,
+  type EmailChallengeStart,
+  type EmailChallengeVerify,
+} from './otp/email-challenge.service.js';
 import { SingleUseTokenService } from './tokens/single-use-token.service.js';
 import { UserStore } from './user-store.service.js';
+
+type Purpose = 'verify_email' | 'verify_email:signed_out';
 
 @Injectable()
 export class EmailVerificationService {
@@ -39,53 +52,94 @@ export class EmailVerificationService {
     private readonly tokens: SingleUseTokenService,
     private readonly users: UserStore,
     private readonly notifications: IdentityNotifications,
+    private readonly challenges: EmailChallengeService,
+    private readonly config: ConfigStore,
   ) {}
 
-  /** Issue a link and send it. Called by registration and by resend. */
-  async send(user: User, ipHash: string | null = null): Promise<void> {
-    const issued = await this.tokens.issue(user.id, 'email_verification', ipHash);
-    await this.notifications.sendEmailVerification(user, issued.token, issued.ttlMinutes);
+  /**
+   * The first code, sent by registration.
+   *
+   * Never throws: an account whose code could not be sent is still an account,
+   * and the page it lands on offers another.
+   */
+  async send(user: User, ip: string | undefined): Promise<void> {
+    await this.quietly(user, 'verify_email', ip);
   }
 
   /**
-   * The resend endpoint's whole body.
+   * The public resend's whole body.
    *
    * Returns nothing, on purpose: there is no outcome the caller is allowed to
    * distinguish. The log line is where an operator sees what happened.
    */
-  async resend(email: string, ipHash: string | null): Promise<void> {
+  async resend(email: string, ip: string | undefined): Promise<void> {
     const user = await this.users.findByEmail(email);
     if (user === null) {
       this.logger.debug('verification resend for an address with no account; answered 202');
       return;
     }
-    await this.resendTo(user, ipHash);
+    if (!this.awaiting(user)) return;
+    await this.quietly(user, 'verify_email:signed_out', ip);
   }
 
   /**
-   * Resend to an account already in hand — the public route above after its
-   * lookup, and `POST /me/account/email/verification` for the signed-in
-   * account itself. Sends nothing to an account with no address, one already
-   * verified, or one that is not active.
+   * A new code for the signed-in account. Sends nothing to an account with no
+   * address, one already verified, or one that is not active; refuses with the
+   * wait when a code was sent too recently.
    */
-  async resendTo(user: User, ipHash: string | null): Promise<void> {
-    if (user.emailEncrypted === null) {
-      this.logger.debug(`verification resend for user ${user.id} with no address; nothing sent`);
-      return;
+  async resendTo(user: User, ip: string | undefined): Promise<void> {
+    if (!this.awaiting(user)) return;
+    const started = await this.start(user, 'verify_email', ip);
+    if (started.kind === 'throttled') {
+      throw new OtpRejectedError(
+        'cooldown',
+        'Another code was sent moments ago.',
+        started.retryAfterSeconds,
+      );
     }
-    if (user.emailVerifiedAt !== null) {
-      this.logger.debug(`verification resend for already-verified user ${user.id}; nothing sent`);
-      return;
+  }
+
+  /** What the confirm page draws from, and polls while it waits. */
+  async status(user: User): Promise<EmailVerificationStatus> {
+    const [codeLength, resendCooldownSeconds] = await Promise.all([
+      this.config.get('auth.otp_length'),
+      this.config.get('auth.otp_resend_cooldown_seconds'),
+    ]);
+    return {
+      email: this.users.emailOf(user),
+      verified: user.emailVerifiedAt !== null,
+      codeLength,
+      resendCooldownSeconds,
+    };
+  }
+
+  /** The signed-in account's code. Already verified is success, not an error. */
+  async confirm(user: User, code: string): Promise<User> {
+    if (user.emailVerifiedAt !== null) return user;
+    const email = this.users.emailOf(user);
+    if (email === null) throw new OtpRejectedError('expired', 'That code has expired.');
+
+    const outcome = await this.challenges.verify({ email, purpose: 'verify_email', code });
+    if (outcome !== 'ok') throw refusalOf(outcome);
+    return this.markVerified(user);
+  }
+
+  /** The public route's: one refusal for every reason (see the header). */
+  async confirmSignedOut(email: string, code: string): Promise<void> {
+    const outcome = await this.challenges.verify({
+      email,
+      purpose: 'verify_email:signed_out',
+      code,
+    });
+    const user = outcome === 'ok' ? await this.users.findByEmail(email) : null;
+    if (user === null || user.status !== 'active') {
+      throw new OtpRejectedError('invalid', 'That code is not correct or has expired.');
     }
-    if (user.status !== 'active') {
-      this.logger.debug(`verification resend for ${user.status} user ${user.id}; nothing sent`);
-      return;
-    }
-    await this.send(user, ipHash);
+    await this.markVerified(user);
   }
 
   /**
-   * Consume a link.
+   * Consume a link mailed before codes replaced them.
    *
    * Throws `SingleUseTokenRejectedError` for an unknown, expired or spent
    * token — the controller maps all three to one 410, so the reason never
@@ -99,14 +153,68 @@ export class EmailVerificationService {
     // and click. Treated as a spent link rather than a 500: nothing is wrong
     // with the system, the link simply has nothing left to verify.
     if (user === null) throw new SingleUseTokenRejectedError('unknown');
+    return this.markVerified(user);
+  }
 
+  private async markVerified(user: User): Promise<User> {
     if (user.emailVerifiedAt === null) {
       await this.users.markEmailVerified(user.id);
       user.emailVerifiedAt = new Date();
       await this.notifications.sendWelcome(user);
       this.logger.log(`verified the email address of user ${user.id}`);
     }
-
     return user;
+  }
+
+  /** Whether there is anything to send: an active account's unproven address. */
+  private awaiting(user: User): boolean {
+    if (user.emailEncrypted === null || user.emailVerifiedAt !== null || user.status !== 'active') {
+      this.logger.debug(`verification code not needed for user ${user.id}; nothing sent`);
+      return false;
+    }
+    return true;
+  }
+
+  private async quietly(user: User, purpose: Purpose, ip: string | undefined): Promise<void> {
+    try {
+      const started = await this.start(user, purpose, ip);
+      if (started.kind === 'throttled') {
+        this.logger.warn(`verification code for user ${user.id} was throttled; nothing sent`);
+      }
+    } catch (error) {
+      this.logger.error(
+        `could not send a verification code to user ${user.id}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
+
+  private async start(
+    user: User,
+    purpose: Purpose,
+    ip: string | undefined,
+  ): Promise<EmailChallengeStart> {
+    const email = this.users.emailOf(user);
+    if (email === null) throw new Error('the account has no email address');
+    return this.challenges.start({
+      email,
+      purpose,
+      ip,
+      userId: user.id,
+      ...(user.displayName === null ? {} : { displayName: user.displayName }),
+      ...(user.locale === null ? {} : { locale: user.locale }),
+      ...(user.country === null ? {} : { country: user.country }),
+    });
+  }
+}
+
+function refusalOf(outcome: Exclude<EmailChallengeVerify, 'ok'>): OtpRejectedError {
+  switch (outcome) {
+    case 'wrong':
+      return new OtpRejectedError('invalid', 'That code is not correct.');
+    case 'expired':
+      return new OtpRejectedError('expired', 'That code has expired.');
+    case 'too_many_attempts':
+      return new OtpRejectedError('attempts_exhausted', 'Too many incorrect codes.');
   }
 }

@@ -60,6 +60,7 @@ import { IdentityService } from '../../src/modules/identity/identity.service.js'
 import type { RequestContext } from '../../src/modules/identity/identity.types.js';
 import { PasswordService } from '../../src/modules/identity/password.service.js';
 import { OtpService } from '../../src/modules/identity/otp/otp.service.js';
+import { EmailChallengeService } from '../../src/modules/identity/otp/email-challenge.service.js';
 import { OtpStore } from '../../src/modules/identity/otp/otp-store.js';
 import { OtpThrottle } from '../../src/modules/identity/otp/otp-throttle.js';
 import { PhoneService } from '../../src/modules/identity/phone.service.js';
@@ -284,14 +285,27 @@ describe('identity', () => {
       config as never,
       users,
     );
-    const verification = new EmailVerificationService(singleUse, users, identityNotifications);
-
     // P11. The voice fallback is stubbed as unavailable: whether Telnyx places
     // a call is not a claim a database can settle, and `otp.test.ts` covers
     // both branches. What this suite is for is that the code survives Redis and
     // that a verified number reaches the `users` row.
     const availability = new RegistrationAvailability(config as never);
     const otpStore = new OtpStore(redis, keys, cipher);
+    const verification = new EmailVerificationService(
+      singleUse,
+      users,
+      identityNotifications,
+      new EmailChallengeService(
+        redis,
+        otpStore,
+        new OtpThrottle(redis),
+        blindIndex,
+        config as never,
+        notifications as never,
+        new RequestFingerprint(keys),
+      ),
+      config as never,
+    );
     const otp = new OtpService(
       config as never,
       otpStore,
@@ -597,17 +611,28 @@ describe('identity', () => {
       expect(registered.user.emailVerified).toBe(false);
       expect(registered.tokens.accessToken.split('.')).toHaveLength(3);
 
-      // verify — the token arrives only through the notification's link
-      const verifyToken = wiring.notifications.tokenFrom('account.verification', 'verifyUrl');
-      const verified = await wiring.verification.verify(verifyToken);
-      expect(verified.emailVerifiedAt).not.toBeNull();
+      // verify — the code arrives only through the email (TASK-306)
+      const code = String(
+        wiring.notifications.triggers.findLast((entry) => entry.templateKey === 'account.otp')
+          ?.variables['code'],
+      );
+      const account = await wiring.users.findById(registered.user.id);
+      if (account === null) throw new Error('the registered account is missing');
+      const wrong = code === '000000' ? '111111' : '000000';
+      await expect(wiring.verification.confirm(account, wrong)).rejects.toMatchObject({
+        reason: 'invalid',
+      });
+      expect((await wiring.verification.confirm(account, code)).emailVerifiedAt).not.toBeNull();
+      const stored = await wiring.users.findById(registered.user.id);
+      expect(stored?.emailVerifiedAt).not.toBeNull();
       expect(wiring.notifications.triggers.map((t) => t.templateKey)).toContain(
         'account.registration',
       );
 
-      // the link is single-use
-      await expect(wiring.verification.verify(verifyToken)).rejects.toMatchObject({
-        reason: 'consumed',
+      // the code is single-use: against the row as it was, it finds nothing left
+      account.emailVerifiedAt = null;
+      await expect(wiring.verification.confirm(account, code)).rejects.toMatchObject({
+        reason: 'expired',
       });
 
       // login

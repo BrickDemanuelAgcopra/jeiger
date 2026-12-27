@@ -35,10 +35,11 @@ import 'server-only';
  */
 
 import { cacheLife, cacheTag } from 'next/cache';
-import type { FlagKey } from '@jeiger/contracts';
+import { MasonryPageSchema, type FlagKey } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
 import { hostForward, requestBrandHost } from '@/lib/server/bff';
+import { showcaseOf, type ShowcasePicture } from '@/lib/showcase';
 
 /**
  * Cache tags, so a Server Action can invalidate precisely.
@@ -64,6 +65,8 @@ export const CACHE_TAGS = {
   datingMode: 'me-dating-mode',
   /** The storefront's name, logo, favicon and colours (`GET /brand`, TASK-107g). */
   storefront: 'brand-storefront',
+  /** The product pictures around the sign-up form (TASK-306). */
+  showcase: 'product-showcase',
 } as const;
 
 /**
@@ -148,6 +151,30 @@ async function publicFlagsOn(host: string | null): Promise<Readonly<Record<strin
     // Every failure resolves a flag **off** — the rule `modules/flags` states
     // for itself, restated here so the client half cannot disagree with it.
     return {};
+  }
+}
+
+/**
+ * Product pictures for the sign-up page (TASK-306): the first page of the public
+ * feed, as anybody signed out sees it, reduced to image addresses. An
+ * unreachable feed is an empty list and a plain page.
+ */
+export async function cachedShowcase(): Promise<readonly ShowcasePicture[]> {
+  return showcaseOn(await requestBrandHost());
+}
+
+async function showcaseOn(host: string | null): Promise<readonly ShowcasePicture[]> {
+  'use cache';
+  cacheLife('minutes');
+  cacheTag(CACHE_TAGS.showcase);
+
+  try {
+    const page = MasonryPageSchema.safeParse(
+      await apiFetch<unknown>({ path: '/feed/masonry?limit=40', forward: hostForward(host) }),
+    );
+    return page.success ? showcaseOf(page.data.items) : [];
+  } catch {
+    return [];
   }
 }
 

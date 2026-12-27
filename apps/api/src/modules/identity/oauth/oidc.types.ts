@@ -52,6 +52,8 @@ export interface OidcExchange {
   readonly provider: OauthProvider;
   readonly code: string;
   readonly state: string;
+  /** The redirect's `iss` (RFC 9207), exactly as the provider sent it. */
+  readonly issuer?: string | undefined;
   readonly codeVerifier: string;
   readonly nonce: string;
   readonly redirectUri: string;

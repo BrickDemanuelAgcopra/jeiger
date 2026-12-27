@@ -1436,6 +1436,18 @@ An answer is Going, Maybe (when `allow_maybe`) or Declined, with +1s up to the s
 
 **The email challenge (q1275).** `identity/otp/email-challenge.service.ts` (port `EMAIL_CHALLENGE`): a 6-digit code to an address for one purpose (`meetup_guest:<eventId>`), hashed at rest in Redis under the address's blind index (never the address), expiring, on the phone OTP's own rows — `auth.otp_length`, `auth.otp_expiry_minutes`, `auth.otp_max_attempts`, `auth.otp_resend_limit`, `auth.otp_resend_cooldown_seconds`, `auth.otp_max_per_ip_per_hour` — plus `auth.otp_max_per_email_per_hour`; answers the same shape whether or not the address is known. Verified, the rsvp module creates or finds the guest row by `(event, email_index)` and mints a guest pass (32 random bytes; SHA-256 at rest; good until `rsvp.guest_pass_days` after the event ends). The web keeps it in an `HttpOnly` cookie scoped to `/events/<id>` and forwards it as `x-jeiger-guest-pass`; the page never sees it.
 
+**The same challenge confirms an account's address (`AUTH-3`, q1509, TASK-306).** Two purposes, so a stranger typing an address cannot spend its owner's tries: `verify_email` for the signed-in account and `verify_email:signed_out` for the public route. Registration sends the first (`account.otp`; `account.verification`, the link, is no longer sent but links already mailed are still honoured at `POST /auth/verify-email`).
+
+```
+GET  /me/account/email/verification          {email, verified, codeLength, resendCooldownSeconds}; the open page polls it
+POST /me/account/email/verification          a new code; 429 {reason: cooldown, retryAfterSeconds} when too soon
+POST /me/account/email/verification/confirm  {code} → the same status; 400/429 with invalid | expired | attempts_exhausted
+POST /auth/verify-email/resend               {email}, public, always 202
+POST /auth/verify-email/code                 {email, code}, public; one refusal whatever was wrong
+```
+
+**The OAuth redirect's `iss` (RFC 9207, q1509).** The web callback forwards `code`, `state` and `iss`; `openid-client` requires `iss` from a provider whose discovery document sets `authorization_response_iss_parameter_supported`, as Google's does, and refuses a different issuer.
+
 **Address (q1276).** `GET /events/:eventId` omits `address` and `locationHint` for a Meetup unless the viewer is a host, an accepted participant, or a guest whose status is Going, Maybe, PendingApproval or Approved; the city and area remain. Erasure: an account's guest rows go with its other event rows; account-less rows are erased by the 28-day job once the event has ended `rsvp.guest_retention_days` ago.
 
 **Invitations, delivery, reminders, blasts, QR (`NOT-3`, `NOT-4`, `EVT-13`, TASK-174, q1277–q1282).**

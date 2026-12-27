@@ -70,6 +70,9 @@ export async function GET(
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
   if (code === null || state === null) return refused('failed');
+  // RFC 9207: Google names itself in the redirect, and the exchange is refused
+  // without it (TASK-306). Absent for a provider that sends none.
+  const iss = url.searchParams.get('iss');
 
   let result: unknown;
   try {
@@ -77,7 +80,7 @@ export async function GET(
       method: 'POST',
       path: `/auth/oauth/${provider}/callback`,
       timeoutMs: CREDENTIAL_TIMEOUT_MS,
-      body: { code, state },
+      body: { code, state, ...(iss === null ? {} : { iss }) },
       forward: forwardedFrom(request),
     });
   } catch (error) {

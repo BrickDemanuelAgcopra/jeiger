@@ -222,6 +222,9 @@ const UNGUARDED_PREFIXES: readonly string[] = [
 /** Where a signed-in visitor is sent if they ask for an auth page. */
 export const AFTER_SIGN_IN = '/';
 
+/** Where somebody lands once their address is confirmed (TASK-306): their own profile. */
+export const AFTER_VERIFY = '/profile';
+
 /** Where a signed-out visitor is sent, with `?next=` so they land where they meant to. */
 export const SIGN_IN_PATH = '/login';
 

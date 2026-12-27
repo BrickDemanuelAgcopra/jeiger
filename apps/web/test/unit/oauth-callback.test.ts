@@ -87,6 +87,19 @@ describe('/auth/oauth/:provider/callback', () => {
     expect(response.headers.get('location')).toBe('/');
   });
 
+  it('passes on the issuer Google names, which the exchange requires (TASK-306)', async () => {
+    apiFetch.mockResolvedValue(SESSION);
+    writeSession.mockImplementation(async (session: unknown) => session);
+
+    await call('google', 'state=s&iss=https%3A%2F%2Faccounts.google.com&code=c');
+
+    expect(apiFetch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: { code: 'c', state: 's', iss: 'https://accounts.google.com' },
+      }),
+    );
+  });
+
   it.each([
     ['a cancel at the provider', 'google', 'error=access_denied&state=s', 'cancelled'],
     ['no code', 'google', 'state=s', 'failed'],

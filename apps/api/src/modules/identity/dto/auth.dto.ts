@@ -40,6 +40,7 @@ import {
   IsString,
   IsUUID,
   Length,
+  Matches,
   MaxLength,
   Min,
   ValidateNested,
@@ -146,6 +147,29 @@ export class VerifyEmailDto {
   @IsString()
   @Length(20, 500)
   token!: string;
+}
+
+export class ConfirmEmailCodeDto {
+  @ApiProperty({ description: 'The code from the email.', example: '123456' })
+  @Matches(/^\d{4,10}$/u)
+  code!: string;
+}
+
+export class VerifyEmailCodeDto extends ConfirmEmailCodeDto {
+  @ApiProperty({ format: 'email', maxLength: 320 })
+  @IsEmail()
+  @MaxLength(320)
+  email!: string;
+}
+
+/** Mirrors `EmailVerificationStatusSchema`. */
+export class EmailVerificationStatusDto {
+  @ApiProperty({ format: 'email', nullable: true, type: String })
+  email!: string | null;
+
+  @ApiProperty() verified!: boolean;
+  @ApiProperty({ description: 'How many digits the emailed code has.' }) codeLength!: number;
+  @ApiProperty({ description: 'The wait between two codes.' }) resendCooldownSeconds!: number;
 }
 
 export class EmailOnlyDto {

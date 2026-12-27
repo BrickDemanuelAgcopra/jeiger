@@ -167,17 +167,15 @@ export async function freshOrganizer(prefix: string): Promise<Organizer> {
  *
  * Through the database rather than the mailbox: the address is stored as an
  * AES-256-GCM ciphertext beside a keyed blind index, so a spec cannot look an
- * account up by address — but the token row it can, and the verification flag
- * is what the test actually needs.
+ * account up by address. The account just registered is the newest one, and the
+ * verification flag is what the test actually needs.
  */
 async function verifyEmail(email: string): Promise<void> {
   const client = await connect();
   try {
     await client.query(
       `UPDATE users SET email_verified_at = now()
-        WHERE id = (SELECT user_id FROM user_tokens
-                     WHERE purpose = 'email_verification'
-                     ORDER BY created_at DESC LIMIT 1)`,
+        WHERE id = (SELECT id FROM users ORDER BY created_at DESC LIMIT 1)`,
     );
   } finally {
     await client.end();

@@ -36,8 +36,16 @@ import { RequestFingerprint } from '../crypto/request-fingerprint.js';
 import { OtpStore } from './otp-store.js';
 import { OtpThrottle } from './otp-throttle.js';
 
-/** What a challenge is for; the rsvp module's is `meetup_guest:<eventId>`. */
-export type EmailChallengePurpose = `meetup_guest:${string}`;
+/**
+ * What a challenge is for; the rsvp module's is `meetup_guest:<eventId>`.
+ *
+ * An account's own address has two (TASK-306): `verify_email` is the signed-in
+ * account's, and `verify_email:signed_out` the one a public route can start and
+ * answer for any address. Kept apart so a stranger who knows an address can
+ * neither replace nor use up the code its owner is typing.
+ */
+export type EmailChallengePurpose =
+  `meetup_guest:${string}` | 'verify_email' | 'verify_email:signed_out';
 
 export type EmailChallengeStart =
   | { readonly kind: 'sent'; readonly expiresInMinutes: number }
@@ -74,6 +82,10 @@ export class EmailChallengeService {
     readonly email: string;
     readonly purpose: EmailChallengePurpose;
     readonly displayName?: string | undefined;
+    /** The account the address belongs to, when there is one. */
+    readonly userId?: string | undefined;
+    readonly locale?: string | undefined;
+    readonly country?: string | undefined;
     /** The caller's address, raw; hashed here (`RequestFingerprint`) as the OTP's is. */
     readonly ip: string | undefined;
   }): Promise<EmailChallengeStart> {
@@ -130,7 +142,10 @@ export class EmailChallengeService {
       recipients: [
         {
           email: input.email.trim(),
+          ...(input.userId === undefined ? {} : { userId: input.userId }),
           ...(input.displayName === undefined ? {} : { displayName: input.displayName }),
+          ...(input.locale === undefined ? {} : { locale: input.locale }),
+          ...(input.country === undefined ? {} : { country: input.country }),
         },
       ],
       variables: { code, expiresInMinutes: expiryMinutes },

@@ -37,6 +37,7 @@ import { redirect } from 'next/navigation';
 import {
   DISPLAY_NAME_REVEALS_PASSWORD_MESSAGE,
   displayNameRevealsPassword,
+  ConfirmEmailCodeRequestSchema,
   ForgotPasswordRequestSchema,
   LoginRequestSchema,
   OtpCodeSchema,
@@ -46,6 +47,7 @@ import {
   RegisterRequestSchema,
   ResendVerificationRequestSchema,
   ResetPasswordRequestSchema,
+  VerifyEmailCodeRequestSchema,
   VerifyEmailRequestSchema,
   type MfaChallengeResponse,
   type OtpChallengeResponse,
@@ -57,7 +59,7 @@ import { forwardedFromHeaders } from '@/lib/server/bff';
 import { assertCsrf, assertSameOrigin, CsrfError } from '@/lib/server/csrf';
 import { accessToken, clearSession, writeSession, type Viewer } from '@/lib/server/session';
 import { CSRF_FIELD } from '@/lib/server/csrf';
-import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
+import { AFTER_SIGN_IN, AFTER_VERIFY, safeReturnTo } from '@/lib/routes';
 import {
   failure,
   fromZod,
@@ -344,7 +346,90 @@ export async function registerByPhoneAction(
 
 /* ------------------------------------------------------------ verify email */
 
-/** Consume a verification link (`AUTH-3`). Single-use; 410 for a spent token. */
+/**
+ * A refused code or resend, as its machine reason (`invalid`, `expired`,
+ * `attempts_exhausted`, `cooldown`) so the page words it in its own language,
+ * with the wait when there is one.
+ */
+function fromCodeRefusal(error: unknown, fallbackMessage: string): ActionFailure {
+  if (!(error instanceof ApiError) || error.denyReason === undefined) {
+    return fromApi(error, fallbackMessage);
+  }
+  const wait = error.envelope.details?.['retryAfterSeconds'];
+  return failure(error.envelope.message, {
+    code: error.denyReason,
+    ...(typeof wait === 'number' ? { details: { retryAfterSeconds: String(wait) } } : {}),
+  });
+}
+
+/**
+ * Confirm the signed-in account's address with the emailed code (`AUTH-3`,
+ * TASK-306), then straight on: to the page they registered from, or to their
+ * profile.
+ */
+export async function confirmMyEmailAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const blocked = await guard(form);
+  if (blocked !== null) return blocked;
+
+  const token = await accessToken();
+  if (token === undefined) {
+    return failure('Sign in again to confirm your email.', { code: 'unauthenticated' });
+  }
+
+  const parsed = ConfirmEmailCodeRequestSchema.safeParse({ code: field(form, 'code') });
+  if (!parsed.success) return failure('That code is not correct.', { code: 'invalid' });
+
+  try {
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/me/account/email/verification/confirm',
+      accessToken: token,
+      body: parsed.data,
+    });
+  } catch (error) {
+    return fromCodeRefusal(error, 'That code could not be checked.');
+  }
+
+  const next = safeReturnTo(field(form, 'next'));
+  redirect(next === AFTER_SIGN_IN ? AFTER_VERIFY : next);
+}
+
+/** The same for somebody signed out, who then signs in. Never says why a code failed. */
+export async function confirmEmailSignedOutAction(
+  _previous: ActionResult<null> | undefined,
+  form: FormData,
+): Promise<ActionResult<null>> {
+  const blocked = await guard(form);
+  if (blocked !== null) return blocked;
+
+  const parsed = VerifyEmailCodeRequestSchema.safeParse({
+    email: field(form, 'email'),
+    code: field(form, 'code'),
+  });
+  if (!parsed.success) return failure('That code is not correct.', { code: 'invalid' });
+
+  try {
+    await apiFetch({
+      forward: await forwardedFromHeaders(),
+      method: 'POST',
+      path: '/auth/verify-email/code',
+      body: parsed.data,
+    });
+  } catch (error) {
+    return fromCodeRefusal(error, 'That code could not be checked.');
+  }
+
+  redirect('/login?verified=1');
+}
+
+/**
+ * Consume a verification link (`AUTH-3`), for mail sent before codes replaced
+ * links (TASK-306). Single-use; 410 for a spent token.
+ */
 export async function verifyEmailAction(token: string): Promise<ActionResult<null>> {
   // No CSRF gate: this is called from a page load with a token from a link, not
   // from a form, and the token itself is the single-use credential. A CSRF
@@ -393,7 +478,8 @@ export async function resendVerificationAction(
  * Send the verification email again to the signed-in account's own address
  * (`AUTH-3`, TASK-265). Registering signs the visitor in, so the page right
  * after it must not ask for the address they have just typed: this resends
- * through `POST /me/account/email/verification`, which knows it. Always 202.
+ * through `POST /me/account/email/verification`, which knows it. Asked too soon,
+ * it is refused with how long to wait.
  */
 export async function resendMyVerificationAction(
   _previous: ActionResult<null> | undefined,
@@ -404,7 +490,7 @@ export async function resendMyVerificationAction(
 
   const token = await accessToken();
   if (token === undefined) {
-    return failure('Sign in again to get a new link.', { code: 'unauthenticated' });
+    return failure('Sign in again to get a new code.', { code: 'unauthenticated' });
   }
 
   try {
@@ -416,7 +502,7 @@ export async function resendMyVerificationAction(
     });
     return success(null);
   } catch (error) {
-    return fromApi(error, 'That could not be sent.');
+    return fromCodeRefusal(error, 'That could not be sent.');
   }
 }
 

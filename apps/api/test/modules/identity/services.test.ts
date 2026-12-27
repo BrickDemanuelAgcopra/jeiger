@@ -240,31 +240,13 @@ function firstCall(trigger: ReturnType<typeof triggerSpy>): TriggerCall {
 }
 
 describe('IdentityNotifications', () => {
-  it('builds the verification link on the configured web origin', async () => {
-    const { trigger, service } = notifications();
-    await service.sendEmailVerification(user(), 'tok', 1_440);
-
-    const call = firstCall(trigger);
-    expect(call.templateKey).toBe('account.verification');
-    expect(call.variables['verifyUrl']).toBe(
-      `https://jeiger.com${AUTH_LINK_PATHS.verifyEmail}/tok`,
-    );
-    expect(call.variables['expiresInHours']).toBe(24);
-  });
-
-  it('never renders "0 hours" for a link that lasts less than one', async () => {
-    const { trigger, service } = notifications();
-    await service.sendEmailVerification(user(), 'tok', 20);
-    expect(firstCall(trigger).variables['expiresInHours']).toBe(1);
-  });
-
   it('puts the token in a path segment, so nothing needs HTML-escaping', async () => {
     // A caller-supplied `?token=…` comes out of Handlebars as `?token&#x3D;…`,
     // which an HTML parser decodes but a plain-text alternative does not.
     const { trigger, service } = notifications();
-    await service.sendEmailVerification(user(), 'tok-43-chars', 60);
+    await service.sendPasswordReset(user(), 'tok-43-chars', 60);
 
-    const url = String(firstCall(trigger).variables['verifyUrl']);
+    const url = String(firstCall(trigger).variables['resetUrl']);
     expect(url).not.toContain('?');
     expect(url).not.toContain('=');
     expect(url.endsWith('/tok-43-chars')).toBe(true);
@@ -288,7 +270,6 @@ describe('IdentityNotifications', () => {
     const { NOTIFICATION_TEMPLATES } = await import('@jeiger/contracts');
     const { trigger, service } = notifications();
 
-    await service.sendEmailVerification(user(), 'tok', 60);
     await service.sendPasswordReset(user(), 'tok', 60);
     await service.sendWelcome(user());
     await service.sendSecurityAlert(user(), 'A new sign-in', new Date());
@@ -335,7 +316,7 @@ describe('IdentityNotifications', () => {
       new FakeConfig() as never,
       userStore(),
     );
-    await expect(service.sendEmailVerification(user(), 'tok', 60)).resolves.toBeUndefined();
+    await expect(service.sendPasswordReset(user(), 'tok', 60)).resolves.toBeUndefined();
   });
 });
 
@@ -345,58 +326,149 @@ describe('IdentityNotifications', () => {
  * ---------------------------------------------------------------------------
  */
 
-const resendService = (found: User | null) => {
-  const send = vi.fn(() => Promise.resolve());
-  const service = new EmailVerificationService(
-    {
-      issue: () => Promise.resolve({ token: 't', expiresAt: new Date(), ttlMinutes: 60 }),
-    } as never,
-    { findByEmail: () => Promise.resolve(found), emailOf: () => 'a@b.com' } as never,
-    { sendEmailVerification: send } as never,
+type Started =
+  { kind: 'sent'; expiresInMinutes: number } | { kind: 'throttled'; retryAfterSeconds: number };
+
+const codeService = (
+  found: User | null,
+  options: { started?: () => Promise<Started>; outcome?: string } = {},
+) => {
+  const start = vi.fn(
+    options.started ?? (async (): Promise<Started> => ({ kind: 'sent', expiresInMinutes: 10 })),
   );
-  return { service, send };
-};
-
-describe('EmailVerificationService.resend', () => {
-  it('sends nothing and reports nothing for an address with no account', async () => {
-    const { service, send } = resendService(null);
-    await expect(service.resend('nobody@example.com', null)).resolves.toBeUndefined();
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('sends nothing for an already-verified address, and still reports nothing', async () => {
-    const { service, send } = resendService(user({ emailVerifiedAt: new Date() }));
-    await expect(service.resend('a@b.com', null)).resolves.toBeUndefined();
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('sends nothing for a suspended account', async () => {
-    const { service, send } = resendService(user({ status: 'suspended' }));
-    await service.resend('a@b.com', null);
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it('sends for an unverified, active account', async () => {
-    const { service, send } = resendService(user());
-    await service.resend('a@b.com', null);
-    expect(send).toHaveBeenCalledOnce();
-  });
-});
-
-const verifyService = (found: User | null) => {
+  const verifyCode = vi.fn(async (_input: Record<string, unknown>) => options.outcome ?? 'ok');
   const markEmailVerified = vi.fn(() => Promise.resolve());
   const sendWelcome = vi.fn(() => Promise.resolve());
   const service = new EmailVerificationService(
     { consume: () => Promise.resolve('u1') } as never,
     {
+      findByEmail: () => Promise.resolve(found),
       findById: () => Promise.resolve(found),
       markEmailVerified,
       emailOf: () => 'a@b.com',
     } as never,
     { sendWelcome } as never,
+    { start, verify: verifyCode } as never,
+    new FakeConfig() as never,
   );
-  return { service, markEmailVerified, sendWelcome };
+  return { service, start, send: start, verifyCode, markEmailVerified, sendWelcome };
 };
+const resendService = codeService;
+
+const throttled = async (): Promise<Started> => ({ kind: 'throttled', retryAfterSeconds: 42 });
+
+describe('EmailVerificationService codes (TASK-306)', () => {
+  it('sends the first code to the account address, for the signed-in purpose', async () => {
+    const { service, start } = codeService(user());
+    await service.send(user(), '203.0.113.9');
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'a@b.com', purpose: 'verify_email', ip: '203.0.113.9' }),
+    );
+  });
+
+  it('never fails the registration that sent it', async () => {
+    const { service } = codeService(user(), {
+      started: () => Promise.reject(new Error('redis is down')),
+    });
+    await expect(service.send(user(), undefined)).resolves.toBeUndefined();
+  });
+
+  it('keeps the public code apart from the one the owner is typing', async () => {
+    const { service, start } = codeService(user());
+    await service.resend('a@b.com', undefined);
+    expect(start).toHaveBeenCalledWith(
+      expect.objectContaining({ purpose: 'verify_email:signed_out' }),
+    );
+  });
+
+  it('tells the account how long to wait, and the public route nothing', async () => {
+    const { service } = codeService(user(), { started: throttled });
+    await expect(service.resendTo(user(), undefined)).rejects.toMatchObject({
+      reason: 'cooldown',
+      retryAfterSeconds: 42,
+    });
+    await expect(service.resend('a@b.com', undefined)).resolves.toBeUndefined();
+  });
+
+  it('verifies the account and sends the welcome once', async () => {
+    const { service, markEmailVerified, sendWelcome } = codeService(user());
+    const verified = await service.confirm(user(), '123456');
+    expect(verified.emailVerifiedAt).not.toBeNull();
+    expect(markEmailVerified).toHaveBeenCalledOnce();
+
+    await service.confirm(verified, '123456');
+    expect(markEmailVerified).toHaveBeenCalledOnce();
+    expect(sendWelcome).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['wrong', 'invalid'],
+    ['expired', 'expired'],
+    ['too_many_attempts', 'attempts_exhausted'],
+  ])('tells the account a %s code is %s, and verifies nothing', async (outcome, reason) => {
+    const { service, markEmailVerified } = codeService(user(), { outcome });
+    await expect(service.confirm(user(), '000000')).rejects.toMatchObject({ reason });
+    expect(markEmailVerified).not.toHaveBeenCalled();
+  });
+
+  it('refuses the public route identically whatever was wrong', async () => {
+    const refusals = await Promise.all(
+      [
+        codeService(user(), { outcome: 'wrong' }),
+        codeService(user(), { outcome: 'expired' }),
+        codeService(user(), { outcome: 'too_many_attempts' }),
+        codeService(null),
+        codeService(user({ status: 'suspended' })),
+      ].map(async ({ service, markEmailVerified }) => {
+        const error: unknown = await service.confirmSignedOut('a@b.com', '000000').catch((e) => e);
+        expect(markEmailVerified).not.toHaveBeenCalled();
+        const { reason, message } = error as { reason: string; message: string };
+        return `${reason}: ${message}`;
+      }),
+    );
+    expect(new Set(refusals)).toEqual(
+      new Set(['invalid: That code is not correct or has expired.']),
+    );
+  });
+
+  it('says what the page needs to draw', async () => {
+    const { service } = codeService(user());
+    expect(await service.status(user())).toEqual({
+      email: 'a@b.com',
+      verified: false,
+      codeLength: 6,
+      resendCooldownSeconds: 60,
+    });
+  });
+});
+
+describe('EmailVerificationService.resend', () => {
+  it('sends nothing and reports nothing for an address with no account', async () => {
+    const { service, send } = resendService(null);
+    await expect(service.resend('nobody@example.com', undefined)).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for an already-verified address, and still reports nothing', async () => {
+    const { service, send } = resendService(user({ emailVerifiedAt: new Date() }));
+    await expect(service.resend('a@b.com', undefined)).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for a suspended account', async () => {
+    const { service, send } = resendService(user({ status: 'suspended' }));
+    await service.resend('a@b.com', undefined);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('sends for an unverified, active account', async () => {
+    const { service, send } = resendService(user());
+    await service.resend('a@b.com', undefined);
+    expect(send).toHaveBeenCalledOnce();
+  });
+});
+
+const verifyService = codeService;
 
 describe('EmailVerificationService.verify', () => {
   it('marks the address verified and sends the welcome', async () => {

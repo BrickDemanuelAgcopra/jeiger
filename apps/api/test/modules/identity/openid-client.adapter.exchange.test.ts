@@ -18,7 +18,7 @@ import { join } from 'node:path';
 
 import type { OauthProvider } from '@jeiger/contracts';
 import { decodeJwt, exportPKCS8, generateKeyPair } from 'jose';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
   AppleCredentials,
@@ -149,6 +149,55 @@ describe('exchange with an ID-token provider', () => {
     const form = new URLSearchParams(calls[0]?.body);
     expect(form.get('code')).toBe('the-code');
     expect(form.get('code_verifier')).toBe('v'.repeat(43));
+  });
+
+  /*
+   * TASK-306 · every Google sign-in on prod failed here. Google's discovery
+   * document sets `authorization_response_iss_parameter_supported`, so the
+   * library requires the redirect's `iss` (RFC 9207); the adapter dropped it.
+   */
+  describe('with a provider that names itself in the redirect, as Google does', () => {
+    const GOOGLE = 'https://accounts.google.test';
+    const google = () => settingsOf('google', { endpoints: undefined, issuerUrl: GOOGLE });
+
+    beforeEach(() => {
+      routes[`${GOOGLE}/.well-known/openid-configuration`] = () =>
+        json({
+          issuer: GOOGLE,
+          authorization_endpoint: `${GOOGLE}/authorize`,
+          token_endpoint: `${GOOGLE}/token`,
+          jwks_uri: `${GOOGLE}/jwks`,
+          response_types_supported: ['code'],
+          authorization_response_iss_parameter_supported: true,
+        });
+      routes[`${GOOGLE}/token`] = () =>
+        json({
+          access_token: 'at',
+          token_type: 'Bearer',
+          id_token: idToken({ iss: GOOGLE, sub: 'g-1', nonce: 'n1' }, 'google-client'),
+        });
+    });
+
+    const redeemed = (): boolean => calls.some(({ url }) => url === `${GOOGLE}/token`);
+
+    it('redeems the code when the issuer is passed on', async () => {
+      const identity = await adapterWith(google()).exchange({
+        ...exchangeInput('google'),
+        issuer: GOOGLE,
+      });
+      expect(identity.subject).toBe('g-1');
+      expect(redeemed()).toBe(true);
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['somebody else', 'https://evil.test'],
+    ])('refuses before redeeming the code when the issuer is %s', async (_name, issuer) => {
+      await expect(
+        adapterWith(google()).exchange({ ...exchangeInput('google'), issuer }),
+      ).rejects.toMatchObject({ reason: 'exchange_failed' });
+      expect(redeemed()).toBe(false);
+    });
   });
 
   it('refuses an ID token minted for a different request', async () => {

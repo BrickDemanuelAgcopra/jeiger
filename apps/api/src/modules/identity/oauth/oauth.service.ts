@@ -72,6 +72,8 @@ export interface OauthCallbackInput {
   readonly provider: OauthProvider;
   readonly code: string;
   readonly state: string;
+  /** The redirect's `iss` (RFC 9207), when the provider sent one. */
+  readonly issuer?: string | undefined;
   readonly appleUser?: AppleFirstLoginHint | undefined;
 }
 
@@ -228,6 +230,7 @@ export class OauthService {
       provider: input.provider,
       code: input.code,
       state: input.state,
+      ...(input.issuer === undefined ? {} : { issuer: input.issuer }),
       codeVerifier: flow.codeVerifier,
       nonce: flow.nonce,
       redirectUri: flow.redirectUri,

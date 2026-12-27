@@ -66,6 +66,7 @@ import {
   RegisterDto,
   ResetPasswordDto,
   SessionRevocationDto,
+  VerifyEmailCodeDto,
   VerifyEmailDto,
 } from './dto/auth.dto.js';
 import {
@@ -112,7 +113,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Register with an email address and a password (AUTH-1).',
     description:
-      'Creates the account, opens a session and sends a verification email. Availability is ' +
+      'Creates the account, opens a session and emails a verification code. Availability is ' +
       'governed by `auth.registration_enabled`, `auth.registration_countries` and ' +
       '`auth.registration_platforms`; a refusal names which rule applied and never its contents.',
   })
@@ -220,6 +221,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Consume an email-verification link (AUTH-3).',
     description:
+      'For links mailed before codes replaced them (TASK-306); no new link is issued. ' +
       'Single-use. Answers 410 for an unknown, expired or already-used token — the three are ' +
       'not told apart, because doing so is a probe for valid tokens. No session is issued: a ' +
       'verification link that signed you in would be a magic-link login, which is a capability ' +
@@ -235,10 +237,30 @@ export class AuthController {
     }
   }
 
+  @Post('verify-email/code')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirm an email address with the emailed code, signed out (AUTH-3).',
+    description:
+      'For the code `/auth/verify-email/resend` sends. Every refusal is the same 400: a wrong ' +
+      'code, an expired one and an address with no account are not told apart, because doing so ' +
+      'is an account-existence oracle. No session is issued; the owner signs in.',
+  })
+  @ApiOkResponse({ type: AcknowledgementDto })
+  @ApiBadRequestResponse({ description: 'That code is not correct or has expired.' })
+  async verifyEmailCode(@Body() body: VerifyEmailCodeDto): Promise<AcknowledgementDto> {
+    try {
+      await this.verification.confirmSignedOut(body.email, body.code);
+      return ACCEPTED;
+    } catch (error) {
+      rethrowAsHttp(error);
+    }
+  }
+
   @Post('verify-email/resend')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
-    summary: 'Send another verification link.',
+    summary: 'Send a verification code to an address, signed out.',
     description:
       'Always answers 202, whether or not the address has an account and whether or not it is ' +
       'already verified. Anything else makes this an account-existence oracle.',
@@ -248,7 +270,7 @@ export class AuthController {
     @Req() request: ContextualRequest,
     @Body() body: EmailOnlyDto,
   ): Promise<AcknowledgementDto> {
-    await this.verification.resend(body.email, this.fingerprint.hashIp(request.ip));
+    await this.verification.resend(body.email, request.ip);
     return ACCEPTED;
   }
 

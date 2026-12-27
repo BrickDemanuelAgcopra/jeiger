@@ -79,6 +79,17 @@ export class OauthCallbackDto {
   state!: string;
 
   @ApiPropertyOptional({
+    maxLength: 512,
+    description:
+      'The `iss` the provider put in its redirect (RFC 9207), unchanged. Google always sends ' +
+      'one and an exchange without it is refused.',
+  })
+  @IsOptional()
+  @IsString()
+  @Length(1, 512)
+  iss?: string;
+
+  @ApiPropertyOptional({
     type: () => AppleUserDto,
     description: 'Apple only, and only on a first authorization.',
   })

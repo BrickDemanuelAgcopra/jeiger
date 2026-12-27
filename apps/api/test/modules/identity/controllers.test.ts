@@ -475,7 +475,8 @@ describe('AuthController', () => {
       },
       verification: {
         verify: vi.fn(() => Promise.resolve(row())),
-        resend: vi.fn((_email: string, _ipHash: string | null) => Promise.resolve()),
+        resend: vi.fn((_email: string, _ip: string | undefined) => Promise.resolve()),
+        confirmSignedOut: vi.fn((_email: string, _code: string) => Promise.resolve()),
       },
       passwords: {
         requestReset: vi.fn((_email: string, _ipHash: string | null) => Promise.resolve()),
@@ -550,9 +551,17 @@ describe('AuthController', () => {
 
     expect(resend).toEqual({ accepted: true });
     expect(forgot).toEqual({ accepted: true });
-    // And each was handed a hashed IP, never the address itself.
-    expect(services.verification.resend.mock.calls[0]?.[1]).toMatch(/^[0-9a-f]{64}$/u);
+    // The code's own service hashes the origin; the reset is handed the hash.
+    expect(services.verification.resend).toHaveBeenCalledWith(EMAIL, httpRequest.ip);
     expect(services.passwords.requestReset.mock.calls[0]?.[1]).toMatch(/^[0-9a-f]{64}$/u);
+  });
+
+  it('confirms an address with a code, signed out, without opening a session', async () => {
+    const { controller, services } = build();
+    expect(await controller.verifyEmailCode({ email: EMAIL, code: '123456' })).toEqual({
+      accepted: true,
+    });
+    expect(services.verification.confirmSignedOut).toHaveBeenCalledWith(EMAIL, '123456');
   });
 
   it('reports how many sessions a reset and a logout ended', async () => {

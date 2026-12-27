@@ -29,16 +29,40 @@ import 'server-only';
  * structural version of the same rule.
  */
 
-import type {
-  ActivityPage,
-  DataRequest,
-  MfaStatusResponse,
-  SessionSummary,
+import {
+  EmailVerificationStatusSchema,
+  type ActivityPage,
+  type DataRequest,
+  type EmailVerificationStatus,
+  type MfaStatusResponse,
+  type SessionSummary,
 } from '@jeiger/contracts';
 
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { accessToken } from '@/lib/server/session';
+
+/**
+ * `GET /me/account/email/verification` — whether the signed-in account's address
+ * is confirmed (`AUTH-3`, TASK-306). `null` when there is no usable session.
+ */
+export async function emailVerificationStatus(): Promise<EmailVerificationStatus | null> {
+  const token = await accessToken();
+  if (token === undefined) return null;
+
+  try {
+    const parsed = EmailVerificationStatusSchema.safeParse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        path: '/me/account/email/verification',
+        accessToken: token,
+      }),
+    );
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 /** `GET /auth/sessions` — the device list (`AUTH-3`, feature map §1). */
 export async function sessions(): Promise<readonly SessionSummary[]> {

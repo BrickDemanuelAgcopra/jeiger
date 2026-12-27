@@ -129,6 +129,12 @@ export class OpenIdClientAdapter implements OidcClient {
     const currentUrl = new URL(settings.redirectUri);
     currentUrl.searchParams.set('code', input.code);
     currentUrl.searchParams.set('state', input.state);
+    // RFC 9207. Google's discovery document declares
+    // `authorization_response_iss_parameter_supported`, so the library refuses a
+    // response without `iss`; leaving it out failed every Google sign-in
+    // (TASK-306). Passed on as received: the library compares it with the
+    // discovered issuer, and filling in our own value would defeat that check.
+    if (input.issuer !== undefined) currentUrl.searchParams.set('iss', input.issuer);
 
     let tokens;
     try {

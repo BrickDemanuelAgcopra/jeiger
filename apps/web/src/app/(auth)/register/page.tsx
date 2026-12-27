@@ -12,10 +12,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 
+import { LiquidProducts } from '@/components/auth/liquid-products';
 import { RegisterForm } from '@/components/auth/register-form';
 import { SocialButtons } from '@/components/auth/social-buttons';
 import { AFTER_SIGN_IN, safeReturnTo } from '@/lib/routes';
-import { cachedOauthProviders } from '@/lib/server/cached';
+import { cachedOauthProviders, cachedShowcase } from '@/lib/server/cached';
 import { csrfToken } from '@/lib/server/csrf';
 
 /** `referrer: no-referrer` for the sign-in page's reason: `?next=` can carry a bearer link. */
@@ -34,17 +35,21 @@ export default async function RegisterPage({
 }: {
   readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
 }): Promise<React.JSX.Element> {
-  const [t, params, csrf, providers] = await Promise.all([
+  const [t, params, csrf, providers, pictures] = await Promise.all([
     getTranslations('auth.register'),
     searchParams,
     csrfToken(),
     cachedOauthProviders(),
+    cachedShowcase(),
   ]);
   const raw = params['next'];
   const next = safeReturnTo(typeof raw === 'string' ? raw : undefined);
 
   return (
     <div className="flex flex-col gap-6">
+      {/* TASK-306: three at a time, so fewer than two sets would only repeat. */}
+      {pictures.length < 6 ? null : <LiquidProducts pictures={pictures} />}
+
       <div>
         <h1 className="type-h2">{t('title')}</h1>
         <p className="text-sm text-foreground-muted">{t('subtitle')}</p>

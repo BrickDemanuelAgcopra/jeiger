@@ -50,6 +50,7 @@ const PUBLIC_ROUTES = [
   '/api/v1/auth/refresh',
   '/api/v1/auth/logout',
   '/api/v1/auth/verify-email',
+  '/api/v1/auth/verify-email/code',
   '/api/v1/auth/verify-email/resend',
   '/api/v1/auth/password/forgot',
   '/api/v1/auth/password/reset',
@@ -71,6 +72,8 @@ const PUBLIC_ROUTES = [
 const AUTHENTICATED_ROUTES: [method: 'get' | 'post' | 'put' | 'delete', path: string][] = [
   ['post', '/api/v1/auth/phone/verify/start'],
   ['post', '/api/v1/auth/phone/verify'],
+  ['get', '/api/v1/me/account/email/verification'],
+  ['post', '/api/v1/me/account/email/verification/confirm'],
   ['post', '/api/v1/me/identities/google/start'],
   ['post', '/api/v1/me/identities/google/callback'],
   ['get', '/api/v1/me/identities'],

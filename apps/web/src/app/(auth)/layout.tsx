@@ -39,7 +39,13 @@ export default function AuthLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>): React.JSX.Element {
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10">
+    // `relative` and the slot name are what the sign-up page's product pictures
+    // are placed against (TASK-306); below `lg` there is no gutter for them, so
+    // the page that has them asks for room above and below the card.
+    <div
+      data-slot="auth-shell"
+      className="relative flex min-h-dvh flex-col items-center justify-center gap-8 px-4 py-10 max-lg:has-[[data-slot=liquid-products]]:py-28"
+    >
       {/* Glass v2: the same fixed glow as the consumer pages, so the card has colour to blur. */}
       <GlassBackdrop />
       {/* TASK-231: the logo traces itself here, where there is nothing else to do. */}

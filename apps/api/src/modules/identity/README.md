@@ -131,7 +131,8 @@ module whose rows survive an erasure, silently.
 verification link and a social callback all answer without saying why, because
 "expired" told apart from "never existed" is a probe for valid values. A
 one-time code is different: the caller already proved they asked for the
-challenge by holding its id, and "wrong digits", "expired" and "out of attempts"
+challenge by holding its id (or, confirming an email, by being signed in; the
+signed-out `POST /auth/verify-email/code` gives one answer for all three), and "wrong digits", "expired" and "out of attempts"
 call for three different next actions.
 
 ## Layout

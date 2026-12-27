@@ -8,10 +8,10 @@
  *
  * ## The verify step, and what it can honestly assert
  *
- * A verification link arrives by email. This suite does not read a mailbox, so
+ * A verification code arrives by email. This suite does not read a mailbox, so
  * it asserts the two halves it can reach without one: that registering lands on
- * `/verify-email` and offers a resend, and that an **invalid** token is
- * refused. Consuming a real token end to end needs a mail sink
+ * `/verify-email`, which takes the emailed code, and that a wrong
+ * code and an **invalid** token are refused. Entering a real code end to end needs a mail sink
  * (`jeiger-local-mailpit` is already in the compose file) and is recorded as a
  * PRD §12 open question rather than faked here.
  *
@@ -89,15 +89,15 @@ test.describe('register → verify → login → logout', () => {
     await expect(page).toHaveURL(/\/verify-email/u, { timeout: 60_000 });
 
     // TASK-265: signed in by registering, so the page never asks for the
-    // address again — it says to open the email and resends with one press.
+    // address again — it says where the code went and asks only for the code.
     const main = page.getByRole('main').filter({ visible: true });
-    await expect(main.getByText(/We've emailed you a link/u)).toBeVisible();
+    await expect(main.getByText(`code to ${account.email}`)).toBeVisible();
     // Next keeps /register mounted, hidden, after the redirect: count only
     // what is on screen, or the registration form's own box is found.
     await expect(
       main.getByLabel('Email address', { exact: true }).filter({ visible: true }),
     ).toHaveCount(0);
-    await expect(main.getByRole('button', { name: 'Send it again', exact: true })).toBeVisible();
+    await expect(main.getByLabel('Confirmation code').filter({ visible: true })).toBeVisible();
 
     const afterRegister = await context.cookies();
     const access = afterRegister.find((cookie) => cookie.name === 'jg_at');
@@ -127,17 +127,17 @@ test.describe('register → verify → login → logout', () => {
     /* ------------------------------------------------------------ verify */
 
     /*
-     * TASK-265: signed in, the resend is one press — no address to type. Scoped
-     * to the visible form: the previous page stays mounted, hidden, after the
-     * client-side redirect from `/register`.
+     * TASK-306: a wrong code is refused on the page, by the real API, and the
+     * boxes are emptied for another try. The sixth digit sends it; there is no
+     * button to press. The right code is in a mailbox this suite cannot read,
+     * and `identity.integration.test.ts` walks that half.
      */
-    const resendForm = page
-      .locator('form')
-      .filter({ has: page.getByRole('button', { name: /send it again/iu }) })
-      .filter({ visible: true });
-
-    await resendForm.getByRole('button', { name: /send it again/iu }).click();
-    await expect(page.getByRole('status')).toBeVisible({ timeout: 30_000 });
+    const code = main.getByLabel('Confirmation code').filter({ visible: true });
+    await code.pressSequentially('000000');
+    await expect(main.getByRole('alert').filter({ visible: true })).toContainText(/isn't right/iu, {
+      timeout: 30_000,
+    });
+    await expect(code).toHaveValue('');
 
     // An invalid token is refused rather than accepted or 500ing.
     await page.goto('/verify-email?token=not-a-real-token');

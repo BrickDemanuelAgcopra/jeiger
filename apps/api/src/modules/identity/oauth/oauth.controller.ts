@@ -166,6 +166,7 @@ export class OauthController {
           provider,
           code: body.code,
           state: body.state,
+          ...(body.iss === undefined ? {} : { issuer: body.iss }),
           ...(body.user === undefined
             ? {}
             : {
@@ -235,6 +236,7 @@ export class OauthController {
           provider,
           code: body.code,
           state: body.state,
+          ...(body.iss === undefined ? {} : { issuer: body.iss }),
         }),
       };
     } catch (error) {

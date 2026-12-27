@@ -365,6 +365,25 @@ export type VerifyEmailRequest = z.infer<typeof VerifyEmailRequestSchema>;
 export const ResendVerificationRequestSchema = z.object({ email: z.email().max(320) }).strict();
 export type ResendVerificationRequest = z.infer<typeof ResendVerificationRequestSchema>;
 
+/*
+ * TASK-306 · the address is confirmed with a code typed where the account was
+ * made, not a link opened wherever the mail is read (PRD §12 q1509).
+ */
+
+/** `GET /me/account/email/verification` — what the confirm page draws from. */
+export const EmailVerificationStatusSchema = z
+  .object({
+    /** The account's own address; `null` for one registered by phone. */
+    email: z.email().nullable(),
+    verified: z.boolean(),
+    /** `auth.otp_length`: how many digits the code has. */
+    codeLength: z.int().min(4).max(10),
+    /** `auth.otp_resend_cooldown_seconds`: the wait between two codes. */
+    resendCooldownSeconds: z.int().nonnegative(),
+  })
+  .strict();
+export type EmailVerificationStatus = z.infer<typeof EmailVerificationStatusSchema>;
+
 export const ForgotPasswordRequestSchema = z.object({ email: z.email().max(320) }).strict();
 export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequestSchema>;
 
@@ -544,6 +563,16 @@ export const RegisterByPhoneRequestSchema = z
   .strict();
 export type RegisterByPhoneRequest = z.infer<typeof RegisterByPhoneRequestSchema>;
 
+/** `POST /me/account/email/verification/confirm` — the signed-in account's code. */
+export const ConfirmEmailCodeRequestSchema = z.object({ code: OtpCodeSchema }).strict();
+export type ConfirmEmailCodeRequest = z.infer<typeof ConfirmEmailCodeRequestSchema>;
+
+/** `POST /auth/verify-email/code` — the same, for somebody signed out. */
+export const VerifyEmailCodeRequestSchema = z
+  .object({ email: z.email().max(320), code: OtpCodeSchema })
+  .strict();
+export type VerifyEmailCodeRequest = z.infer<typeof VerifyEmailCodeRequestSchema>;
+
 /**
  * Whether a display name would show the password to everyone who sees the name
  * (AUTH-1, owner 2026-11-21). A password manager's suggested password can land in
@@ -651,6 +680,13 @@ export const OauthCallbackRequestSchema = z
   .object({
     code: z.string().min(1).max(4_096),
     state: z.string().min(1).max(512),
+    /**
+     * The issuer the provider named in its redirect (RFC 9207), passed on as it
+     * arrived. Google sends it and says so in its discovery document, which makes
+     * it **required** there: an exchange without it is refused before the code is
+     * redeemed. Checked against the discovered issuer, never trusted.
+     */
+    iss: z.url().max(512).optional(),
     /** Apple only, first login only. See `AppleUserPayloadSchema`. */
     user: AppleUserPayloadSchema.optional(),
     device: DeviceHintSchema.optional(),

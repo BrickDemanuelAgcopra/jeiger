@@ -149,6 +149,31 @@
   }
 }
 
+/*
+ * A product picture on the sign-up page (TASK-306): it wells up, is whole for
+ * three seconds, and drains away. The shares of the time are `FADE_MS` and
+ * `HOLD_MS` in `liquid-products.tsx`, which also sets the duration.
+ */
+.liquid-picture {
+  animation: liquid-picture 4.2s ease-in-out both;
+}
+
+@keyframes liquid-picture {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.6);
+  }
+  14.3%,
+  85.7% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.75);
+  }
+}
+
 @keyframes invite-fall {
   to {
     transform: translateY(24rem);

@@ -38,6 +38,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiAcceptedResponse,
+  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
   ApiGoneResponse,
@@ -50,7 +51,7 @@ import {
 } from '@nestjs/swagger';
 import { IsString, IsUUID, Length } from 'class-validator';
 
-import { AuthThrottle } from '../../../security/throttle-buckets.js';
+import { AuthThrottle, DefaultThrottle } from '../../../security/throttle-buckets.js';
 import { rethrowAsHttp } from '../auth-error.mapper.js';
 import { CurrentUser } from '../current-user.decorator.js';
 import {
@@ -63,8 +64,11 @@ import {
   EmailChangeStartedDto,
   ErasureRequestedDto,
 } from '../dto/account.dto.js';
-import { RequestFingerprint } from '../crypto/request-fingerprint.js';
-import { AcknowledgementDto } from '../dto/auth.dto.js';
+import {
+  AcknowledgementDto,
+  ConfirmEmailCodeDto,
+  EmailVerificationStatusDto,
+} from '../dto/auth.dto.js';
 import { EmailVerificationService } from '../email-verification.service.js';
 import { InvalidCredentialsError, type Principal } from '../identity.types.js';
 import { buildRequestContext, type ContextualRequest } from '../request-context.js';
@@ -100,23 +104,23 @@ export class MeAccountController {
     private readonly emailChange: EmailChangeService,
     private readonly users: UserStore,
     private readonly verification: EmailVerificationService,
-    private readonly fingerprint: RequestFingerprint,
   ) {}
 
   /*
    * The signed-in twin of `POST /auth/verify-email/resend`. Somebody who has
    * just registered is already signed in, so asking them to type the address
    * they typed a moment ago is a step that proves nothing; this resends to the
-   * account's own address. It answers 202 whatever happened (already verified,
-   * no address) for the same reason the public route does: the outcome is in
-   * the inbox, and the page says so.
+   * account's own address. An address already verified, or none, is still a 202
+   * with nothing sent. A code asked for too soon is a 429 that says how long to
+   * wait: the caller is the account, so there is nothing to disclose.
    */
   @Post('email/verification')
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiOperation({
-    summary: 'Send another verification link to this account’s own address (AUTH-3).',
+    summary: 'Send a new verification code to this account’s own address (AUTH-3).',
     description:
-      'Sends nothing when the address is already verified or the account has none. Always 202.',
+      'Sends nothing when the address is already verified or the account has none. A code asked ' +
+      'for within the cooldown, or past the resend limit, is a 429 with `retryAfterSeconds`.',
   })
   @ApiAcceptedResponse({ type: AcknowledgementDto })
   async resendVerification(
@@ -124,8 +128,49 @@ export class MeAccountController {
     @CurrentUser() principal: Principal,
   ): Promise<AcknowledgementDto> {
     const user = await this.require(principal);
-    await this.verification.resendTo(user, this.fingerprint.hashIp(request.ip));
+    try {
+      await this.verification.resendTo(user, request.ip);
+    } catch (error) {
+      rethrowAsHttp(error);
+    }
     return { accepted: true };
+  }
+
+  /*
+   * Read by the confirm page when it opens and while it waits, so an address
+   * confirmed on another device moves that page on. Ordinary reading, hence the
+   * default bucket rather than this controller's.
+   */
+  @Get('email/verification')
+  @DefaultThrottle()
+  @ApiOperation({ summary: 'Whether this account’s address is confirmed (AUTH-3).' })
+  @ApiOkResponse({ type: EmailVerificationStatusDto })
+  async verificationStatus(
+    @CurrentUser() principal: Principal,
+  ): Promise<EmailVerificationStatusDto> {
+    return this.verification.status(await this.require(principal));
+  }
+
+  @Post('email/verification/confirm')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Confirm this account’s address with the emailed code (AUTH-3).',
+    description:
+      'Refusals carry `reason`: `invalid`, `expired` or `attempts_exhausted` (ask for a new code). ' +
+      'Answers 200 when the address is already confirmed.',
+  })
+  @ApiOkResponse({ type: EmailVerificationStatusDto })
+  @ApiBadRequestResponse({ description: 'That code is not correct or has expired.' })
+  async confirmVerification(
+    @CurrentUser() principal: Principal,
+    @Body() body: ConfirmEmailCodeDto,
+  ): Promise<EmailVerificationStatusDto> {
+    try {
+      const user = await this.verification.confirm(await this.require(principal), body.code);
+      return await this.verification.status(user);
+    } catch (error) {
+      rethrowAsHttp(error);
+    }
   }
 
   @Post('email')
