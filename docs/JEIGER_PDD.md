@@ -1604,6 +1604,31 @@ Business Profile Services and Reserve with Google's services feed carry them. A 
 status uses the booking words (q1491). Its page shows "45 min · from ₱250" and a Book button to the business's
 appointments (`/biz/:slug/book`) when it takes them.
 
+### 8.16 Daily business work in the phone app (`BIZ-14`; proposed, TASK-309–TASK-312, PRD §12 q1512)
+
+- **Where.** `apps/mobile/app/b/[businessId]/…`, the dashboard's own paths. The You tab shows **My businesses**
+  when `GET /me/businesses` is not empty and the flag `mobile_business` is on (default off). Which screens are
+  offered comes from the `permissions` that read resolves at the listing, never from a role; every route checks
+  them again.
+- **No new API for the screens.**
+
+  | Screen | Routes (`/businesses/:businessId/…` unless rooted) | Permission |
+  | --- | --- | --- |
+  | Messages and leads | `inbox`, `inbox/:id`, `inbox/:id/status`; `/conversations/:id/messages` | `permission.inbox.manage` |
+  | Venue bookings | the venue-booking list, `accept`, `decline`, `propose-time` | `permission.reservation.manage` |
+  | Reservations, waitlist | `reservations`, `reservations/:id/action`; `waitlist`, `waitlist/notify-next`, `waitlist/:partyId/action` | `permission.reservation.manage` |
+  | Redeem a gift | `gifts`, `gifts/redeem` | `permission.gift.redeem` |
+  | Review replies | `/reviews/business/:id`, `/reviews/:reviewId/replies` | as the reply route decides |
+
+- **Alerts (309).** `business.message` gets its copy; a new `business.gift_purchased` is sent once a gift is paid
+  for, to the members who hold `permission.gift.redeem` there. Neither carries the message's text or the gift's
+  code. A reservation a guest makes, moves or cancels, and a party that joins the waitlist, alert the members
+  who hold `permission.reservation.manage` there; today those notices reach the guest alone.
+- **Links.** An alert stores the path `/b/:businessId/…`. The phone opens it; `apps/web` answers `/b/*` with a
+  redirect to the same path on the dashboard's origin. A path the phone has no screen for opens the dashboard in
+  the browser. The business templates leave `DEEP_LINKS_READ_AS_UNSET` as each is moved.
+- **Stays on the web:** setup, products, team, ads, billing, analytics, the floor plan and the Guest Manager.
+
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
 ### 9.1 Lifecycle
