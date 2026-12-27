@@ -46,6 +46,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
+import { permissionHoldersAt } from '../../config/rbac/permission-holders.js';
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
 import type { SocialContext } from '../friends/friend.service.js';
@@ -123,15 +124,7 @@ export class BusinessInboxService {
    * second cache would be a second thing to invalidate when somebody leaves.
    */
   async teamOf(businessId: string): Promise<string[]> {
-    const assignments = await this.rbac.assignmentsAt(businessId);
-    const candidates = [...new Set(assignments.map((assignment) => assignment.userId))];
-
-    const allowed = await Promise.all(
-      candidates.map(async (userId) =>
-        (await this.rbac.can(userId, 'permission.inbox.manage', businessId)) ? userId : null,
-      ),
-    );
-    return allowed.filter((userId): userId is string => userId !== null);
+    return permissionHoldersAt(this.rbac, 'permission.inbox.manage', businessId);
   }
 
   /** The participant rows a new business thread starts with. */

@@ -292,6 +292,8 @@ export class WaitlistService {
       quoted.minutes,
       statusUrl,
     );
+    // A kiosk acts as the business too, so the source tells a host's own entry apart.
+    if (row.source !== 'host') await this.announcer.staffWaitlist(row, facts.name);
     await this.announcer.partyChanged(row, 'joined', caller.actor);
     return {
       party: toParty(row, {

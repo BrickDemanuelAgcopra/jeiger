@@ -1168,13 +1168,17 @@ export class ReservationService {
       await this.timers.cancelReminders(previous);
       await this.timers.scheduleReminders(row, now);
     }
+    const key = `modified:${row.updatedAt.getTime()}:${row.startsAt.getTime()}:${row.partySize}`;
     await this.announcer.reservationUpdate(
       row,
       facts.name,
       this.contactOf(row),
       `Your reservation is now for ${row.partySize} at ${row.startsAt.toISOString()}.`,
-      `modified:${row.updatedAt.getTime()}:${row.startsAt.getTime()}:${row.partySize}`,
+      key,
     );
+    if (actor.type !== 'business') {
+      await this.announcer.staffReservation(row, facts.name, 'modified', key);
+    }
     await this.announcer.reservationChanged(row, 'modified', actor);
     await this.partners.changed(row, 'modified');
   }
@@ -1211,6 +1215,13 @@ export class ReservationService {
     if (cancelled.wasConfirmed) {
       await this.timers.cancelReminders(cancelled.row);
       await this.partners.changed(cancelled.row, 'cancelled');
+      const facts = await this.capabilities.facts(cancelled.row.businessId);
+      await this.announcer.staffReservation(
+        cancelled.row,
+        facts?.name ?? 'your restaurant',
+        'cancelled',
+        'cancelled',
+      );
     }
     await this.announcer.reservationChanged(cancelled.row, 'cancelled', actor);
   }
@@ -1317,6 +1328,9 @@ export class ReservationService {
   ): Promise<void> {
     await this.timers.scheduleReminders(row);
     await this.announcer.reservationConfirmed(row, facts.name, this.contactOf(row));
+    if (actor.type !== 'business') {
+      await this.announcer.staffReservation(row, facts.name, 'confirmed', 'confirmed');
+    }
     await this.announcer.reservationChanged(row, 'confirmed', actor);
     await this.partners.changed(row, 'confirmed');
   }

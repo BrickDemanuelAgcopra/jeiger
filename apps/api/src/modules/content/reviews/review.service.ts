@@ -74,6 +74,10 @@ import {
 import { ConfigStore } from '../../config/config-store.service.js';
 import { FlagsService } from '../../flags/flags.service.js';
 import type { Principal } from '../../identity/identity.types.js';
+import {
+  PROFILE_NAMES,
+  type ProfileNameLookup,
+} from '../../profile/directory/profile-names.port.js';
 import { NotificationsService } from '../../notification/notifications.service.js';
 import { CatalogService } from '../../taxonomy/catalogs/catalog.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../media/media-lookup.port.js';
@@ -166,6 +170,8 @@ export class ReviewService {
     /** TASK-241g: who has verifiably booked the place. Absent: nobody is labelled. */
     @Optional() private readonly verifications?: ReviewVerificationRegistry,
     @Optional() private readonly flags?: FlagsService,
+    /** TASK-309: who wrote the review, as the business reads it. */
+    @Optional() @Inject(PROFILE_NAMES) private readonly names?: ProfileNameLookup,
   ) {}
 
   /* --------------------------------------------------------------- reading */
@@ -996,27 +1002,26 @@ export class ReviewService {
    * refused. `NotificationsService` enqueues and returns; nothing here waits on
    * a provider.
    *
-   * There is no recipient resolution here on purpose: `modules/content` cannot
-   * know who owns a business. The **entity's own module** is asked for a name,
-   * and the recipients are resolved by the notification engine from the
-   * `review.created` event's consumers when P44 builds the business inbox. For
-   * now the trigger is fired with the review's subject and no recipient when
-   * nothing can name one, which the engine records as a refusal with a reason —
-   * so "why did this business not get it?" is answerable.
+   * `modules/content` cannot know who owns a business, so the entity's own
+   * module names them (`ContentSubjectRegistry.ownerTeam`, TASK-309). When nobody
+   * can be named the trigger still fires and the engine records a refusal with
+   * a reason, so "why did this business not get it?" is answerable.
    */
   private async announceNewReview(review: ReviewRow, reviewer: Principal): Promise<void> {
     try {
       const entityName = await this.subjects.displayName(review.entityType, review.entityId);
       const scaleMax = await this.config.get('review.rating_scale_max');
+      const owners = await this.subjects.ownerTeam(review.entityType, review.entityId);
 
       await this.notifications.trigger({
         templateKey: 'reviews_content.new_review',
-        recipients: await this.ownerRecipients(review),
+        recipients: (owners?.userIds ?? []).map((userId) => ({ userId })),
         variables: {
           entityName: entityName ?? 'your listing',
-          reviewerName: reviewer.id,
+          reviewerName: await this.nameOf(reviewer.id),
           rating: `${review.rating}/${scaleMax}`,
           reviewUrl: `/reviews/${review.id}`,
+          businessId: owners?.businessId ?? '',
         },
         idempotencyKey: `review-created:${review.id}`,
       });
@@ -1025,6 +1030,15 @@ export class ReviewService {
         `could not enqueue the new-review notification for ${review.id}: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
+    }
+  }
+
+  /** The writer's display name; never an id, never a failure of its own. */
+  private async nameOf(userId: string): Promise<string> {
+    try {
+      return (await this.names?.displayNamesOf([userId]))?.get(userId) ?? 'Somebody';
+    } catch {
+      return 'Somebody';
     }
   }
 
@@ -1047,22 +1061,6 @@ export class ReviewService {
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }
-  }
-
-  /**
-   * Who to tell about a new review.
-   *
-   * Empty today, and that is the honest answer rather than a stub:
-   * `ContentSubjectRegistry` answers *whether* a principal may act as an
-   * entity's owner and cannot enumerate who they are — asking it to would mean
-   * `modules/content` holding a list of every module's team model. P44 builds
-   * the business inbox and owns the fan-out; until then the trigger is fired
-   * with no recipients, which `NotificationsService` records as a
-   * `notification_log` line rather than a silent nothing. PRD §12 question 74.
-   */
-  private async ownerRecipients(review: ReviewRow): Promise<[]> {
-    void review;
-    return [];
   }
 }
 

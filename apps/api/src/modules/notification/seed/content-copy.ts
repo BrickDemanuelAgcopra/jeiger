@@ -33,6 +33,8 @@
  * `account.registration` already uses.
  */
 
+import { DASHBOARD_DEEP_LINK_TEMPLATES } from '@jeiger/contracts';
+
 import type { AccountCopy } from './account-copy.js';
 import { emailFrame } from './email-frame.js';
 
@@ -50,17 +52,17 @@ export const CONTENT_COPY: Readonly<Record<string, Readonly<Record<string, Accou
       body: emailLayout(`        <mj-text>{{reviewerName}} left a {{rating}} review of <strong>{{entityName}}</strong>.</mj-text>
         <mj-text>You can read it, and reply publicly or privately, from your dashboard.</mj-text>
         <mj-button href="{{deepLink}}">Read the review</mj-button>`),
-      deepLinkTpl: '{{reviewUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.reviews,
     },
     push: {
       subject: 'New review for {{entityName}}',
       body: '{{reviewerName}} rated it {{rating}}.',
-      deepLinkTpl: '{{reviewUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.reviews,
     },
     inbox: {
       subject: 'New review for {{entityName}}',
       body: '{{reviewerName}} left a {{rating}} review of {{entityName}}.',
-      deepLinkTpl: '{{reviewUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.reviews,
     },
   },
 

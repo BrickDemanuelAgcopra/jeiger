@@ -72,6 +72,7 @@ import { CO_BRAND_COPY } from './co-brand-copy.js';
 import { TOURNAMENT_COPY } from './tournament-copy.js';
 import { TOURNAMENT_HOLD_COPY } from './tournament-hold-copy.js';
 import { VENUE_MANUAL_PAYMENT_COPY } from './venue-manual-payment-copy.js';
+import { BUSINESS_STAFF_COPY } from './business-staff-copy.js';
 import { VENUE_WAITLIST_COPY } from './venue-waitlist-copy.js';
 
 /**
@@ -150,6 +151,8 @@ const SEEDED_COPY = {
   ...VENUE_WAITLIST_COPY,
   // TASK-282 · `EVT-26`: a QR payment's proof to the venue and the venue's answer.
   ...VENUE_MANUAL_PAYMENT_COPY,
+  // TASK-309 · `BIZ-14`: a message, a gift sold, a guest's reservation, a new party.
+  ...BUSINESS_STAFF_COPY,
 };
 
 /**

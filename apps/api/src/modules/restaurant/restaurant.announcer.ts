@@ -14,6 +14,9 @@
  * from `CONTACT_VAULT` by the caller. A guest who gave no number gets no SMS.
  * Times are ISO instants: the engine does not know the recipient's zone (P60).
  *
+ * **The venue's own members** hear what a guest did (TASK-309), by the two
+ * `staff…` methods; what a host did is not announced back to the hosts.
+ *
  * Two kinds of link leave here and they are not interchangeable: `statusUrl`
  * and `reservationUrl` are **absolute**, for an email or an SMS body, and may
  * be empty (a guest with no account has no page); `reservationId` and
@@ -22,7 +25,7 @@
  * all (PRD §12 q541).
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   reservationPath,
   surveyAnswerPath,
@@ -36,6 +39,8 @@ import {
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { permissionHoldersAt } from '../config/rbac/permission-holders.js';
+import { RbacService } from '../config/rbac/rbac.service.js';
 import { NotificationsService } from '../notification/notifications.service.js';
 
 export type ReservationChange =
@@ -92,6 +97,13 @@ interface PartyFacts {
   readonly partySize: number;
 }
 
+/** How a guest's change is worded to the venue. */
+const STAFF_CHANGE = {
+  confirmed: 'New reservation',
+  modified: 'Reservation changed',
+  cancelled: 'Reservation cancelled',
+} as const;
+
 @Injectable()
 export class RestaurantAnnouncer {
   private readonly logger = new Logger(RestaurantAnnouncer.name);
@@ -100,6 +112,8 @@ export class RestaurantAnnouncer {
     private readonly events: EventBusPublisher,
     private readonly notifications: NotificationsService,
     private readonly config: ConfigStore,
+    /** Who works at the business. Absent: no member is told. */
+    @Optional() private readonly rbac?: RbacService,
   ) {}
 
   /* ------------------------------------------------------------ domain events */
@@ -213,6 +227,36 @@ export class RestaurantAnnouncer {
         reservationUrl: await this.reservationUrl(row),
       },
     );
+  }
+
+  /* ------------------------------------------------------------ staff notices */
+
+  /** A guest made, moved or cancelled a booking: told to whoever runs reservations. */
+  async staffReservation(
+    row: ReservationFacts,
+    businessName: string,
+    change: 'confirmed' | 'modified' | 'cancelled',
+    key: string,
+  ): Promise<void> {
+    await this.notifyStaff(
+      'business.guest_reservation',
+      row,
+      `staff-reservation:${row.id}:${key}`,
+      {
+        businessName,
+        change: STAFF_CHANGE[change],
+        partySize: String(row.partySize),
+        startsAt: row.startsAt.toISOString(),
+      },
+    );
+  }
+
+  /** A party joined the line by itself: told to whoever runs it. */
+  async staffWaitlist(row: PartyFacts, businessName: string): Promise<void> {
+    await this.notifyStaff('business.guest_waitlist', row, `staff-waitlist:${row.id}`, {
+      businessName,
+      partySize: String(row.partySize),
+    });
   }
 
   /* --------------------------------------------------------- waitlist notices */
@@ -392,6 +436,34 @@ export class RestaurantAnnouncer {
   }
 
   /* --------------------------------------------------------------- private */
+
+  /** The venue's members who run reservations, less the guest when they are one. */
+  private async notifyStaff(
+    templateKey: string,
+    row: { readonly businessId: string; readonly userId: string | null },
+    idempotencyKey: string,
+    variables: Record<string, string>,
+  ): Promise<void> {
+    const { rbac } = this;
+    if (rbac === undefined) return;
+    await this.safely(`${templateKey} (${idempotencyKey})`, async () => {
+      const holders = await permissionHoldersAt(
+        rbac,
+        'permission.reservation.manage',
+        row.businessId,
+      );
+      const recipients = holders
+        .filter((userId) => userId !== row.userId)
+        .map((userId) => ({ userId }));
+      if (recipients.length === 0) return;
+      await this.notifications.trigger({
+        templateKey,
+        recipients,
+        variables: { ...variables, businessId: row.businessId },
+        idempotencyKey,
+      });
+    });
+  }
 
   private async notify(
     templateKey: string,

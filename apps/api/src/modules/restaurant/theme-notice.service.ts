@@ -17,7 +17,7 @@
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { BUSINESS_THREAD_SUBJECT_TYPES } from '@jeiger/contracts';
+import { BUSINESS_THREAD_SUBJECT_TYPES, dashboardPath } from '@jeiger/contracts';
 
 import { ProductService } from '../business/products/product.service.js';
 import { VenueService } from '../business/venue/venue.service.js';
@@ -111,7 +111,9 @@ export class ThemeNoticeService {
             businessName: business?.name ?? 'your business',
             eventTitle: title,
             productNames,
-            inboxUrl: `/b/${businessId}/inbox/${thread.conversationId}`,
+            inboxUrl: dashboardPath(businessId, 'inbox', thread.conversationId),
+            businessId,
+            conversationId: thread.conversationId,
           },
           idempotencyKey: `theme-notice:${noticeId}`,
         });

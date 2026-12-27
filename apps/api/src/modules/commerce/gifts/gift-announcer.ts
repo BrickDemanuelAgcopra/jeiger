@@ -28,6 +28,8 @@ import {
   PROFILE_NAMES,
   type ProfileNameLookup,
 } from '../../profile/directory/profile-names.port.js';
+import { permissionHoldersAt } from '../../config/rbac/permission-holders.js';
+import { RbacService } from '../../config/rbac/rbac.service.js';
 import type { GiftRow } from './gift.entity.js';
 import { GiftStore } from './gift.store.js';
 
@@ -48,6 +50,8 @@ export class GiftAnnouncer {
     private readonly store: GiftStore,
     @Inject(CONTACT_VAULT) private readonly vault: ContactVault,
     @Optional() @Inject(PROFILE_NAMES) private readonly names?: ProfileNameLookup,
+    /** Who works at the business. Absent: no member is told. */
+    @Optional() private readonly rbac?: RbacService,
   ) {}
 
   /** The recipient is told, with the code in the channels that may carry it. */
@@ -73,7 +77,28 @@ export class GiftAnnouncer {
         idempotencyKey: `gift-received:${gift.id}`,
       });
     });
+    await this.sold(gift);
     await this.changed(gift, 'sent', { type: 'user', id: gift.senderId });
+  }
+
+  /** TASK-309: the members who may redeem it hear a gift was bought, never its code. */
+  private async sold(gift: GiftRow): Promise<void> {
+    const { rbac } = this;
+    if (rbac === undefined) return;
+    await this.safely(`business.gift_purchased for ${gift.id}`, async () => {
+      const team = await permissionHoldersAt(rbac, 'permission.gift.redeem', gift.businessId);
+      if (team.length === 0) return;
+      await this.notifications.trigger({
+        templateKey: 'business.gift_purchased',
+        recipients: team.map((userId) => ({ userId })),
+        variables: {
+          businessName: gift.businessName,
+          productName: gift.productName,
+          businessId: gift.businessId,
+        },
+        idempotencyKey: `gift-purchased:${gift.id}`,
+      });
+    });
   }
 
   /** The sender is told their gift was redeemed, and `gift.redeemed` is published. */

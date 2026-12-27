@@ -67,6 +67,10 @@ Loaded only when Claude works with files matching the paths above.
   triggers, `notification-worker` delivers: `NotificationModule.forRoot({processors})` is the split,
   and its `BullModule.registerQueue` is what makes a `@Processor()` an actual BullMQ worker — without
   it every job waits forever and nothing says so.
+  **An alert to a business's members (TASK-309):** recipients are `permissionHoldersAt(rbac, permission,
+businessId)`, the link is one of `DASHBOARD_DEEP_LINK_TEMPLATES`. **A new variable in live copy takes two
+  releases:** the renderer is strict and `helm rollback` runs no migration, so ship the sender first and
+  the migration that uses the variable in the release after.
 
 - **Identity (`modules/identity`, TASK-010).** Who a request is comes from the global `JwtAuthGuard`, which
   puts a `Principal` (`id`, `userType`, `status`, `emailVerified`, `sessionId`, `roles`) on `request.user`;

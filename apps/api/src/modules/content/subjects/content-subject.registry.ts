@@ -111,6 +111,20 @@ export interface ContentSubjectContributor {
    * instead of the composer (`REVIEW_COMPOSER_REASONS`).
    */
   mayReview?(principal: Principal, entityId: string): Promise<ReviewEligibility>;
+
+  /**
+   * TASK-309 · The members of the business the entity belongs to who may act as
+   * its owner, for a new review's alert.
+   *
+   * Optional; absent (an event, a group) means the alert goes to nobody.
+   */
+  ownerTeam?(entityId: string): Promise<ContentSubjectOwners | null>;
+}
+
+/** Who answers for an entity, and the business whose dashboard they do it in. */
+export interface ContentSubjectOwners {
+  readonly businessId: string;
+  readonly userIds: readonly string[];
 }
 
 /** The answer to `mayReview`. */
@@ -201,6 +215,21 @@ export class ContentSubjectRegistry {
         `The "${entityType}" content subject could not answer canActAsOwner: ${message(error)}`,
       );
       return false;
+    }
+  }
+
+  /** TASK-309 · `null` when nobody can be named; a failure costs the alert, never the review. */
+  async ownerTeam(
+    entityType: ContentSubjectType,
+    entityId: string,
+  ): Promise<ContentSubjectOwners | null> {
+    try {
+      return (await this.contributors.get(entityType)?.ownerTeam?.(entityId)) ?? null;
+    } catch (error) {
+      this.logger.error(
+        `The "${entityType}" content subject could not name its owners: ${message(error)}`,
+      );
+      return null;
     }
   }
 

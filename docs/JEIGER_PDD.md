@@ -1626,7 +1626,8 @@ appointments (`/biz/:slug/book`) when it takes them.
   who hold `permission.reservation.manage` there; today those notices reach the guest alone.
 - **Links.** An alert stores the path `/b/:businessId/…`. The phone opens it; `apps/web` answers `/b/*` with a
   redirect to the same path on the dashboard's origin. A path the phone has no screen for opens the dashboard in
-  the browser. The business templates leave `DEEP_LINKS_READ_AS_UNSET` as each is moved.
+  the browser. `DASHBOARD_DEEP_LINK_TEMPLATES` and `isDashboardPath` (`@jeiger/contracts`) are that path's one
+  definition; the redirect forwards only what `isDashboardPath` accepts.
 - **Stays on the web:** setup, products, team, ads, billing, analytics, the floor plan and the Guest Manager.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)

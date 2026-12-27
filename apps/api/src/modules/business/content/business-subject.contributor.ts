@@ -38,9 +38,11 @@ import { PUBLIC_BUSINESS_STATUSES, PUBLIC_PRODUCT_STATUSES } from '@jeiger/contr
 import {
   ContentSubjectRegistry,
   type ContentSubjectContributor,
+  type ContentSubjectOwners,
   type ContentSubjectType,
 } from '../../content/subjects/content-subject.registry.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { permissionHoldersAt } from '../../config/rbac/permission-holders.js';
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import { BusinessStore } from '../business.store.js';
 import { ProductStore } from '../products/product.store.js';
@@ -87,6 +89,13 @@ export class BusinessSubjectContributor implements ContentSubjectContributor, On
 
   async displayName(entityId: string): Promise<string | null> {
     return (await this.store.findById(entityId))?.name ?? null;
+  }
+
+  async ownerTeam(entityId: string): Promise<ContentSubjectOwners> {
+    return {
+      businessId: entityId,
+      userIds: await permissionHoldersAt(this.rbac, 'permission.business.edit', entityId),
+    };
   }
 }
 
@@ -137,5 +146,15 @@ export class ProductSubjectContributor implements ContentSubjectContributor, OnM
 
   async displayName(entityId: string): Promise<string | null> {
     return (await this.products.findById(entityId))?.name ?? null;
+  }
+
+  async ownerTeam(entityId: string): Promise<ContentSubjectOwners | null> {
+    const product = await this.products.findById(entityId);
+    if (product === undefined) return null;
+    const { businessId } = product;
+    return {
+      businessId,
+      userIds: await permissionHoldersAt(this.rbac, 'permission.product.manage', businessId),
+    };
   }
 }

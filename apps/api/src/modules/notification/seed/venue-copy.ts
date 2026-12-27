@@ -19,6 +19,8 @@
  * without the template branching on a status.
  */
 
+import { DASHBOARD_DEEP_LINK_TEMPLATES } from '@jeiger/contracts';
+
 import type { AccountCopy } from './account-copy.js';
 import { emailFrame } from './email-frame.js';
 
@@ -44,17 +46,17 @@ export const VENUE_COPY: Readonly<Record<string, Readonly<Record<string, Account
         <mj-button href="{{deepLink}}">Open the request</mj-button>`,
         BUSINESS_FOOTER,
       ),
-      deepLinkTpl: '{{inboxUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.thread,
     },
     push: {
       subject: 'Venue request for {{businessName}}',
       body: '{{eventTitle}} · party of {{partySize}}',
-      deepLinkTpl: '{{inboxUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.thread,
     },
     inbox: {
       subject: 'Venue request: {{eventTitle}}',
       body: 'Party of {{partySize}}, starting {{slotStart}}. Accept, decline or propose a time.',
-      deepLinkTpl: '{{inboxUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.thread,
     },
   },
   'business.theme_product_used': {
@@ -65,12 +67,12 @@ export const VENUE_COPY: Readonly<Record<string, Readonly<Record<string, Account
         <mj-button href="{{deepLink}}">See it in your inbox</mj-button>`,
         BUSINESS_FOOTER,
       ),
-      deepLinkTpl: '{{inboxUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.thread,
     },
     inbox: {
       subject: '{{eventTitle}} features your products',
       body: 'Theme products: {{productNames}}.',
-      deepLinkTpl: '{{inboxUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.thread,
     },
   },
   'events.venue_booking_decision': {

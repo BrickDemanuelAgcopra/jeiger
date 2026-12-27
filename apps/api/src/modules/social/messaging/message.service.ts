@@ -475,16 +475,14 @@ export class MessageService {
    * `business.message` for a message that landed in a business inbox.
    *
    * Only for the business side: telling a customer their own enquiry arrived is
-   * not a notification. The template is a P09 placeholder with no copy, so this
-   * produces a `notification_log` refusal rather than an email — which is the
-   * honest state of a trigger whose copy an administrator has not written, and
-   * is answerable in the support console.
+   * not a notification. The copy shipped with TASK-309.
    */
   private async notifyBusinessInbox(
     conversation: ConversationRow,
     stored: StoredMessage,
   ): Promise<void> {
-    if (conversation.kind !== BUSINESS_CONVERSATION_KIND) return;
+    if (conversation.kind !== BUSINESS_CONVERSATION_KIND || conversation.businessId === null)
+      return;
 
     try {
       const team = await this.conversationStore.activeParticipantsOf(conversation.id);
@@ -498,7 +496,7 @@ export class MessageService {
         recipients,
         // The id, never the text: a notification job is persisted in Redis and
         // logged in Cassandra, and neither is a place for private correspondence.
-        variables: { conversationId: conversation.id },
+        variables: { businessId: conversation.businessId, conversationId: conversation.id },
         idempotencyKey: `business-message:${stored.id}`,
       });
     } catch (error) {

@@ -10,6 +10,7 @@
 
 import {
   DeepLinkTemplateSchema,
+  DASHBOARD_DEEP_LINK_TEMPLATES,
   EVENT_DEEP_LINK_TEMPLATE,
   NOTIFICATION_TEMPLATES,
   RESTAURANT_DEEP_LINK_TEMPLATES,
@@ -55,6 +56,7 @@ import { VENUE_MANUAL_PAYMENT_COPY } from '../../../src/modules/notification/see
 import { VENUE_WAITLIST_COPY } from '../../../src/modules/notification/seed/venue-waitlist-copy.js';
 import { SURVEY_COPY } from '../../../src/modules/notification/seed/survey-copy.js';
 import { RESTAURANT_COPY } from '../../../src/modules/notification/seed/restaurant-copy.js';
+import { BUSINESS_STAFF_COPY } from '../../../src/modules/notification/seed/business-staff-copy.js';
 import { SERVICES_COPY } from '../../../src/modules/notification/seed/services-copy.js';
 import { VENUE_COPY } from '../../../src/modules/notification/seed/venue-copy.js';
 import { EVENT_COPY } from '../../../src/modules/notification/seed/event-copy.js';
@@ -442,13 +444,15 @@ describe('the Account copy', () => {
       productNames: 'Sourdough loaf',
       decision: 'accepted your venue request',
       detail: 'See you then.',
-      inboxUrl: '/businesses/b1/inbox/c1',
+      inboxUrl: '/b/b1/inbox/c1',
+      businessId: 'b1',
+      conversationId: 'c1',
       eventUrl: '/events/e1',
     };
     for (const [key, channels] of Object.entries(VENUE_COPY)) {
       for (const [channel, copy] of Object.entries(channels)) {
         expect(looksLikeMjml(copy.body), `${key}/${channel}`).toBe(channel === 'email');
-        expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
+        expect(copy.deepLinkTpl, `${key}/${channel}`).toBeDefined();
         // oxlint-disable-next-line no-await-in-loop -- eight renders, order irrelevant
         const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
         expect(result.body, `${key}/${channel}`).not.toContain('{{');
@@ -715,29 +719,6 @@ const DEEP_LINKS_READ_AS_UNSET: readonly string[] = [
   'business.ad_reviewed/email',
   'business.ad_reviewed/inbox',
   'business.ad_reviewed/push',
-  'business.appointment_requested/email',
-  'business.appointment_requested/inbox',
-  'business.appointment_requested/push',
-  'business.appointment_update/email',
-  'business.appointment_update/inbox',
-  'business.appointment_update/push',
-  'business.lead/email',
-  'business.lead/inbox',
-  'business.lead/push',
-  'business.lead_update/email',
-  'business.lead_update/inbox',
-  'business.lead_update/push',
-  'business.quote_received/email',
-  'business.quote_received/inbox',
-  'business.quote_received/push',
-  'business.quote_reply/email',
-  'business.quote_reply/inbox',
-  'business.quote_reply/push',
-  'business.theme_product_used/email',
-  'business.theme_product_used/inbox',
-  'business.venue_request/email',
-  'business.venue_request/inbox',
-  'business.venue_request/push',
   'events.cancelled/email',
   'events.cancelled/inbox',
   'events.cancelled/push',
@@ -772,9 +753,6 @@ const DEEP_LINKS_READ_AS_UNSET: readonly string[] = [
   'reviews_content.discussion/push',
   'reviews_content.like/inbox',
   'reviews_content.like/push',
-  'reviews_content.new_review/email',
-  'reviews_content.new_review/inbox',
-  'reviews_content.new_review/push',
   'reviews_content.reply/inbox',
   'reviews_content.reply/push',
 ];
@@ -816,6 +794,38 @@ describe('deep links', () => {
         RESTAURANT_DEEP_LINK_TEMPLATES.waitlistParty,
       ].toSorted(),
     );
+  });
+
+  /*
+   * TASK-309 · `BIZ-14`. A member's alert opens its item on the dashboard, and
+   * carries no field that could hold a message's text or a gift's code.
+   */
+  it('sends every staff alert to a dashboard path `@jeiger/contracts` names', async () => {
+    const known: readonly string[] = Object.values(DASHBOARD_DEEP_LINK_TEMPLATES);
+    const values = {
+      siteName: 'JEIGER',
+      subject: 'Subject',
+      deepLink: 'https://jeiger.com/x',
+      deepLinkApp: 'jeiger://x',
+      unsubscribeUrl: '',
+      businessName: 'The Old Hall',
+      productName: 'Sourdough loaf',
+      change: 'New reservation',
+      partySize: '4',
+      startsAt: '2030-06-01T17:30:00.000Z',
+      businessId: 'b1',
+      conversationId: 'c1',
+    };
+    for (const [key, channels] of Object.entries(BUSINESS_STAFF_COPY)) {
+      for (const [channel, copy] of Object.entries(channels)) {
+        expect(known, `${key}/${channel}`).toContain(copy.deepLinkTpl);
+        expect(DeepLinkTemplateSchema.safeParse(copy.deepLinkTpl).success).toBe(true);
+        expect(copy.body).not.toMatch(/\{\{(?:redeemCode|text|body|guestName)\}\}/u);
+        // oxlint-disable-next-line no-await-in-loop -- eleven renders, order irrelevant
+        const result = await renderBody(`${key}:${channel}:seed`, copy.body, values, channel);
+        expect(result.body, `${key}/${channel}`).not.toContain('{{');
+      }
+    }
   });
 
   it('builds those templates from the same helpers the surfaces route on', () => {

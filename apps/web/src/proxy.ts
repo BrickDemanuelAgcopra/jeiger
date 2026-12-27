@@ -46,6 +46,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { ACCESS_COOKIE, cookiesAreSecure, readableFlags } from '@/lib/cookies';
 import { CSRF_COOKIE, CSRF_HEADER } from '@/lib/csrf-field';
 import { CSRF_TTL_SECONDS, mintCsrfToken, verifyCsrfSignature } from '@/lib/security/csrf-token';
+import { dashboardRedirect } from '@/lib/dashboard-redirect';
 import {
   isAuthPath,
   isPublicPath,
@@ -153,6 +154,10 @@ function passThrough(request: NextRequest, nonce: string, csp: string, csrf: str
 
 /** The redirect this request needs, or `null` to render it. */
 function redirectFor(request: NextRequest, pathname: string): NextResponse | null {
+  // TASK-309: a business alert's link, whoever is signed in here.
+  const dashboard = dashboardRedirect(pathname, process.env['BUSINESS_SITE_URL']);
+  if (dashboard !== null) return NextResponse.redirect(dashboard);
+
   if (isUnguarded(pathname)) return null;
 
   const hasSession = request.cookies.has(ACCESS_COOKIE);

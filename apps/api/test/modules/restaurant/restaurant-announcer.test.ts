@@ -53,7 +53,7 @@ const PARTY = {
 
 const CONTACT: GuestContact = { userId: GUEST, phone: '+447700900123', email: null };
 
-function announcer() {
+function announcer(rbac?: { assignmentsAt: unknown; can: unknown }) {
   const trigger = vi.fn(
     async (_trigger: {
       templateKey: string;
@@ -65,6 +65,7 @@ function announcer() {
     { publish: vi.fn(async () => ({ id: 'e' })) } as never,
     { trigger } as never,
     { get: async () => 'https://jeiger.test' } as never,
+    rbac as never,
   );
   return { instance, trigger };
 }
@@ -75,6 +76,52 @@ function requiredOf(templateKey: string): readonly string[] {
   expect(definition, `${templateKey} is not catalogued`).toBeDefined();
   return definition?.variables ?? [];
 }
+
+describe('the venue’s own members (TASK-309)', () => {
+  const rbac = {
+    assignmentsAt: async () => [
+      { userId: 'host' },
+      { userId: 'host' },
+      { userId: GUEST },
+      { userId: 'marketing' },
+    ],
+    can: async (userId: string, permission: string) =>
+      permission === 'permission.reservation.manage' && userId !== 'marketing',
+  };
+
+  it('hear of a guest’s booking once each, and never of their own', async () => {
+    const { instance, trigger } = announcer(rbac);
+    const own = { ...RESERVATION, userId: GUEST };
+    await instance.staffReservation(own, 'The Old Hall', 'cancelled', 'cancelled');
+
+    const [sent] = trigger.mock.calls[0] ?? [];
+    expect(sent).toMatchObject({
+      templateKey: 'business.guest_reservation',
+      recipients: [{ userId: 'host' }],
+      variables: { change: 'Reservation cancelled', businessId: BUSINESS },
+    });
+    expect(() =>
+      assertVariables(
+        'business.guest_reservation',
+        requiredOf('business.guest_reservation'),
+        sent?.variables,
+      ),
+    ).not.toThrow();
+  });
+
+  it('hear of a new party, and nobody is asked when no one works there', async () => {
+    const { instance, trigger } = announcer(rbac);
+    await instance.staffWaitlist(PARTY, 'The Old Hall');
+    expect(trigger.mock.calls[0]?.[0]).toMatchObject({
+      templateKey: 'business.guest_waitlist',
+      variables: { businessName: 'The Old Hall', partySize: '2', businessId: BUSINESS },
+    });
+
+    const empty = announcer({ assignmentsAt: async () => [], can: async () => true });
+    await empty.instance.staffWaitlist(PARTY, 'The Old Hall');
+    expect(empty.trigger).not.toHaveBeenCalled();
+  });
+});
 
 describe('every notice satisfies its catalogue entry', () => {
   it.each([

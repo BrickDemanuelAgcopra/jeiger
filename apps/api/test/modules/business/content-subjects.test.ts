@@ -46,6 +46,13 @@ class ScopedRbac {
     this.grants.add(`${userId}|${permission}|${scopeId ?? ''}`);
   }
 
+  async assignmentsAt(scopeId: string): Promise<{ userId: string }[]> {
+    return [...this.grants]
+      .map((grant) => grant.split('|'))
+      .filter(([, , scope]) => scope === scopeId)
+      .map(([userId]) => ({ userId: userId ?? '' }));
+  }
+
   async can(userId: string, permission: string, scopeId?: string): Promise<boolean> {
     return this.grants.has(`${userId}|${permission}|${scopeId ?? ''}`);
   }
@@ -69,6 +76,30 @@ function build() {
 
   return { registry, businesses, products, rbac };
 }
+
+describe('ownerTeam — who a new review is told to (TASK-309)', () => {
+  it('names the listing’s editors, and the catalogue’s managers for a product', async () => {
+    const { registry, products, rbac } = build();
+    products.products.set(PRODUCT, productRow({ id: PRODUCT, businessId: BUSINESS }));
+    rbac.allow(TEAM_MEMBER, 'permission.business.edit', BUSINESS);
+    rbac.allow(OUTSIDER, 'permission.product.manage', BUSINESS);
+
+    expect(await registry.ownerTeam('business', BUSINESS)).toEqual({
+      businessId: BUSINESS,
+      userIds: [TEAM_MEMBER],
+    });
+    expect(await registry.ownerTeam('product', PRODUCT)).toEqual({
+      businessId: BUSINESS,
+      userIds: [OUTSIDER],
+    });
+  });
+
+  it('names nobody for a type that cannot, or a product that is not there', async () => {
+    const { registry } = build();
+    expect(await registry.ownerTeam('event', BUSINESS)).toBeNull();
+    expect(await registry.ownerTeam('product', PRODUCT)).toBeNull();
+  });
+});
 
 describe('BusinessSubjectContributor', () => {
   it('claims the business subject type', () => {

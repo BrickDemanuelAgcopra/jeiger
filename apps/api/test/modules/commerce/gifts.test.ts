@@ -207,7 +207,11 @@ describe('the redeem code', () => {
 
 describe('GiftAnnouncer', () => {
   function announcer(
-    options: { failNotify?: boolean; contact?: { email?: string; phone?: string } } = {},
+    options: {
+      failNotify?: boolean;
+      contact?: { email?: string; phone?: string };
+      staff?: readonly string[];
+    } = {},
   ) {
     const triggers: NotificationTrigger[] = [];
     const events: { name: string; payload: unknown; actor: unknown }[] = [];
@@ -235,6 +239,11 @@ describe('GiftAnnouncer', () => {
         displayNamesOf: async (ids: readonly string[]) =>
           new Map(ids.filter((id) => id === SENDER).map((id) => [id, 'Sam'])),
       },
+      {
+        assignmentsAt: async () => (options.staff ?? []).map((userId) => ({ userId })),
+        can: async (userId: string, permission: string) =>
+          permission === 'permission.gift.redeem' && userId !== 'marketing',
+      } as never,
     );
     return { instance, triggers, events };
   }
@@ -266,6 +275,20 @@ describe('GiftAnnouncer', () => {
         },
       }),
     ]);
+  });
+
+  it('tells the members who may redeem it that a gift was bought, never its code', async () => {
+    const { instance, triggers } = announcer({ staff: ['clerk', 'marketing'] });
+    await instance.received(gift(), 'K7Q2-9MZX-4TRB', 90);
+
+    const sold = triggers.filter((trigger) => trigger.templateKey === 'business.gift_purchased');
+    expect(sold).toEqual([
+      expect.objectContaining({
+        recipients: [{ userId: 'clerk' }],
+        idempotencyKey: `gift-purchased:${GIFT}`,
+      }),
+    ]);
+    expect(JSON.stringify(sold)).not.toContain('K7Q2');
   });
 
   it('sends the code by email or text to a contact, and the wishlist template to a list owner', async () => {

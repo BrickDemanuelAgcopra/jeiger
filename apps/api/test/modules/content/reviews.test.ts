@@ -763,6 +763,22 @@ describe('review.created', () => {
 });
 
 describe('the new-review notification', () => {
+  it('goes to the people the entity’s module names, with a link to their reviews', async () => {
+    const { service, business, notifications } = build();
+    Object.assign(business, {
+      ownerTeam: async () => ({ businessId: BUSINESS, userIds: ['editor'] }),
+    });
+    await service.write('business', BUSINESS, author, { rating: 4 });
+
+    expect(
+      notifications.triggers.find((sent) => sent.templateKey === 'reviews_content.new_review'),
+    ).toMatchObject({
+      recipients: [{ userId: 'editor' }],
+      // No name lookup is wired here, and an account id is not a name.
+      variables: { businessId: BUSINESS, reviewerName: 'Somebody' },
+    });
+  });
+
   it('is fired with the entity’s name and does not fail the review when it cannot be', async () => {
     const { service, notifications } = build({ 'review.rating_scale_max': 5 });
     await service.write('business', BUSINESS, author, { rating: 4 });

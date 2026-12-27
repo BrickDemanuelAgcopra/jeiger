@@ -4,7 +4,7 @@ import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button, NotificationRow } from '@jeiger/ui';
-import type { InboxItem } from '@jeiger/contracts';
+import { isDashboardPath, type InboxItem } from '@jeiger/contracts';
 
 import { markAllNotificationsRead, markNotificationRead } from '@/actions/notification.actions';
 import { useChatStream } from '@/components/messaging/use-chat-stream';
@@ -85,8 +85,7 @@ export function InboxList({ initial, unread, csrf }: InboxListProps): React.JSX.
             read={item.readAt !== null}
             unreadLabel={t('unread')}
             category={t(`families.${item.category}` as never)}
-            linkComponent={Link}
-            {...(item.linkWeb === null ? {} : { href: pathOf(item.linkWeb) })}
+            {...linkOf(item.linkWeb)}
             actions={
               item.readAt === null ? (
                 <form
@@ -120,6 +119,17 @@ export function InboxList({ initial, unread, csrf }: InboxListProps): React.JSX.
       </ul>
     </div>
   );
+}
+
+/**
+ * A row's link. A business alert's path is served by the dashboard, on another
+ * origin, so it is a plain link: `next/link` would prefetch it as a page of
+ * this app and find none (TASK-309).
+ */
+function linkOf(url: string | null): { href?: string; linkComponent?: typeof Link } {
+  if (url === null) return {};
+  const href = pathOf(url);
+  return isDashboardPath(href) ? { href } : { href, linkComponent: Link };
 }
 
 /**

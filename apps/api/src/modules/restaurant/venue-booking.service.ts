@@ -68,6 +68,7 @@ import {
   type VenueRouting,
   type VenueCellHold,
   type VenueSlotQuote,
+  dashboardPath,
 } from '@jeiger/contracts';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -81,6 +82,7 @@ import {
 } from '../business/venue/venue-units.service.js';
 import { FlagsService } from '../flags/flags.service.js';
 import { ConfigStore } from '../config/config-store.service.js';
+import { permissionHoldersAt } from '../config/rbac/permission-holders.js';
 import { RbacService } from '../config/rbac/rbac.service.js';
 import {
   EVENT_BOOKINGS,
@@ -383,7 +385,9 @@ export class VenueBookingService {
           eventTitle: title,
           slotStart: booking.slotStart.toISOString(),
           partySize: String(booking.partySize),
-          inboxUrl: `/b/${booking.businessId}/inbox/${thread.conversationId}`,
+          inboxUrl: dashboardPath(booking.businessId, 'inbox', thread.conversationId),
+          businessId: booking.businessId,
+          conversationId: thread.conversationId,
         },
         idempotencyKey: `venue-request:${booking.id}`,
       });
@@ -1069,18 +1073,11 @@ export class VenueBookingService {
   /**
    * How many accounts hold one permission at this business.
    *
-   * The same two steps `BusinessInboxService.teamOf` takes — every assignment at
-   * the scope, then `can()` on each — rather than counting role rows, because a
-   * role's grant is the catalogue's and a count of rows would be a count of a
-   * different thing the day the matrix changes.
+   * `permissionHoldersAt` rather than a count of role rows, because a role's
+   * grant is the catalogue's and changes with the matrix.
    */
   private async holdersOf(businessId: string, permission: PermissionKey): Promise<number> {
-    const assignments = await this.rbac.assignmentsAt(businessId);
-    const candidates = [...new Set(assignments.map((assignment) => assignment.userId))];
-    const allowed = await Promise.all(
-      candidates.map(async (userId) => this.rbac.can(userId, permission, businessId)),
-    );
-    return allowed.filter(Boolean).length;
+    return (await permissionHoldersAt(this.rbac, permission, businessId)).length;
   }
 }
 

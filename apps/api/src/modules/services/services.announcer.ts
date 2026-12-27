@@ -22,6 +22,7 @@ import {
   type AppointmentStatus,
   type ServiceLeadStatus,
   type ServiceProjectStatus,
+  dashboardPath,
 } from '@jeiger/contracts';
 
 import { EventBusPublisher } from '../../infra/event-bus/event-bus.publisher.js';
@@ -185,6 +186,8 @@ export class ServicesAnnouncer {
           locationLabel: project.locationLabel,
           source: lead.source === 'nearby' ? 'from Nearby Jobs' : '',
           leadUrl: await this.leadUrl(lead),
+          businessId: lead.businessId,
+          leadId: lead.id,
         },
         idempotencyKey: `service-lead:${lead.id}`,
       });
@@ -206,6 +209,7 @@ export class ServicesAnnouncer {
           businessName,
           projectTitle: project.title,
           projectUrl: `${baseUrl}${serviceProjectPath(project.id)}`,
+          projectId: project.id,
         },
         idempotencyKey: `service-quote:${lead.id}:${revision}`,
       });
@@ -230,6 +234,8 @@ export class ServicesAnnouncer {
           projectTitle: project.title,
           hired,
           leadUrl: await this.leadUrl(lead),
+          businessId: lead.businessId,
+          leadId: lead.id,
         },
         idempotencyKey: `service-reply:${lead.id}:${hired ? 'hired' : 'lost'}`,
       });
@@ -254,6 +260,8 @@ export class ServicesAnnouncer {
           projectTitle: project.title,
           update,
           leadUrl: await this.leadUrl(lead),
+          businessId: lead.businessId,
+          leadId: lead.id,
         },
         idempotencyKey: `service-update:${lead.id}:${key}`,
       });
@@ -276,7 +284,8 @@ export class ServicesAnnouncer {
         variables: {
           businessName,
           startsAt: appointment.startsAt.toISOString(),
-          appointmentsUrl: `${baseUrl}/businesses/${appointment.businessId}/appointments`,
+          appointmentsUrl: `${baseUrl}${dashboardPath(appointment.businessId, 'quotes', 'appointments')}`,
+          businessId: appointment.businessId,
         },
         idempotencyKey: `service-appointment:${appointment.id}:requested`,
       });
@@ -302,6 +311,9 @@ export class ServicesAnnouncer {
           : [{ userId: appointment.userId }]
         : (await this.threads.businessTeam(appointment.businessId)).map((userId) => ({ userId }));
       if (recipients.length === 0) return;
+      const path = toCustomer
+        ? appointmentPath(appointment.id)
+        : dashboardPath(appointment.businessId, 'quotes', 'appointments');
       await this.notifications.trigger({
         templateKey: 'business.appointment_update',
         recipients,
@@ -309,9 +321,9 @@ export class ServicesAnnouncer {
           businessName,
           startsAt: appointment.startsAt.toISOString(),
           decision: appointment.status,
-          appointmentUrl: toCustomer
-            ? `${baseUrl}${appointmentPath(appointment.id)}`
-            : `${baseUrl}/businesses/${appointment.businessId}/appointments`,
+          appointmentUrl: `${baseUrl}${path}`,
+          // The template writes the leading slash, so the stored link is a path.
+          appointmentPath: path.slice(1),
         },
         idempotencyKey: `service-appointment:${appointment.id}:${appointment.status}`,
       });
@@ -322,7 +334,7 @@ export class ServicesAnnouncer {
 
   private async leadUrl(lead: Pick<ServiceLeadRow, 'id' | 'businessId'>): Promise<string> {
     const baseUrl = await this.config.get('notification.web_base_url');
-    return `${baseUrl}/businesses/${lead.businessId}/leads/${lead.id}`;
+    return `${baseUrl}${dashboardPath(lead.businessId, 'quotes', lead.id)}`;
   }
 
   private async safely(what: string, work: () => Promise<unknown>): Promise<void> {

@@ -156,6 +156,11 @@ describe('placeholder and transactional flags', () => {
       'business.lead_update',
       'business.appointment_requested',
       'business.appointment_update',
+      // TASK-309 · `BIZ-14`: what a business's own members are told.
+      'business.message',
+      'business.gift_purchased',
+      'business.guest_reservation',
+      'business.guest_waitlist',
       // P82's post notice fires from `modules/business`.
       'business.post_published',
       // P81's reservation and waitlist notices fire from `modules/restaurant`.

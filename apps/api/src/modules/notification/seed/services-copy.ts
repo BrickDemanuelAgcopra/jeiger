@@ -16,6 +16,8 @@
  * the recipient's zone (the P60 rule), and the apps format the deep-linked page.
  */
 
+import { DASHBOARD_DEEP_LINK_TEMPLATES, SERVICES_CONSUMER_PATH_TEMPLATES } from '@jeiger/contracts';
+
 import type { AccountCopy } from './account-copy.js';
 import { emailFrame } from './email-frame.js';
 
@@ -44,17 +46,17 @@ export const SERVICES_COPY: Readonly<Record<string, Readonly<Record<string, Acco
 ${button('Open the lead')}`,
         BUSINESS_FOOTER,
       ),
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
     push: {
       subject: 'New quote request',
       body: '{{projectTitle}} · {{locationLabel}}',
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
     inbox: {
       subject: 'New quote request: {{projectTitle}}',
       body: 'A new lead for {{businessName}}{{#if source}} {{source}}{{/if}}, in {{locationLabel}}.',
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
   },
   'business.quote_reply': {
@@ -66,18 +68,18 @@ ${button('Open the lead')}`,
 ${button('Open the lead')}`,
         BUSINESS_FOOTER,
       ),
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
     push: {
       subject: '{{#if hired}}You were hired{{else}}A project went elsewhere{{/if}}',
       body: '{{projectTitle}}',
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
     inbox: {
       subject:
         '{{#if hired}}You were hired for {{projectTitle}}{{else}}{{projectTitle}} went to another business{{/if}}',
       body: '{{#if hired}}The customer chose {{businessName}}.{{else}}The customer chose another business.{{/if}}',
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
   },
   'business.quote_received': {
@@ -89,17 +91,17 @@ ${button('Open the lead')}`,
 ${button('Compare quotes')}`,
         CONSUMER_FOOTER,
       ),
-      deepLinkTpl: '{{projectUrl}}',
+      deepLinkTpl: SERVICES_CONSUMER_PATH_TEMPLATES.project,
     },
     push: {
       subject: 'New quote',
       body: '{{businessName}} · {{projectTitle}}',
-      deepLinkTpl: '{{projectUrl}}',
+      deepLinkTpl: SERVICES_CONSUMER_PATH_TEMPLATES.project,
     },
     inbox: {
       subject: '{{businessName}} sent you a quote',
       body: 'For {{projectTitle}}. Compare it with the others.',
-      deepLinkTpl: '{{projectUrl}}',
+      deepLinkTpl: SERVICES_CONSUMER_PATH_TEMPLATES.project,
     },
   },
   'business.lead_update': {
@@ -110,17 +112,17 @@ ${button('Compare quotes')}`,
 ${button('Open the lead')}`,
         BUSINESS_FOOTER,
       ),
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
     push: {
       subject: 'Update on {{projectTitle}}',
       body: '{{update}}',
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
     inbox: {
       subject: 'Update on {{projectTitle}}',
       body: '{{update}}',
-      deepLinkTpl: '{{leadUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.lead,
     },
   },
   'business.appointment_requested': {
@@ -132,17 +134,17 @@ ${button('Open the lead')}`,
 ${button('Review the request')}`,
         BUSINESS_FOOTER,
       ),
-      deepLinkTpl: '{{appointmentsUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.appointments,
     },
     push: {
       subject: 'Appointment request',
       body: 'Starting {{startsAt}}',
-      deepLinkTpl: '{{appointmentsUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.appointments,
     },
     inbox: {
       subject: 'Appointment request for {{businessName}}',
       body: 'Starting {{startsAt}}. Confirm or decline it.',
-      deepLinkTpl: '{{appointmentsUrl}}',
+      deepLinkTpl: DASHBOARD_DEEP_LINK_TEMPLATES.appointments,
     },
   },
   'business.appointment_update': {
@@ -153,17 +155,18 @@ ${button('Review the request')}`,
 ${button('Open the appointment')}`,
         'You are receiving this because of an appointment made on {{siteName}}.',
       ),
-      deepLinkTpl: '{{appointmentUrl}}',
+      // The customer's own page or the business's list, whichever side is told.
+      deepLinkTpl: '/{{appointmentPath}}',
     },
     push: {
       subject: 'Appointment {{decision}}',
       body: '{{businessName}} · {{startsAt}}',
-      deepLinkTpl: '{{appointmentUrl}}',
+      deepLinkTpl: '/{{appointmentPath}}',
     },
     inbox: {
       subject: 'Appointment {{decision}}',
       body: 'The appointment with {{businessName}} starting {{startsAt}} was {{decision}}.',
-      deepLinkTpl: '{{appointmentUrl}}',
+      deepLinkTpl: '/{{appointmentPath}}',
     },
   },
 };

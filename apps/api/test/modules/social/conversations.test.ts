@@ -766,6 +766,7 @@ describe('a business thread’s lead status', () => {
     expect(harness.notifications.triggered[0]).toMatchObject({
       templateKey: 'business.message',
       recipients: [{ userId: BOB }],
+      variables: { businessId: BUSINESS, conversationId: CONVERSATION },
     });
   });
 

@@ -21,6 +21,11 @@ export function claimListingUrl(businessId: string): string {
   return `${siteBaseUrl()}/biz/claim?businessId=${encodeURIComponent(businessId)}`;
 }
 
+/** A dashboard path (`/b/…`) on the site, which forwards it to the dashboard (TASK-309). */
+export function dashboardUrl(path: string): string {
+  return `${siteBaseUrl()}${path}`;
+}
+
 /** Open a page of the consumer site in the in-app browser. */
 export async function openOnSite(url: string): Promise<void> {
   await WebBrowser.openBrowserAsync(url);
