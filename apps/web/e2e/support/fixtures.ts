@@ -3721,6 +3721,8 @@ export async function grantListingRole(
   } finally {
     await client.end();
   }
+  // Registering lands on a page that reads the account, so "no roles" is cached.
+  await redisDel([`rbac:v1:${userId}`]);
 }
 
 /** The sources a unit's offline conversions were credited from, as stored (TASK-101p). */
