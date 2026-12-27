@@ -6,7 +6,7 @@
   - Web and phone draw the same shapes from one table.
   - No Apple button is offered until the Apple Developer enrollment is approved and its credentials are deployed.
 - **Shipped 2026-12-27, v0.7.126** (deploy run 52160541792; CI 52157622401 green on 35636d61). Seen on jeiger.com `/login` at 1440 and 390 px: three products a set, a different three next, none over the logo, the form or the button; "Hide pictures" removes them; Google is the only provider.
-- **Phone:** Android build 7 (`play-internal`, EAS d81e3a11, commit 35636d61).
+- **Phone:** Android build 7 (`play-internal`, EAS d81e3a11, commit 35636d61), released to Play internal testing 2026-12-27 15:17.
 - **Open:** the sign-in and sign-up screens seen on a phone running build 7.
 
 Part: Part H
