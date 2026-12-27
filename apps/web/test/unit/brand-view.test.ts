@@ -239,13 +239,18 @@ describe('"use cache" scopes and the storefront', () => {
     }
   });
 
-  it('the storefront, the flags and the sign-in providers are keyed on the host', () => {
+  it('the storefront, the flags, the sign-in providers and the sign-up pictures are keyed on the host', () => {
     const keyed = new Set(
       cachedScopes
         .filter(({ scope }) => scope.includes('hostForward(host)'))
         .map(({ scope }) => /^function (\w+)/u.exec(scope)?.[1]),
     );
-    expect([...keyed].sort()).toEqual(['oauthProvidersOn', 'publicFlagsOn', 'storefrontOn']);
+    expect([...keyed].sort()).toEqual([
+      'oauthProvidersOn',
+      'publicFlagsOn',
+      'showcaseOn',
+      'storefrontOn',
+    ]);
   });
 });
 

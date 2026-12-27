@@ -3,3 +3,5 @@
   - Each of the seven categories on the home page shows a photo that describes it.
   - The name and its kinds pass 4.5:1 contrast over the photo, in light and in dark, on a phone and on a desktop.
   - A category with no photo keeps the plain tile and its icon.
+
+Part: Part H
