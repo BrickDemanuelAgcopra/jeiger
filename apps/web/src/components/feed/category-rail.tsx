@@ -7,14 +7,18 @@
  *   of its kinds. Links, not state: a filter is an address somebody can share
  *   and the back button undoes, and it works before any script has loaded.
  * - **`CategoryTiles`** — "Browse by category" on the unfiltered page, every
- *   root with its first kinds, the grid Yelp's home page opens with.
+ *   root with its first kinds, the grid Yelp's home page opens with. A photo
+ *   of the category sits behind the words, faded into the page's own colour
+ *   (TASK-305), so the name reads in light and in dark.
  *
  * Server components: chips and tiles are links and need no browser.
  */
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { Icon, chipVariants } from '@jeiger/ui';
 
+import { categoryImageOf } from '@/lib/category-images';
 import { glassPanel } from '@/lib/glass';
 import {
   categoryHref,
@@ -125,11 +129,34 @@ export function CategoryTiles({
         {tree.map((root) => {
           const shown = root.children.slice(0, TILE_KINDS);
           const rest = root.children.length - shown.length;
+          const photo = categoryImageOf(root.slug);
           return (
-            <li key={root.id} className={glassPanel('relative flex flex-col gap-2 p-4')}>
+            <li
+              key={root.id}
+              className={glassPanel(
+                'group relative isolate flex min-h-60 flex-col justify-end gap-1 p-4',
+              )}
+            >
+              {photo === null ? null : (
+                <span
+                  aria-hidden
+                  data-slot="category-photo"
+                  className="absolute inset-0 -z-10 overflow-hidden rounded-[inherit]"
+                >
+                  <Image
+                    src={photo}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+                    className="object-cover opacity-90 transition-transform duration-(--dur-slow) group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+                  />
+                  {/* The page's colour, solid under the words and clear above them. */}
+                  <span className="absolute inset-0 bg-linear-to-t from-canvas from-10% via-canvas/75 via-40% to-transparent to-75%" />
+                </span>
+              )}
               <span
                 aria-hidden
-                className="flex size-10 items-center justify-center rounded-full bg-surface-muted text-lg text-foreground"
+                className="mb-auto flex size-10 items-center justify-center rounded-full bg-surface-muted text-lg text-foreground"
               >
                 <Icon name={categoryIconOf(root.slug)} />
               </span>
