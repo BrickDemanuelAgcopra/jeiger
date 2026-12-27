@@ -253,6 +253,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['./plugins/with-tls-pinning', { profile }],
     // Detox's Android instrumentation, restated for SDK 57 (P73; `.detoxrc.cjs`).
     ['./plugins/with-detox', { profile }],
+    // TASK-226: BlurView is on JitPack only; a 429 from Maven Central ended two builds.
+    './plugins/with-jitpack-only',
   ],
 
   experiments: { typedRoutes: true },
