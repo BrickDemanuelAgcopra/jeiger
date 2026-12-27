@@ -73,7 +73,8 @@ export function DataTable<K extends string>({
 
   return (
     <TableScroll>
-      <table className="w-full text-sm">
+      {/* On a phone a table of four columns or more scrolls, not squeezes (TASK-308). */}
+      <table className={`w-full text-sm ${columns.length > 3 ? 'max-md:min-w-[36rem]' : ''}`}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="text-left text-foreground-muted">

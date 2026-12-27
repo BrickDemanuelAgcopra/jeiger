@@ -151,9 +151,9 @@ export function VenueForm({
             <legend className="type-label">{t('availability')}</legend>
             <p className="text-sm text-foreground-muted">{t('availabilityHint')}</p>
             <div className="-mx-2 overflow-x-auto px-2">
-              <table className="w-full min-w-[24rem] border-collapse text-sm">
+              <table className="w-full border-collapse text-sm max-md:block md:min-w-[24rem]">
                 <caption className="sr-only">{t('availability')}</caption>
-                <thead>
+                <thead className="max-md:hidden">
                   <tr className="border-b border-border text-left">
                     <th scope="col" className="py-2 pr-4 font-medium">
                       {tHours('weekly')}
@@ -163,22 +163,28 @@ export function VenueForm({
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="max-md:block">
                   {WEEKDAYS.map((day) => {
                     const [interval] = rowsForDay(weekly, day, ROWS);
                     return (
-                      <tr key={day} className="border-b border-border last:border-0">
-                        <th scope="row" className="py-2 pr-4 text-left font-normal">
+                      <tr
+                        key={day}
+                        className="border-b border-border last:border-0 max-md:block max-md:py-2"
+                      >
+                        <th
+                          scope="row"
+                          className="py-2 pr-4 text-left font-normal max-md:block max-md:py-1 max-md:font-medium"
+                        >
                           {tHours(`days.${day}`)}
                         </th>
-                        <td className="py-2">
+                        <td className="py-2 max-md:block max-md:py-1">
                           <div className="flex items-center gap-1">
                             <input
                               name={`day-${day}-opens-0`}
                               type="time"
                               defaultValue={interval?.opens ?? ''}
                               aria-label={`${tHours(`days.${day}`)} ${tHours('opens')}`}
-                              className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm"
+                              className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm max-md:w-full max-md:min-w-0"
                             />
                             <span aria-hidden="true">–</span>
                             <input
@@ -186,7 +192,7 @@ export function VenueForm({
                               type="time"
                               defaultValue={interval?.closes ?? ''}
                               aria-label={`${tHours(`days.${day}`)} ${tHours('closes')}`}
-                              className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm"
+                              className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm max-md:w-full max-md:min-w-0"
                             />
                           </div>
                         </td>

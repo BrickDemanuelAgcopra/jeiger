@@ -187,7 +187,7 @@ export default async function OrganizationRoutingPage({
                 },
               }))}
             />
-            <p className="flex gap-4 text-sm">
+            <p className="flex flex-wrap gap-4 text-sm">
               {cursor === undefined ? null : (
                 <Link href={self as Route} className="text-link underline underline-offset-2">
                   {t('log.first')}

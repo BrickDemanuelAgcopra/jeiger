@@ -168,7 +168,7 @@ export default async function AffiliateLinksPage({
           ) : (
             <div className="flex flex-col gap-4">
               <LinkTable businessId={businessId} links={page.data.items} csrf={csrf} />
-              <nav aria-label={t('links.pages')} className="flex gap-4 text-sm">
+              <nav aria-label={t('links.pages')} className="flex flex-wrap gap-4 text-sm">
                 {after === undefined ? null : (
                   <Link href={listPath as Route} prefetch={false} className="text-link underline">
                     {t('firstPage')}

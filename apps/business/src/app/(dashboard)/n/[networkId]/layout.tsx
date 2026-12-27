@@ -17,6 +17,7 @@ import { Badge, glassFrames } from '@jeiger/ui';
 import { CanProvider } from '@/components/can/can-provider';
 import { glassAs } from '@/components/glass';
 import { NetworkSidebar } from '@/components/networks/network-sidebar';
+import { MobileNav } from '@/components/shell/mobile-nav';
 import { myNetwork } from '@/lib/server/networks';
 
 export default async function NetworkConsoleLayout({
@@ -47,6 +48,9 @@ export default async function NetworkConsoleLayout({
           <NetworkSidebar networkId={networkId} permissions={current.permissions} />
         </div>
       </aside>
+      <MobileNav title={current.name}>
+        <NetworkSidebar networkId={networkId} permissions={current.permissions} />
+      </MobileNav>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div

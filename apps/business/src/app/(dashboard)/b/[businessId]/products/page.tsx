@@ -59,9 +59,9 @@ export default async function ProductsPage({
           <EmptyNotice>{t('empty')}</EmptyNotice>
         ) : (
           <TableScroll>
-            <table className="w-full min-w-[42rem] border-collapse text-sm">
+            <table className="w-full border-collapse text-sm max-md:block md:min-w-[42rem]">
               <caption className="sr-only">{t('title')}</caption>
-              <thead>
+              <thead className="max-md:hidden">
                 <tr className="border-b border-border text-left">
                   <th scope="col" className="py-2 pr-4 font-medium">
                     {t('name')}
@@ -80,10 +80,13 @@ export default async function ProductsPage({
                   </th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-md:block">
                 {page.data.items.map((product) => (
-                  <tr key={product.id} className="border-b border-border last:border-0">
-                    <td className="py-2 pr-4">
+                  <tr
+                    key={product.id}
+                    className="border-b border-border last:border-0 max-md:flex max-md:flex-wrap max-md:items-center max-md:py-2"
+                  >
+                    <td className="py-2 pr-4 max-md:w-full max-md:pr-0">
                       <Link
                         href={businessPath(businessId, `products/${product.id}`) as Route}
                         className="text-link underline underline-offset-2"
@@ -100,7 +103,7 @@ export default async function ProductsPage({
                     <td className="py-2 pr-4">
                       <Badge size="sm">{t(`statuses.${product.status}`)}</Badge>
                     </td>
-                    <td className="py-2">
+                    <td className="py-2 max-md:empty:hidden">
                       {product.featured ? (
                         <Badge size="sm" tone="ember">
                           {t('featured')}

@@ -58,7 +58,10 @@ export async function BookingsCalendar({
 
   return (
     <div className="space-y-4">
-      <nav className="flex items-center justify-between gap-3" aria-label={t('calendarNav')}>
+      <nav
+        className="flex flex-wrap items-center justify-between gap-3"
+        aria-label={t('calendarNav')}
+      >
         <Link
           href={weekPath(week.previousWeek)}
           className={buttonVariants({ variant: 'secondary', size: 'sm' })}
@@ -79,15 +82,15 @@ export async function BookingsCalendar({
         </Link>
       </nav>
 
-      {/* The grid scrolls; the page does not. */}
+      {/* The grid scrolls; the page does not. On a phone the days stack (TASK-308). */}
       <div className="overflow-x-auto">
-        <ul className="grid min-w-[56rem] grid-cols-7 gap-2" data-testid="bookings-calendar">
+        <ul className="grid gap-2 md:min-w-[56rem] md:grid-cols-7" data-testid="bookings-calendar">
           {week.days.map((day) => (
             <li
               key={day.date}
               data-testid="calendar-day"
               data-date={day.date}
-              className={`min-h-32 rounded-md border p-2 ${
+              className={`rounded-md border p-2 md:min-h-32 ${
                 day.isToday ? 'border-accent bg-surface-muted' : 'border-border'
               }`}
             >

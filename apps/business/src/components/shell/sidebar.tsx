@@ -31,6 +31,7 @@ import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
+import { useCloseMobileNav } from '@/components/shell/mobile-nav';
 import { visibleNodes, type NavNode } from '@/lib/nav';
 
 /** TASK-242: a stable empty list, so the default is not a new array each render. */
@@ -83,9 +84,11 @@ function NavLink({
   readonly label: string;
   readonly current: boolean;
 }): React.JSX.Element {
+  const close = useCloseMobileNav();
   return (
     <Link
       href={href as Route}
+      onClick={close}
       aria-current={current ? 'page' : undefined}
       title={node.built ? undefined : `Built by ${node.task}`}
       className={cn(sidebarLinkVariants({ current }), !node.built && 'opacity-60')}

@@ -96,7 +96,7 @@ export default async function OrganizationContractsPage({
               title={t('contracts.heading', { from: contract.startsOn })}
               description={contract.note ?? undefined}
               actions={
-                <span className="flex gap-2">
+                <span className="flex flex-wrap gap-2">
                   <Badge
                     size="sm"
                     data-testid={`contract-status-${contract.id}`}

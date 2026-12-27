@@ -24,6 +24,7 @@ import { Badge, glassFrames } from '@jeiger/ui';
 import { CanProvider } from '@/components/can/can-provider';
 import { glassAs } from '@/components/glass';
 import { LocationSwitcher } from '@/components/shell/location-switcher';
+import { MobileNav } from '@/components/shell/mobile-nav';
 import { Sidebar } from '@/components/shell/sidebar';
 import { badgeKeysOf } from '@/lib/membership';
 import { memberships } from '@/lib/server/memberships';
@@ -59,6 +60,9 @@ export default async function BusinessLayout({
           <Sidebar businessId={businessId} permissions={current.permissions} refused={refused} />
         </div>
       </aside>
+      <MobileNav title={current.name}>
+        <Sidebar businessId={businessId} permissions={current.permissions} refused={refused} />
+      </MobileNav>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div

@@ -187,7 +187,7 @@ export function BookingActions({
           success={copy.declined}
         >
           <NoteField copy={copy} />
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Submit variant="secondary" data-testid="booking-decline">
               {copy.decline}
             </Submit>
@@ -231,7 +231,7 @@ export function BookingActions({
             />
           </div>
           <NoteField copy={copy} />
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Submit data-testid="booking-propose">{copy.proposeTime}</Submit>
             <Button type="button" variant="ghost" onClick={() => setProposing(false)}>
               {copy.proposeCancel}

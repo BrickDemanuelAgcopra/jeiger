@@ -14,6 +14,7 @@ import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
+import { useCloseMobileNav } from '@/components/shell/mobile-nav';
 import { groupConsolePath, visibleGroupNodes } from '@/lib/group-nav';
 
 export function GroupSidebar({
@@ -24,6 +25,7 @@ export function GroupSidebar({
   readonly permissions: readonly string[];
 }): React.JSX.Element {
   const pathname = usePathname();
+  const close = useCloseMobileNav();
   const t = useTranslations();
   const root = groupConsolePath(groupId);
 
@@ -40,6 +42,7 @@ export function GroupSidebar({
           <Link
             key={node.segment}
             href={href as Route}
+            onClick={close}
             aria-current={current ? 'page' : undefined}
             className={sidebarLinkVariants({ current })}
           >

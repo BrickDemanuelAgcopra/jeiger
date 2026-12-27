@@ -279,7 +279,7 @@ export default async function SdkBillsPage({
                   })}
                 />
                 {after === undefined && invoices.data.nextAfter === null ? null : (
-                  <nav aria-label={t('bills.pages')} className="flex gap-4 text-sm">
+                  <nav aria-label={t('bills.pages')} className="flex flex-wrap gap-4 text-sm">
                     {after === undefined ? null : (
                       <Link
                         href={listPath as Route}

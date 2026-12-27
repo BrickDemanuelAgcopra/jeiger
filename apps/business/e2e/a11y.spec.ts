@@ -12,7 +12,7 @@
  */
 
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Cookie } from '@playwright/test';
+import { expect, test, type Cookie, type Page } from '@playwright/test';
 
 import { sessionCookies, useSession } from './support/dashboard';
 import {
@@ -246,6 +246,59 @@ test.describe('signed in', () => {
     );
   });
 
+  /*
+   * A phone (TASK-308 · `BIZ-13`): 360 px is the common Android, 390 an iPhone.
+   * The page itself never scrolls sideways; a wide table scrolls in its own
+   * box. What sticks out is named, because "412 > 390" points at nothing.
+   */
+  test.describe('every dashboard screen fits a phone', () => {
+    test.use({ viewport: { width: 360, height: 780 } });
+
+    for (const [suffix, name] of SECTIONS) {
+      test(`${name} (/b/:id${suffix}) at 360 px`, async ({ page }) => {
+        await useSession(page, session);
+        await page.goto(`/b/${businessId}${suffix}`, { waitUntil: 'networkidle' });
+        expect(await sticksOut(page), name).toEqual([]);
+      });
+    }
+
+    for (const [route, name] of ACCOUNT_PAGES) {
+      test(`${name} (${route}) at 360 px`, async ({ page }) => {
+        await useSession(page, session);
+        await page.goto(route, { waitUntil: 'networkidle' });
+        expect(await sticksOut(page), name).toEqual([]);
+      });
+    }
+  });
+
+  test.describe('the section menu on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test('opens the sections, passes axe and goes to one', async ({ page, browserName }) => {
+      await useSession(page, session);
+      await page.goto(`/b/${businessId}`);
+      await page.getByRole('button', { name: 'Open menu' }).click();
+
+      const nav = page
+        .getByTestId('mobile-nav')
+        .getByRole('navigation', { name: /dashboard sections/iu });
+      await expect(nav.getByRole('link', { name: 'Overview' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      const { violations } = await new AxeBuilder({ page })
+        .withTags(TAGS)
+        .disableRules(TRACKED_SEPARATELY)
+        .setLegacyMode(browserName === 'webkit')
+        .analyze();
+      expect(violations, describe(violations)).toEqual([]);
+
+      await nav.getByRole('link', { name: 'Products' }).click();
+      await expect(page).toHaveURL(new RegExp(`/b/${businessId}/products$`, 'u'));
+      await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
+    });
+  });
+
   test('the location switcher is labelled even though its label is hidden', async ({ page }) => {
     /*
      * One listing, so the switcher is absent — a `<select>` with one option is
@@ -260,6 +313,35 @@ test.describe('signed in', () => {
     await expect(page.getByLabel(/choose a location/iu)).toHaveCount(0);
   });
 });
+
+/**
+ * What is wider than the window, unless a box of its own scrolls or clips it.
+ *
+ * A `Card` clips (`overflow-hidden`), so a row cut off inside one never widens
+ * the page: only a scroller excuses an element, never a clip.
+ */
+async function sticksOut(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() => {
+    const limit = document.documentElement.clientWidth + 1;
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- it runs in the page, where only this callback exists.
+    const scrolls = (element: Element): boolean => {
+      for (let up = element.parentElement; up !== null; up = up.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(up).overflowX)) return true;
+      }
+      return false;
+    };
+    return [...document.querySelectorAll('header *, main *')]
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        return box.width > 1 && box.height > 1 && box.right > limit && !scrolls(element);
+      })
+      .slice(0, 5)
+      .map(
+        (element) =>
+          `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}"> ${(element.textContent ?? '').slice(0, 40)}`,
+      );
+  });
+}
 
 function describe(violations: readonly { id: string; nodes: readonly unknown[] }[]): string {
   return violations.map((violation) => `${violation.id} × ${violation.nodes.length}`).join('\n');

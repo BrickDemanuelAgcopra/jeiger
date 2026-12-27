@@ -28,6 +28,7 @@ import { JeigerLogo } from '@jeiger/ui';
 import { glassChrome } from '@/components/glass';
 import { SessionRefresher } from '@/components/session/session-refresher';
 import { SignOutButton } from '@/components/shell/sign-out-button';
+import { MOBILE_NAV_SLOT } from '@/lib/mobile-nav-slot';
 import { membershipsReachable } from '@/lib/server/memberships';
 
 export default async function DashboardLayout({
@@ -49,7 +50,11 @@ export default async function DashboardLayout({
           'sticky top-3 z-30 mx-3 mt-3 h-14 shrink-0 flex-row items-center justify-between gap-4 px-4',
         )}
       >
-        <JeigerLogo className="h-8" />
+        <div className="flex min-w-0 items-center gap-2">
+          {/* The section menu's button on a phone (TASK-308). */}
+          <div id={MOBILE_NAV_SLOT} className="contents md:hidden" />
+          <JeigerLogo className="h-8" />
+        </div>
         <div className="flex shrink-0 items-center gap-3">
           <SignOutButton />
         </div>

@@ -116,7 +116,7 @@ export default async function BrandsPage({
               }))}
             />
             {after === undefined && brands.data.nextAfter === null ? null : (
-              <nav aria-label={t('list.pages')} className="flex gap-4 text-sm">
+              <nav aria-label={t('list.pages')} className="flex flex-wrap gap-4 text-sm">
                 {after === undefined ? null : (
                   <Link href={listPath as Route} prefetch={false} className="text-link underline">
                     {t('firstPage')}

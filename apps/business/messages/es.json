@@ -15,6 +15,8 @@
     "unavailable": "No se pudo contactar con JEIGER, así que esta sección no tiene datos que mostrar."
   },
   "nav": {
+    "openMenu": "Abrir el menú",
+    "closeMenu": "Cerrar el menú",
     "overview": "Resumen",
     "listing": "Ficha",
     "hours": "Horario",

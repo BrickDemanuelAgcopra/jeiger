@@ -151,7 +151,7 @@ export default async function GuestbookPage({
                 </li>
               ))}
             </ul>
-            <nav aria-label={t('guests.pages')} className="mt-4 flex gap-3 text-sm">
+            <nav aria-label={t('guests.pages')} className="mt-4 flex flex-wrap gap-3 text-sm">
               {filter.offset > 0 ? (
                 <Link
                   href={pageHref(Math.max(0, filter.offset - GUESTBOOK_PAGE_SIZE))}

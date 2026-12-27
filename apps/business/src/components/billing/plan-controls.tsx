@@ -173,7 +173,7 @@ export function PaymentMethodList({
               </Badge>
             ) : null}
           </span>
-          <span className="flex gap-2">
+          <span className="flex flex-wrap gap-2">
             {method.isDefault ? null : (
               <MethodButton
                 businessId={businessId}

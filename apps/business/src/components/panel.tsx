@@ -42,14 +42,14 @@ export function Panel({
       data-glass=""
       className="overflow-hidden in-data-glass:bg-transparent in-data-glass:bg-none in-data-glass:shadow-none in-data-glass:inset-shadow-none in-data-glass:[border-image-source:none] in-data-glass:outline-none in-data-glass:before:hidden"
     >
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
+      <CardHeader className="flex flex-row items-start justify-between gap-4 max-md:flex-col max-md:p-4 max-md:pb-0">
         <div className="min-w-0">
           <CardTitle>{title}</CardTitle>
           {description === undefined ? null : <CardDescription>{description}</CardDescription>}
         </div>
-        {actions === undefined ? null : <div className="shrink-0">{actions}</div>}
+        {actions === undefined ? null : <div className="max-w-full md:shrink-0">{actions}</div>}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="max-md:p-4 max-md:pt-0">{children}</CardContent>
     </Card>
   );
 }
@@ -72,7 +72,7 @@ export function PageHeader({
           <p className="max-w-3xl text-sm text-foreground-muted">{description}</p>
         )}
       </div>
-      {actions === undefined ? null : <div className="shrink-0">{actions}</div>}
+      {actions === undefined ? null : <div className="max-w-full md:shrink-0">{actions}</div>}
     </header>
   );
 }

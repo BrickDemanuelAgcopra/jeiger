@@ -221,7 +221,7 @@ function Pager({
 }): React.JSX.Element | null {
   if (first === null && next === null) return null;
   return (
-    <nav aria-label={label} className="flex gap-4 text-sm">
+    <nav aria-label={label} className="flex flex-wrap gap-4 text-sm">
       {first === null ? null : (
         <Link href={first as Route} prefetch={false} className="text-link underline">
           {firstLabel}

@@ -384,7 +384,7 @@ export default async function DataLicencePage({
                     })}
                   />
                   {invoicesAfter === undefined && invoices.data.nextAfter === null ? null : (
-                    <nav aria-label={t('invoices.pages')} className="flex gap-4 text-sm">
+                    <nav aria-label={t('invoices.pages')} className="flex flex-wrap gap-4 text-sm">
                       {invoicesAfter === undefined ? null : (
                         <Link
                           href={pageWith({ after }) as Route}
@@ -484,7 +484,7 @@ export default async function DataLicencePage({
               />
               <p className="text-xs text-foreground-muted">{t('releases.recorded')}</p>
               {after === undefined && releases.data.nextAfter === null ? null : (
-                <nav aria-label={t('releases.pages')} className="flex gap-4 text-sm">
+                <nav aria-label={t('releases.pages')} className="flex flex-wrap gap-4 text-sm">
                   {after === undefined ? null : (
                     <Link
                       href={pageWith({ invoices: invoicesAfter }) as Route}

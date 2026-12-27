@@ -111,7 +111,7 @@ export default async function ReferralJobsPage({
                 },
               }))}
             />
-            <nav aria-label={t('jobs.pages')} className="flex gap-4 text-sm">
+            <nav aria-label={t('jobs.pages')} className="flex flex-wrap gap-4 text-sm">
               {after === undefined ? null : (
                 <Link href={listPath as Route} prefetch={false} className="text-link underline">
                   {t('firstPage')}

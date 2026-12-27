@@ -78,3 +78,40 @@
     }
   }
 }
+
+/*
+ * Touch, below `md` (TASK-308 · `BIZ-13`).
+ *
+ * Unlayered on purpose: the sizes these replace are utilities (`h-8`,
+ * `text-sm`), and a layered rule loses to them.
+ *
+ *   - a button is at least the kit's touch target high; a tab chip, 40px;
+ *   - a field's text is 16px, because Safari on an iPhone zooms the whole page
+ *     into any smaller one on focus and does not zoom back;
+ *   - a bare checkbox or radio is large enough to hit.
+ */
+@media (width < 48rem) {
+  .rounded-button {
+    min-height: var(--control-hit-target);
+  }
+
+  #main nav a.rounded-pill {
+    min-height: 2.5rem;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+
+  #main :is(input:not([type='checkbox'], [type='radio'], [data-slot='field'] *), select) {
+    min-height: 2.5rem;
+  }
+
+  #main input:is([type='checkbox'], [type='radio']) {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+}

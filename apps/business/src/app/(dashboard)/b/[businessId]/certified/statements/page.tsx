@@ -168,7 +168,7 @@ export default async function PartnerStatementsPage({
                 },
               }))}
             />
-            <nav aria-label={t('statements.pages')} className="flex gap-4 text-sm">
+            <nav aria-label={t('statements.pages')} className="flex flex-wrap gap-4 text-sm">
               {after === undefined ? null : (
                 <Link href={listPath as Route} prefetch={false} className="text-link underline">
                   {t('firstPage')}

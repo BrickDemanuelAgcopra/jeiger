@@ -64,10 +64,15 @@ export function WeeklyHoursEditor({
       {csrfField}
       <input type="hidden" name="businessId" value={businessId} />
 
+      {/*
+       * On a phone each day is a block: its name, then its slots one under the
+       * other (TASK-308). Every field names its own day, so nothing is lost
+       * with the column headings.
+       */}
       <div className="-mx-2 overflow-x-auto px-2">
-        <table className="w-full min-w-[36rem] border-collapse text-sm">
+        <table className="w-full border-collapse text-sm max-md:block md:min-w-[36rem]">
           <caption className="sr-only">{t('weekly')}</caption>
-          <thead>
+          <thead className="max-md:hidden">
             <tr className="border-b border-border text-left">
               <th scope="col" className="py-2 pr-4 font-medium">
                 {t('weekly')}
@@ -79,10 +84,16 @@ export function WeeklyHoursEditor({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-md:block">
             {WEEKDAYS.map((day) => (
-              <tr key={day} className="border-b border-border last:border-0">
-                <th scope="row" className="py-2 pr-4 text-left font-normal">
+              <tr
+                key={day}
+                className="border-b border-border last:border-0 max-md:block max-md:py-2"
+              >
+                <th
+                  scope="row"
+                  className="py-2 pr-4 text-left font-normal max-md:block max-md:py-1 max-md:font-medium"
+                >
                   {t(`days.${day}`)}
                 </th>
                 {rowsForDay(weekly, day, ROWS).map((interval, index) => (
@@ -92,14 +103,17 @@ export function WeeklyHoursEditor({
                    * whatever is typed in it. The grid is a fixed number of
                    * slots and never reorders.
                    */
-                  <td key={`${day}-${String(index)}`} className="py-2 pr-4">
+                  <td
+                    key={`${day}-${String(index)}`}
+                    className="py-2 pr-4 max-md:block max-md:py-1 max-md:pr-0"
+                  >
                     <div className="flex items-center gap-1">
                       <input
                         name={`day-${day}-opens-${String(index)}`}
                         type="time"
                         defaultValue={interval.opens}
                         aria-label={`${t(`days.${day}`)} ${t('opens')}`}
-                        className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm"
+                        className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm max-md:w-full max-md:min-w-0"
                       />
                       <span aria-hidden="true">–</span>
                       <input
@@ -107,7 +121,7 @@ export function WeeklyHoursEditor({
                         type="time"
                         defaultValue={interval.closes}
                         aria-label={`${t(`days.${day}`)} ${t('closes')}`}
-                        className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm"
+                        className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-sm max-md:w-full max-md:min-w-0"
                       />
                     </div>
                   </td>

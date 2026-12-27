@@ -15,6 +15,8 @@
     "unavailable": "JEIGER could not be reached, so this section has no data to show."
   },
   "nav": {
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
     "overview": "Overview",
     "listing": "Listing",
     "hours": "Hours",

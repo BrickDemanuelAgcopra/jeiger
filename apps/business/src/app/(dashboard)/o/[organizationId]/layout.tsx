@@ -11,6 +11,7 @@ import { Badge, glassFrames } from '@jeiger/ui';
 
 import { glassAs } from '@/components/glass';
 import { OrganizationSidebar } from '@/components/organizations/organization-sidebar';
+import { MobileNav } from '@/components/shell/mobile-nav';
 import { myOrganization } from '@/lib/server/organizations';
 
 export default async function OrganizationConsoleLayout({
@@ -42,6 +43,9 @@ export default async function OrganizationConsoleLayout({
           <OrganizationSidebar organizationId={organizationId} permissions={current.permissions} />
         </div>
       </aside>
+      <MobileNav title={organization.name}>
+        <OrganizationSidebar organizationId={organizationId} permissions={current.permissions} />
+      </MobileNav>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div

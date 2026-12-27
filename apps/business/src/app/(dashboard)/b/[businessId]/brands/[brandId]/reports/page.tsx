@@ -330,7 +330,7 @@ export default async function BrandReportsPage({
               })}
             />
             {after === undefined && share.data.nextAfter === null ? null : (
-              <nav aria-label={t('payouts.pages')} className="flex gap-4 text-sm">
+              <nav aria-label={t('payouts.pages')} className="flex flex-wrap gap-4 text-sm">
                 {after === undefined ? null : (
                   <Link
                     href={`${reportsPath}?${windowQuery}` as Route}

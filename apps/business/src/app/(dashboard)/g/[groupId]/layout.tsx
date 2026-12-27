@@ -19,6 +19,7 @@ import { Badge, glassFrames } from '@jeiger/ui';
 import { CanProvider } from '@/components/can/can-provider';
 import { glassAs } from '@/components/glass';
 import { GroupSidebar } from '@/components/groups/group-sidebar';
+import { MobileNav } from '@/components/shell/mobile-nav';
 import { myGroup } from '@/lib/server/groups';
 
 export default async function GroupConsoleLayout({
@@ -49,6 +50,9 @@ export default async function GroupConsoleLayout({
           <GroupSidebar groupId={groupId} permissions={current.permissions} />
         </div>
       </aside>
+      <MobileNav title={current.name}>
+        <GroupSidebar groupId={groupId} permissions={current.permissions} />
+      </MobileNav>
 
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div

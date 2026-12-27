@@ -228,7 +228,7 @@ export async function DeveloperApplicationView({
         title={t('usage.heading', { month })}
         description={t('usage.hint')}
         actions={
-          <nav aria-label={t('usage.months')} className="flex gap-3 text-sm">
+          <nav aria-label={t('usage.months')} className="flex flex-wrap gap-3 text-sm">
             <Link href={monthHref(pages.previous)} className="text-link underline">
               {t('usage.previous')}
             </Link>

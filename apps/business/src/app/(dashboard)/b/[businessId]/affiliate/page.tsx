@@ -177,7 +177,7 @@ export default async function AffiliateProgramPage({
                 },
               }))}
             />
-            <nav aria-label={t('earnings.pages')} className="flex gap-4 text-sm">
+            <nav aria-label={t('earnings.pages')} className="flex flex-wrap gap-4 text-sm">
               {after === undefined ? null : (
                 <Link
                   href={pageWith({ payouts: payoutsAfter }) as Route}
@@ -309,7 +309,7 @@ export default async function AffiliateProgramPage({
               })}
             />
             {payoutsAfter === undefined && payouts.data.nextAfter === null ? null : (
-              <nav aria-label={t('payouts.pages')} className="flex gap-4 text-sm">
+              <nav aria-label={t('payouts.pages')} className="flex flex-wrap gap-4 text-sm">
                 {payoutsAfter === undefined ? null : (
                   <Link
                     href={pageWith({ after }) as Route}

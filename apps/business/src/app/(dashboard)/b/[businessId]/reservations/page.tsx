@@ -147,7 +147,7 @@ export default async function ReservationsBookPage({
         title={t('book', { day: dayLabel })}
         description={t('bookHint')}
         actions={
-          <nav aria-label={t('changeDay')} className="flex gap-2 text-sm">
+          <nav aria-label={t('changeDay')} className="flex flex-wrap gap-2 text-sm">
             <Link
               href={`${reservationTabPath(businessId, '')}?date=${shiftDay(date, -1)}` as Route}
               className="text-link underline underline-offset-2"

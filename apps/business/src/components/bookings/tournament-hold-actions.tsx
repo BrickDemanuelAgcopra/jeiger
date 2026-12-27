@@ -117,7 +117,7 @@ export function TournamentHoldActions({
               className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
             />
           </label>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Submit variant="secondary" testId="tournament-hold-decline">
               {copy.decline}
             </Submit>

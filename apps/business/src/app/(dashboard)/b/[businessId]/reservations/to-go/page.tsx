@@ -104,7 +104,7 @@ export default async function ToGoPage({
         title={t('toGo.dayTitle', { day: dayLabel })}
         description={t('toGo.dayHint')}
         actions={
-          <nav aria-label={t('changeDay')} className="flex gap-2 text-sm">
+          <nav aria-label={t('changeDay')} className="flex flex-wrap gap-2 text-sm">
             <Link
               href={`${here}?date=${shiftDay(date, -1)}` as Route}
               className="text-link underline underline-offset-2"

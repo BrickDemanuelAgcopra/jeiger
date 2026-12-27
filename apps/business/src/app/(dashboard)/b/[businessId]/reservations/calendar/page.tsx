@@ -128,7 +128,7 @@ export default async function BookCalendarPage({
         title={monthLabel}
         description={t('calendar.hint')}
         actions={
-          <nav aria-label={t('calendar.changeMonth')} className="flex gap-2 text-sm">
+          <nav aria-label={t('calendar.changeMonth')} className="flex flex-wrap gap-2 text-sm">
             <Link
               href={`${here}?month=${shiftMonth(month, -1)}&date=${date}` as Route}
               className="text-link underline underline-offset-2"
@@ -187,12 +187,24 @@ export default async function BookCalendarPage({
                 >
                   <span className="block font-medium">{Number(day.date.slice(8))}</span>
                   {day.reservations === 0 && day.venueBookings === 0 ? null : (
-                    <span className="block text-xs text-foreground-muted" aria-hidden="true">
-                      {t('calendar.cell', { bookings: day.reservations, covers: day.covers })}
-                      {day.venueBookings === 0
-                        ? null
-                        : ` · ${t('calendar.events', { count: day.venueBookings })}`}
-                    </span>
+                    <>
+                      {/* A phone's cell holds a number; the link's name says the rest. */}
+                      <span
+                        className="block text-xs text-foreground-muted md:hidden"
+                        aria-hidden="true"
+                      >
+                        {day.reservations + day.venueBookings}
+                      </span>
+                      <span
+                        className="hidden text-xs text-foreground-muted md:block"
+                        aria-hidden="true"
+                      >
+                        {t('calendar.cell', { bookings: day.reservations, covers: day.covers })}
+                        {day.venueBookings === 0
+                          ? null
+                          : ` · ${t('calendar.events', { count: day.venueBookings })}`}
+                      </span>
+                    </>
                   )}
                 </Link>
               </li>
