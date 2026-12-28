@@ -64,6 +64,8 @@ const MANAGE = 'permission.ad.manage';
 /** Every `ads.*` key the rules panel explains. */
 const EXPLAINED_KEYS = [
   'ads.weights',
+  // TASK-315 · first or second price.
+  'ads.auction_pricing',
   'ads.inventory',
   'ads.budget_limits',
   'ads.invalid_click_rules',

@@ -58,12 +58,14 @@ import {
   placementAccepts,
   rankAdCandidates,
   relatedByCategory,
+  secondPriceMinor,
   seededFraction,
   selectAdWinners,
   targetingMatches,
   type AdCampaignOwner,
   type MediaView,
   type AdCta,
+  type AdAuctionPricing,
   type AdPlacement,
   type AdPlacementInventory,
   type AdRequestFacts,
@@ -152,6 +154,12 @@ interface Winner {
   readonly candidate: AdCandidate;
   readonly costMillis: number;
   readonly taken: boolean;
+  /**
+   * TASK-315 · what this win is charged at when that is not the candidate's own
+   * bid — a second price. A click is priced from the impression's record, so it
+   * travels there.
+   */
+  readonly priceMinor?: number | undefined;
 }
 
 const NONE: SponsoredUnitsResult = { units: [], adFree: false, upgradePrompt: null };
@@ -331,7 +339,7 @@ export class AdServer implements SponsoredUnitsPort {
     // 6.
     const units: ServedAdUnit[] = [];
     const partnerLogos: (string | null)[] = [];
-    for (const { candidate, costMillis, taken: alreadyTaken } of winners) {
+    for (const { candidate, costMillis, taken: alreadyTaken, priceMinor } of winners) {
       const clock = clocks.get(candidate.campaignId);
       if (clock === undefined) continue;
       if (!alreadyTaken && candidate.auction !== null && costMillis > 0) {
@@ -355,6 +363,7 @@ export class AdServer implements SponsoredUnitsPort {
         costMillis,
         now,
         context,
+        priceMinor,
       );
       units.push(unit);
       partnerLogos.push(partnerLogoMediaId);
@@ -433,14 +442,35 @@ export class AdServer implements SponsoredUnitsPort {
       ];
     });
 
-    const ranked = rankAdCandidates(bidders, weights.ctrPrior, seed).map(
-      (entry) => entry.candidate,
+    const ranked = rankAdCandidates(bidders, weights.ctrPrior, seed);
+    const winners = selectAdWinners(
+      ranked.map((entry) => entry.candidate),
+      slots - taken.length,
     );
-    return selectAdWinners(ranked, slots - taken.length).map(({ candidate, costMillis }) => ({
-      candidate,
-      costMillis,
-      taken: false,
-    }));
+    if ((await this.auctionPricing()) === 'first') {
+      return winners.map(({ candidate, costMillis }) => ({ candidate, costMillis, taken: false }));
+    }
+    // TASK-315 · second price: each winner pays the least that keeps it above the
+    // next bidder ranked below it that is somebody else's.
+    return winners.map((winner) => {
+      const at = ranked.findIndex((entry) => entry.candidate.campaignId === winner.campaignId);
+      const own = advertiserKeyOf(winner.owner);
+      const runnerUp = ranked
+        .slice(at + 1)
+        .find((entry) => advertiserKeyOf(entry.candidate.owner) !== own);
+      const priceMinor = secondPriceMinor({
+        bidMinor: winner.bidMinor,
+        rank: ranked[at]?.rank ?? 0,
+        runnerUpRank: runnerUp?.rank ?? null,
+        floorMinor: winner.candidate.auction?.floorMinor ?? null,
+      });
+      return {
+        candidate: winner.candidate,
+        costMillis: chargeMillis(winner.bidModel, 'impression', priceMinor),
+        taken: false,
+        priceMinor,
+      };
+    });
   }
 
   /**
@@ -609,6 +639,8 @@ export class AdServer implements SponsoredUnitsPort {
     costMillis: number,
     now: Date,
     context: ServeContext,
+    /** TASK-315 · a second price, when the win was not charged at the candidate's own bid. */
+    priceMinor?: number,
   ): Promise<{ readonly unit: ServedAdUnit; readonly partnerLogoMediaId: string | null }> {
     const impressionId = randomBytes(16).toString('base64url');
     const destination = adDestinationOf(candidate.subject);
@@ -636,7 +668,7 @@ export class AdServer implements SponsoredUnitsPort {
       ...(line === null
         ? {
             bidModel: candidate.auction?.bidModel ?? null,
-            priceMinor: candidate.auction?.priceMinor ?? null,
+            priceMinor: priceMinor ?? candidate.auction?.priceMinor ?? null,
             dailyBudgetMinor: candidate.auction?.dailyBudgetMinor ?? null,
             monthlyBudgetMinor: candidate.auction?.monthlyBudgetMinor ?? null,
           }
@@ -725,6 +757,16 @@ export class AdServer implements SponsoredUnitsPort {
       return await this.config.get('ads.weights');
     } catch (error) {
       if (error instanceof ConfigValueUnavailableError) return null;
+      throw error;
+    }
+  }
+
+  /** TASK-315 · the pricing rule; first price when the row cannot be read, the rule since P79. */
+  private async auctionPricing(): Promise<AdAuctionPricing> {
+    try {
+      return await this.config.get('ads.auction_pricing');
+    } catch (error) {
+      if (error instanceof ConfigValueUnavailableError) return 'first';
       throw error;
     }
   }

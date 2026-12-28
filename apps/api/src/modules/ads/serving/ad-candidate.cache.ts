@@ -112,6 +112,8 @@ export interface AdCandidate {
   readonly auction: {
     readonly bidModel: AdBidModel;
     readonly priceMinor: number;
+    /** TASK-315 · the fee row's minimum for this bid, which a second price never goes under. */
+    readonly floorMinor: number | null;
     readonly dailyBudgetMinor: number;
     readonly monthlyBudgetMinor: number | null;
     readonly pacing: AdPacingMode;
@@ -472,6 +474,7 @@ export class AdCandidateCache {
     return {
       bidModel: row.bidModel,
       priceMinor: price.priceMinor,
+      floorMinor: bounds.floorMinor,
       dailyBudgetMinor: Number(row.dailyBudgetMinor),
       monthlyBudgetMinor: row.monthlyBudgetMinor === null ? null : Number(row.monthlyBudgetMinor),
       pacing: row.pacing,

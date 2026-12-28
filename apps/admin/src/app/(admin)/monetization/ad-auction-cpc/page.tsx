@@ -4,9 +4,9 @@
  *
  * P79's auction explained from `GET /admin/ads/rules` (which asks
  * `permission.ad.read`) and edited through the config editor:
- * `rank = eCPM × quality × relevance` with `ads.weights`, first-price CPC/CPM
- * whose floors and ceilings are the `ad_cpc`/`ad_cpm` fee rows' `min`/`max`
- * (q508), Redis pacing flushed on `ads.flush_cron`, invalid-click filtering
+ * `rank = eCPM × quality × relevance` with `ads.weights`, CPC/CPM priced first
+ * or second by `ads.auction_pricing` (TASK-315, q1515), whose floors and
+ * ceilings are the `ad_cpc`/`ad_cpm` fee rows' `min`/`max` (q508), Redis pacing flushed on `ads.flush_cron`, invalid-click filtering
  * (q509), and daily postpaid invoicing on `ads.billing_cron`. The fee rows are
  * Revenue Streams'; the campaign quality is set per campaign.
  */
@@ -38,9 +38,11 @@ export default async function AdAuctionPage(): Promise<React.JSX.Element> {
         <div className="space-y-2 text-sm text-foreground-muted">
           <p>
             Each eligible campaign is ranked by <Key>eCPM × quality × relevance</Key>, weighted by{' '}
-            <Key>ads.weights</Key>, and the winner pays its own bid (first price, PRD §12 q508). A
-            bid below the <Key>ad_cpc</Key> or <Key>ad_cpm</Key> fee row&rsquo;s minimum is refused
-            and above its maximum is capped — those rows are edited at{' '}
+            <Key>ads.weights</Key>. <Key>ads.auction_pricing</Key> decides what the winner pays: its
+            own bid (<Key>first</Key>), or the least that still beats the bidder ranked below it,
+            never under the minimum nor over its bid (<Key>second</Key>). A bid below the{' '}
+            <Key>ad_cpc</Key> or <Key>ad_cpm</Key> fee row&rsquo;s minimum is refused and above its
+            maximum is capped — those rows are edited at{' '}
             <EditorLink href="/monetization/revenue-streams">Revenue Streams</EditorLink>. A
             campaign&rsquo;s quality is set on the campaign, at{' '}
             <EditorLink href="/advertising/campaigns">Advertising ▸ Campaigns</EditorLink>.

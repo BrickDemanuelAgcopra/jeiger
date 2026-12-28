@@ -65,6 +65,7 @@ function candidate(
         : {
             bidModel: 'cpm',
             priceMinor: 100,
+            floorMinor: null,
             dailyBudgetMinor: 1000,
             monthlyBudgetMinor: null,
             pacing: 'asap',
@@ -142,6 +143,14 @@ function request(overrides: Partial<SponsoredUnitsRequest> = {}): SponsoredUnits
   };
 }
 
+/** TASK-315 · what a served unit's click would be charged at, read from its impression record. */
+function priceOf(redis: FakeAdsRedis, impressionId: string): number | null {
+  const record = JSON.parse(
+    redis.values.get(adKeys.impression(impressionId)) ?? '{}',
+  ) as ImpressionRecord;
+  return record.priceMinor;
+}
+
 describe('the gates before the auction', () => {
   it('serves nothing when the ads flag is off', async () => {
     const { server, flags } = harness([candidate(1)]);
@@ -205,6 +214,61 @@ describe('the auction — rank = eCPM × quality × relevance', () => {
     // The CPM price was taken from the day's budget: 300 and 200 millis.
     expect(redis.number(adKeys.spendDay(id(2), '2026-09-19'))).toBe(300);
     expect(redis.number(adKeys.spendDay(id(3), '2026-09-19'))).toBe(200);
+  });
+
+  it('charges the next bidder’s price under second pricing, and the bid under first (TASK-315)', async () => {
+    const bidders = () => [
+      candidate(1, { auction: { priceMinor: 100 } }),
+      candidate(2, { auction: { priceMinor: 300 } }),
+      candidate(3, { auction: { priceMinor: 200, floorMinor: 150 } }),
+    ];
+
+    const second = harness(bidders(), { slots: 2, config: { 'ads.auction_pricing': 'second' } });
+    const served = await second.server.unitsFor(request());
+    // The ranking is the same; only the charge moves.
+    expect(served.units.map((unit) => unit.campaignId)).toEqual([id(2), id(3)]);
+    // 300 pays what beats 200; 200 would pay what beats 100, but its floor is 150.
+    expect(served.units.map((unit) => priceOf(second.redis, unit.impressionId))).toEqual([
+      200, 150,
+    ]);
+    expect(second.redis.number(adKeys.spendDay(id(2), '2026-09-19'))).toBe(200);
+    expect(second.redis.number(adKeys.spendDay(id(3), '2026-09-19'))).toBe(150);
+
+    // The shipped default is first price, and an unreadable row is first price too.
+    const first = harness(bidders(), { slots: 2 });
+    const firstServed = await first.server.unitsFor(request());
+    expect(firstServed.units.map((unit) => priceOf(first.redis, unit.impressionId))).toEqual([
+      300, 200,
+    ]);
+    const unread = harness(bidders(), { slots: 2 });
+    unread.config.values.delete('ads.auction_pricing');
+    const unreadServed = await unread.server.unitsFor(request());
+    expect(unreadServed.units.map((unit) => priceOf(unread.redis, unit.impressionId))).toEqual([
+      300, 200,
+    ]);
+  });
+
+  it('prices a lone bidder at its floor, and never against its own second campaign', async () => {
+    const config = { 'ads.auction_pricing': 'second' };
+    const lone = harness([candidate(1, { auction: { priceMinor: 400, floorMinor: 60 } })], {
+      slots: 2,
+      config,
+    });
+    await lone.server.unitsFor(request());
+    expect(lone.redis.number(adKeys.spendDay(id(1), '2026-09-19'))).toBe(60);
+
+    // Two campaigns of one advertiser: the second is not a rival to price against.
+    const owner = { type: 'business' as const, id: id(500) };
+    const same = harness(
+      [
+        candidate(1, { owner, auction: { priceMinor: 400 } }),
+        candidate(2, { owner, auction: { priceMinor: 300 } }),
+        candidate(3, { auction: { priceMinor: 100 } }),
+      ],
+      { slots: 1, config },
+    );
+    await same.server.unitsFor(request());
+    expect(same.redis.number(adKeys.spendDay(id(1), '2026-09-19'))).toBe(100);
   });
 
   it('lets quality and relevance outrank a bigger bid', async () => {

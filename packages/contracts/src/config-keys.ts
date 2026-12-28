@@ -105,6 +105,7 @@ import { MasonryColumnLadderSchema, MasonryWeightsSchema } from './feed.js';
 import {
   AdBudgetLimitsSchema,
   AdInventorySchema,
+  AdAuctionPricingSchema,
   AdReviewModeSchema,
   AdWeightsSchema,
   CLOSED_AD_INVENTORY,
@@ -4481,6 +4482,16 @@ const adsKeys = [
       'Feature map §39 ("Email & newsletter advertising": "frequency caps") — no default; unset fills nothing (PRD §12 q1124)',
     description:
       'The most email ad units one person receives in a rolling window of days. Unset: no email carries an ad.',
+  }),
+  define({
+    key: 'ads.auction_pricing',
+    schema: AdAuctionPricingSchema,
+    default: 'first',
+    scope: 'global',
+    source:
+      'Feature map §39 ("Ad auction & CPC engine"); PRD §12 q508, q1515 — first price is the rule since P79, second price is the owner’s to switch on',
+    description:
+      'What an auction winner pays: its own bid (first), or the least that still beats the bidder ranked below it, never under the fee row’s minimum nor over the bid (second).',
   }),
   define({
     key: 'ads.review_mode',

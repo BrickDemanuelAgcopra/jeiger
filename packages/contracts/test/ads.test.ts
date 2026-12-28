@@ -59,6 +59,7 @@ import {
   placementAccepts,
   rankAdCandidates,
   relatedByCategory,
+  secondPriceMinor,
   selectAdWinners,
   targetingMatches,
   type AdAuctionCandidate,
@@ -310,6 +311,61 @@ describe('clearingPrice — the fee_schedule floor and ceiling', () => {
     expect(clearingPrice(40, 50, null)).toEqual({ eligible: false, priceMinor: 0 });
     expect(clearingPrice(900, 50, 500)).toEqual({ eligible: true, priceMinor: 500 });
     expect(clearingPrice(120, null, null)).toEqual({ eligible: true, priceMinor: 120 });
+  });
+});
+
+describe('secondPriceMinor — the least that still wins (TASK-315)', () => {
+  it('is never above the bid, never under the floor, and still beats the runner-up', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 1_000_000 }),
+        fc.double({ min: 0.001, max: 1_000_000, noNaN: true }),
+        fc.option(fc.double({ min: 0, max: 1, noNaN: true }), { nil: null }),
+        fc.option(fc.integer({ min: 0, max: 1_000_000 }), { nil: null }),
+        (bidMinor, rank, share, floor) => {
+          // A winner's bid is at or above the floor: `clearingPrice` dropped the rest.
+          fc.pre(floor === null || floor <= bidMinor);
+          // The runner-up ranks at or below the winner.
+          const runnerUpRank = share === null ? null : rank * share;
+          const price = secondPriceMinor({ bidMinor, rank, runnerUpRank, floorMinor: floor });
+          expect(Number.isInteger(price)).toBe(true);
+          expect(price).toBeGreaterThanOrEqual(1);
+          // Never more than first price would charge.
+          expect(price).toBeLessThanOrEqual(bidMinor);
+          if (floor !== null) expect(price).toBeGreaterThanOrEqual(Math.min(floor, bidMinor));
+          // Rank is proportional to the bid, so at this price the winner still ranks at or above.
+          if (runnerUpRank !== null) {
+            expect((rank * price) / bidMinor).toBeGreaterThanOrEqual(runnerUpRank * (1 - 1e-9));
+          }
+        },
+      ),
+    );
+  });
+
+  it('charges the floor to a lone bidder, and the bid when there is no floor either', () => {
+    expect(secondPriceMinor({ bidMinor: 500, rank: 9, runnerUpRank: null, floorMinor: 50 })).toBe(
+      50,
+    );
+    expect(secondPriceMinor({ bidMinor: 500, rank: 9, runnerUpRank: null, floorMinor: null })).toBe(
+      500,
+    );
+  });
+
+  it('rounds up, so a tie is never bought for less', () => {
+    // 300 × 200 ÷ 300 = 200 exactly; 300 × 100 ÷ 299 = 100.33… → 101.
+    expect(
+      secondPriceMinor({ bidMinor: 300, rank: 300, runnerUpRank: 200, floorMinor: null }),
+    ).toBe(200);
+    expect(
+      secondPriceMinor({ bidMinor: 300, rank: 299, runnerUpRank: 100, floorMinor: null }),
+    ).toBe(101);
+    // An equal runner-up costs the whole bid; a floor above the second price wins.
+    expect(secondPriceMinor({ bidMinor: 300, rank: 5, runnerUpRank: 5, floorMinor: null })).toBe(
+      300,
+    );
+    expect(secondPriceMinor({ bidMinor: 300, rank: 300, runnerUpRank: 10, floorMinor: 80 })).toBe(
+      80,
+    );
   });
 });
 

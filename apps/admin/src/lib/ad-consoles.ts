@@ -33,7 +33,14 @@ export const AD_CONSOLES = {
     keys: ['ads.inventory', 'ads.cache_seconds', 'ads.upgrade_prompt_hours'],
   },
   auction: {
-    keys: ['ads.weights', 'ads.invalid_click_rules', 'ads.flush_cron', 'ads.billing_cron'],
+    keys: [
+      'ads.weights',
+      // TASK-315 · first or second price (PRD §12 q1515).
+      'ads.auction_pricing',
+      'ads.invalid_click_rules',
+      'ads.flush_cron',
+      'ads.billing_cron',
+    ],
   },
   /** P101j · ▸ Audiences: how many audiences, how long retargeting remembers, how many variants. */
   audiences: { keys: ['ads.audiences'] },

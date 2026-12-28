@@ -1415,6 +1415,46 @@ export function clearingPrice(
   return { eligible: priceMinor > 0, priceMinor };
 }
 
+/**
+ * `ads.auction_pricing` (TASK-315 · `ADS-4`, PRD §12 q1515) — what an auction
+ * winner is charged: its own bid (`first`, the rule since P79), or the least
+ * that would still have beaten the bidder ranked below it (`second`).
+ */
+export const AD_AUCTION_PRICING = ['first', 'second'] as const;
+export const AdAuctionPricingSchema = z.enum(AD_AUCTION_PRICING);
+export type AdAuctionPricing = z.infer<typeof AdAuctionPricingSchema>;
+
+/**
+ * The second price for one winner, in the winner's own bid units.
+ *
+ * `rank = eCPM × quality × relevance` is proportional to the bid for both bid
+ * models, so the bid at which the winner's rank equals the runner-up's is
+ * `bid × runnerUpRank ÷ rank`; it is rounded **up** to a whole minor unit (a
+ * price rounded down would tie or lose). Three bounds, in this order:
+ *
+ * - never above the bid — nobody pays more than they offered;
+ * - never below the floor, when the fee row states one;
+ * - at least one minor unit.
+ *
+ * **No runner-up:** the floor, as Yelp's 2016 terms put it ("the minimum bid").
+ * With no floor either there is nothing to price against and the bid stands —
+ * charging a lone bidder nothing would make an empty auction free.
+ */
+export function secondPriceMinor(args: {
+  readonly bidMinor: number;
+  readonly rank: number;
+  readonly runnerUpRank: number | null;
+  readonly floorMinor: number | null;
+}): number {
+  const { bidMinor, rank, runnerUpRank, floorMinor } = args;
+  if (!(bidMinor > 0)) return 0;
+  const least = Math.max(1, floorMinor ?? 1);
+  if (runnerUpRank === null) return floorMinor === null ? bidMinor : Math.min(bidMinor, least);
+  if (!(rank > 0) || !(runnerUpRank >= 0)) return bidMinor;
+  const needed = Math.ceil((bidMinor * runnerUpRank) / rank);
+  return Math.min(bidMinor, Math.max(least, needed));
+}
+
 /*
  * ---------------------------------------------------------------------------
  * Money units, pacing and the campaign's day

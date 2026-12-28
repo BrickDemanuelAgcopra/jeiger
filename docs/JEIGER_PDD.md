@@ -1648,8 +1648,14 @@ Each task below extends this section with what it built; the rules here are the 
   advertisers off this place as it does off the product feed; one listing's own Enhanced profile is TASK-326.
   A relevance floor is not built: relevance already orders the auction, and no document states a number.
   Drawn by `AdSlot` at the foot of the web listing page and under the phone's product-feed slot.
-- **Pricing rule (`ADS-4`).** `clearingPrice` reads `ads.auction_pricing`. `second` = the least that keeps the
-  winner's rank above the runner-up's, bounded below by the `ad_cpc` floor and above by the bid.
+- **Pricing rule (`ADS-4`; built by TASK-315).** `clearingPrice` still clamps a bid to the fee row when the
+  candidate cache is built; `ads.auction_pricing` (`first`, the default, or `second`) is read at the auction.
+  Under `second`, `secondPriceMinor` charges each winner `ceil(bid × runner-up's rank ÷ its own rank)` — rank is
+  proportional to the bid — never under the fee row's minimum, never over the bid, at least one minor unit. The
+  runner-up is the next bidder ranked below that is **another advertiser's**; with none, the price is the floor,
+  and with no floor either the bid stands. The ranking is untouched. The price travels on the win: a CPM
+  impression reserves it, and the impression's record carries it, so a CPC click is charged it. An unreadable
+  row is first price. Edited on Monetization ▸ Ad Auction & CPC.
 - **Ad credits (`ADS-4`).** `ad_credits` is append-only (grant, apply, void); the invoice job applies the balance
   before it charges a card. Lead credits (`SVC-2`) are rows in the same ledger.
 - **Sponsored quote requests (`SVC-2`).** A `quote_flow` placement fills at most the configured number of
