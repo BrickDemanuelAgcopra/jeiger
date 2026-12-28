@@ -277,4 +277,7 @@ Loaded only when Claude works with files matching the paths above.
 - **A business screen on the phone (`apps/mobile/app/b/`, TASK-310).** It lives at the dashboard's own path and
   renders inside `BusinessFrame`, which asks the flag, the membership and the permission, and hands the same path
   to the web dashboard when the phone may not show it. A section goes native by turning `native` on in
-  `lib/business/sections.ts` and adding the exact route beside `[...path].tsx`.
+  `lib/business/sections.ts` and adding the exact route beside `[...path].tsx`. A screen drawn from one read
+  uses `useRead` (`lib/business/use-read.ts`, TASK-311): it re-reads on focus and after an act, refused or not,
+  drops an older question's answer, and keeps what is drawn when a re-read fails. A venue's day and clock come
+  from `lib/business/venue-day.ts`, never contracts' `localDateOf`/`instantOfZoned` (`formatToParts`, not on Hermes).

@@ -3,8 +3,8 @@
  *
  * The daily sections only. Each names the permission its dashboard section asks
  * for, never a role, and `native` says whether the phone has the screen yet; the
- * others open the same path on the web dashboard. TASK-311 and TASK-312 turn
- * theirs on here.
+ * others open the same path on the web dashboard. TASK-312 turns its two on
+ * here.
  */
 
 import {
@@ -39,7 +39,7 @@ const SECTIONS: readonly BusinessSection[] = [
     label: 'Venue bookings',
     icon: 'calendar',
     permission: 'permission.reservation.manage',
-    native: false,
+    native: true,
     venueOnly: true,
   },
   {
@@ -47,7 +47,7 @@ const SECTIONS: readonly BusinessSection[] = [
     label: 'Reservations and waitlist',
     icon: 'clock',
     permission: 'permission.reservation.manage',
-    native: false,
+    native: true,
   },
   {
     segment: 'gifts',

@@ -373,6 +373,23 @@ describe('a thread', () => {
     expect(screen.getAllByText('Hello?')).toHaveLength(1);
   });
 
+  it('opens a venue request here for whoever runs the book, and on the dashboard otherwise', async () => {
+    mockDesk.businessThread.mockResolvedValue(
+      thread({ subjectType: 'venue_booking', subjectId: LEAD }),
+    );
+    await draw(<BusinessThreadScreen />);
+    await fireEvent.press(await screen.findByTestId('thread-dashboard'));
+    expect(mockBrowser).toHaveBeenCalledWith(`https://jeiger.test/b/${CAFE}/inbox/${THREAD}`);
+    await screen.unmount();
+
+    mockDesk.myBusinesses.mockResolvedValue([
+      business({ permissions: ['permission.inbox.manage', 'permission.reservation.manage'] }),
+    ]);
+    await draw(<BusinessThreadScreen />);
+    await fireEvent.press(await screen.findByTestId('thread-booking'));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/b/${CAFE}/bookings/${LEAD}`);
+  });
+
   it('sends a quote request to the lead on the dashboard', async () => {
     mockDesk.businessThread.mockResolvedValue(
       thread({ subjectType: 'service_lead', subjectId: LEAD, aiSummary: 'Paint two rooms.' }),

@@ -19,13 +19,14 @@
  *
  * ## What is decided elsewhere
  *
- * A quote, a venue request and a tournament's request are answered on the
- * dashboard until the phone has those screens, so the thread links there.
+ * A venue request has its own screen here (TASK-311), for whoever runs the
+ * booking book. A quote, a tournament's request, and a venue request somebody
+ * may only read are the dashboard's, so the thread links there.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import {
   ASSIGNABLE_BUSINESS_THREAD_STATUSES,
   BUSINESS_THREAD_SUBJECT_TYPES,
@@ -49,7 +50,7 @@ import {
 import { describeError } from '@/lib/api/describe';
 import { refusalOf } from '@/lib/api/refusal';
 import { markConversationRead, messages, sendMessage } from '@/lib/api/social';
-import { THREAD_STATUS_LABELS, threadSubjectLabel } from '@/lib/business/sections';
+import { THREAD_STATUS_LABELS, mayHere, threadSubjectLabel } from '@/lib/business/sections';
 import { connectChat, type ChatConnection } from '@/lib/chat-socket';
 import { newClientToken } from '@/lib/client-token';
 import { dashboardUrl, openOnSite } from '@/lib/for-business';
@@ -67,7 +68,12 @@ export default function BusinessThreadScreen() {
       permission="permission.inbox.manage"
     >
       {(business) => (
-        <Thread key={conversationId} businessId={business.id} conversationId={conversationId} />
+        <Thread
+          key={conversationId}
+          businessId={business.id}
+          conversationId={conversationId}
+          runsBookings={mayHere(business, 'permission.reservation.manage')}
+        />
       )}
     </BusinessFrame>
   );
@@ -81,9 +87,11 @@ type Phase =
 function Thread({
   businessId,
   conversationId,
+  runsBookings,
 }: {
   readonly businessId: string;
   readonly conversationId: string;
+  readonly runsBookings: boolean;
 }) {
   const theme = useTheme();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -231,7 +239,7 @@ function Thread({
 
   const { thread } = phase;
   const status = thread.status ?? 'new';
-  const elsewhere = decidedElsewhere(businessId, thread);
+  const elsewhere = decidedElsewhere(businessId, thread, runsBookings);
   const ours = new Set(
     thread.participants.filter((one) => one.role === 'business').map((one) => one.userId),
   );
@@ -311,9 +319,15 @@ function Thread({
           <Button
             size="sm"
             variant="secondary"
-            accessibilityLabel={`${elsewhere.label}, opens in the browser`}
-            onPress={() => void openOnSite(dashboardUrl(elsewhere.path))}
-            testID="thread-dashboard"
+            accessibilityLabel={
+              elsewhere.native ? elsewhere.label : `${elsewhere.label}, opens in the browser`
+            }
+            onPress={() =>
+              elsewhere.native
+                ? router.push(elsewhere.path as never)
+                : void openOnSite(dashboardUrl(elsewhere.path))
+            }
+            testID={elsewhere.native ? 'thread-booking' : 'thread-dashboard'}
           >
             {elsewhere.label}
           </Button>
@@ -400,17 +414,34 @@ function Thread({
 function decidedElsewhere(
   businessId: string,
   thread: Conversation,
-): { readonly label: string; readonly path: string } | null {
+  runsBookings: boolean,
+): { readonly label: string; readonly path: string; readonly native: boolean } | null {
   switch (thread.subjectType) {
     case BUSINESS_THREAD_SUBJECT_TYPES.serviceLead:
       return thread.subjectId === null
         ? null
-        : { label: 'Send a quote', path: dashboardPath(businessId, 'quotes', thread.subjectId) };
+        : {
+            label: 'Send a quote',
+            path: dashboardPath(businessId, 'quotes', thread.subjectId),
+            native: false,
+          };
     case BUSINESS_THREAD_SUBJECT_TYPES.venueBooking:
+      return runsBookings && thread.subjectId !== null
+        ? {
+            label: 'Open the request',
+            path: dashboardPath(businessId, 'bookings', thread.subjectId),
+            native: true,
+          }
+        : {
+            label: 'See the request',
+            path: dashboardPath(businessId, 'inbox', thread.id),
+            native: false,
+          };
     case BUSINESS_THREAD_SUBJECT_TYPES.tournamentHold:
       return {
         label: 'Accept or decline',
         path: dashboardPath(businessId, 'inbox', thread.id),
+        native: false,
       };
     default:
       return null;
