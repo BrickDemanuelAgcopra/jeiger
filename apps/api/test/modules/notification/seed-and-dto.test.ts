@@ -219,6 +219,8 @@ describe('the Account copy', () => {
       ...VENUE_WAITLIST_COPY,
       // TASK-282 · the QR payment's proof and the venue's answer.
       ...VENUE_MANUAL_PAYMENT_COPY,
+      // TASK-309 · a message, a gift sold, a guest's reservation, a new party.
+      ...BUSINESS_STAFF_COPY,
     };
     for (const seeded of templateDefaultRows().filter((candidate) => candidate.enabled)) {
       expect(copy[seeded.key]?.[seeded.channel], `${seeded.key}/${seeded.channel}`).toBeDefined();
@@ -372,7 +374,10 @@ describe('the Account copy', () => {
     // link, but only if the template was written this way in the first place.
     for (const channels of Object.values(CONTENT_COPY)) {
       for (const copy of Object.values(channels)) {
-        expect(copy.deepLinkTpl).toMatch(/^\{\{[a-zA-Z]+\}\}$/u);
+        // A variable holding a path, or (TASK-309) a dashboard path itself.
+        expect(copy.deepLinkTpl).toMatch(
+          /^(?:\{\{[a-zA-Z]+\}\}|\/b\/\{\{businessId\}\}\/[a-z]+)$/u,
+        );
       }
     }
   });
