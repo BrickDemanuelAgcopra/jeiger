@@ -5,6 +5,6 @@
   - A thread is read, answered and given a lead status; an alert opens it.
   - Any other section opens the web dashboard.
   - Lint and typecheck clean locally; tests on CI.
-- **State (2026-12-28):** code complete (828e47ad, 77b8bd52), CI 52208217862 green; v0.7.130 live (deploy 52211051099), `mobile_business` answers `false` in production. **Left:** an Android and an iPhone build that carry the screens, a look at them on a phone, then the owner turns the flag on.
+- **State (2026-12-28):** code complete (828e47ad, 77b8bd52), CI 52208217862 green; v0.7.130 live (deploy 52211051099), `mobile_business` answers `false` in production. Android build 8 (`play-internal`, EAS 1c19eedc, commit 77b8bd52) released to Play internal testing 2026-12-28 01:55. **Left:** an iPhone build, a look at the screens on a phone, then the owner turns the flag on.
 
 Part: Part H
