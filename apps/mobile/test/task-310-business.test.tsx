@@ -52,6 +52,8 @@ jest.mock('@/lib/session/use-session', () => ({
   useSession: () => ({ status: 'signed-in', user: null }),
 }));
 jest.mock('@/components/cms/CmsMenu', () => ({ CmsMenu: () => null }));
+// A thread can hold a voice note, whose player has no native module under Jest.
+jest.mock('expo-audio', () => ({ createAudioPlayer: jest.fn() }));
 const mockBrowser = jest.fn();
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: async (url: string) => mockBrowser(url),
