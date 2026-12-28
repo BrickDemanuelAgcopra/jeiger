@@ -13,9 +13,10 @@
  *
  * ## `label` is required, because the drawing is the same and the credential is not
  *
- * This component has two callers and they carry different things: an
- * attendance token an organizer scans at a door (`RSVP-3`) and an Instant
- * Match dating code another attendee scans (`EVT-10`). Confusing the two would
+ * Its callers carry different things: an
+ * attendance token an organizer scans at a door (`RSVP-3`), an Instant Match
+ * dating code another attendee scans (`EVT-10`) and a gift's redeem code a
+ * business scans at its counter (`HOME-5`). Confusing the two would
  * let an attendee check another attendee in, so the *drawing* is shared and
  * every caller has to say out loud which credential it is showing. There is no
  * default.

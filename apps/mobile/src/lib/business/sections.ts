@@ -1,10 +1,8 @@
 /**
  * What a business offers on the phone (TASK-310 · `BIZ-14`; PDD §8.16).
  *
- * The daily sections only. Each names the permission its dashboard section asks
- * for, never a role, and `native` says whether the phone has the screen yet; the
- * others open the same path on the web dashboard. TASK-312 turns its two on
- * here.
+ * The daily sections only, each with its own screen here (TASK-310–TASK-312) and
+ * the permission its dashboard section asks for, never a role.
  */
 
 import {
@@ -21,7 +19,6 @@ export interface BusinessSection {
   readonly label: string;
   readonly icon: IconName;
   readonly permission: PermissionKey;
-  readonly native: boolean;
   /** Drawn only for a listing that can be booked as a venue. */
   readonly venueOnly?: boolean;
 }
@@ -32,14 +29,12 @@ const SECTIONS: readonly BusinessSection[] = [
     label: 'Messages and leads',
     icon: 'message-circle',
     permission: 'permission.inbox.manage',
-    native: true,
   },
   {
     segment: 'bookings',
     label: 'Venue bookings',
     icon: 'calendar',
     permission: 'permission.reservation.manage',
-    native: true,
     venueOnly: true,
   },
   {
@@ -47,21 +42,18 @@ const SECTIONS: readonly BusinessSection[] = [
     label: 'Reservations and waitlist',
     icon: 'clock',
     permission: 'permission.reservation.manage',
-    native: true,
   },
   {
     segment: 'gifts',
     label: 'Gifts',
     icon: 'gift',
     permission: 'permission.gift.redeem',
-    native: false,
   },
   {
     segment: 'reviews',
     label: 'Reviews',
     icon: 'star',
     permission: 'permission.business.edit',
-    native: false,
   },
 ];
 

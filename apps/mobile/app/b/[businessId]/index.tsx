@@ -45,18 +45,12 @@ export default function BusinessHomeScreen() {
             />
             <ScrollView contentContainerStyle={{ padding: theme.space[3], gap: theme.space[2] }}>
               {sectionsFor(business).map((section) => {
-                const path = dashboardPath(businessId, section.segment);
                 return (
                   <LinkRow
                     key={section.segment}
                     icon={section.icon}
                     label={section.label}
-                    external={!section.native}
-                    onPress={() =>
-                      section.native
-                        ? router.push(path as never)
-                        : void openOnSite(dashboardUrl(path))
-                    }
+                    onPress={() => router.push(dashboardPath(businessId, section.segment) as never)}
                     testID={`section-${section.segment}`}
                   />
                 );

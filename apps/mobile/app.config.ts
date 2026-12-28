@@ -208,9 +208,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         // sentence a person is shown has to describe what the app will actually
         // do with the camera. P87f added the second one (Instant Match at an
         // event, `EVT-10`), P94f the third (a photo of a job you want quoted,
-        // `SVC-1`), TASK-104d the fourth (a video call).
+        // `SVC-1`), TASK-104d the fourth (a video call), TASK-312 the fifth
+        // (a customer's gift code at the counter, `HOME-5`).
         cameraPermission:
-          'Show yourself in video calls, take the selfie that verifies your profile photos, scan an Instant Match code at an event, and photograph a job you want quoted.',
+          'Show yourself in video calls, take the selfie that verifies your profile photos, scan an Instant Match code at an event or a customer’s gift code, and photograph a job you want quoted.',
         microphonePermission: false,
         recordAudioAndroid: false,
       },

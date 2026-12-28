@@ -17,6 +17,7 @@ import type { GiftCodeReveal } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { revealGiftCode } from '@/actions/gift.actions';
+import { QrCode } from '@/components/events/attendee-code';
 import { CsrfField, FormError } from '@/components/forms/form-parts';
 import { glassPanel } from '@/lib/glass';
 
@@ -41,6 +42,12 @@ export function RevealCode({
           <p className="font-mono text-2xl tracking-widest" data-testid="gift-code">
             {state.data.code}
           </p>
+          {/* What a business scans at its counter (TASK-312); it can type the characters too. */}
+          <QrCode
+            value={state.data.code}
+            label={t('codeLabel')}
+            className="mx-auto mt-3 h-48 w-48 rounded-md bg-white p-3"
+          />
         </div>
       ) : (
         <p className="type-body-sm text-foreground-muted">{t('codeWarning')}</p>

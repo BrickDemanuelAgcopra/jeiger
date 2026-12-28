@@ -202,7 +202,6 @@ export const ReviewReplySchema = z
     visibility: ReplyVisibilitySchema,
     body: z.string().trim().min(1).max(REPLY_TEXT_CEILING),
     createdAt: IsoDateTimeSchema,
-    updatedAt: IsoDateTimeSchema,
     editedAt: IsoDateTimeSchema.nullable(),
   })
   .strict();

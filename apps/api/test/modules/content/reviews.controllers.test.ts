@@ -41,12 +41,17 @@ import type { Principal } from '../../../src/modules/identity/identity.types.js'
 
 import { AdminReviewsController } from '../../../src/modules/content/reviews/admin-reviews.controller.js';
 import { ReviewRejectedError } from '../../../src/modules/content/reviews/review.service.js';
-import { ReviewsController } from '../../../src/modules/content/reviews/reviews.controller.js';
+import {
+  ReviewsController,
+  toReviewResponse,
+} from '../../../src/modules/content/reviews/reviews.controller.js';
 
 /** The operator taking every action below. A `Principal`, because the
  *  assertions read `ACTOR.id` — what `as never` would make unreadable. */
 const ACTOR = { id: 'a0000000-0000-4000-8000-00000000000a' } as unknown as Principal;
 const ENTITY = { entityType: 'business', entityId: 'b1' } as never;
+
+const uuid = (n: number): string => `31200000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
 const reviewRow = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'rv1',
@@ -233,6 +238,28 @@ describe('the public read and its viewer', () => {
       controller.list(ENTITY, { minRating: 5, maxRating: 2 } as never, {} as never),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(listed).toBe(false);
+  });
+
+  it('answers a review with a reply in the shape every client parses', () => {
+    // TASK-312: the contract asked for a reply field the API never sent, so one
+    // owner reply emptied the phone's whole list.
+    const answered = toReviewResponse(
+      view({
+        review: reviewRow({ id: uuid(1), entityId: uuid(2), userId: uuid(3) }),
+        replies: [
+          {
+            id: uuid(4),
+            reviewId: uuid(1),
+            authorId: uuid(5),
+            visibility: 'public',
+            body: 'Thanks!',
+            createdAt: new Date('2026-01-03T00:00:00.000Z'),
+            editedAt: null,
+          },
+        ],
+      }) as never,
+    );
+    expect(ReviewSchema.safeParse(answered).error).toBeUndefined();
   });
 
   it('projects a review with its replies, tags and vote state', async () => {

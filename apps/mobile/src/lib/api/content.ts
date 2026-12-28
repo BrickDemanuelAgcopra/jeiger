@@ -19,6 +19,7 @@ import {
   CollectionItemAddSchema,
   CollectionItemSchema,
   CollectionSchema,
+  ReviewReplySchema,
   ReviewSchema,
   ReviewWriteSchema,
   VisibleAggregateSchema,
@@ -138,6 +139,14 @@ export interface ReviewListRequest {
   readonly offset?: number;
 }
 
+/** Loose inside too: a field added to a reply must not empty an installed app's list. */
+const ReadReviewSchema = ReviewSchema.extend({
+  replies: z.array(ReviewReplySchema.loose()),
+}).loose();
+
+/** The aggregate sits beside the feedback tally, which no screen here reads. */
+const ReviewSummarySchema = z.object({ aggregate: VisibleAggregateSchema.loose() }).loose();
+
 /** `GET /reviews/:entityType/:entityId` — `REV-1`. */
 export async function reviews(
   request: ReviewListRequest,
@@ -145,7 +154,7 @@ export async function reviews(
   const { entityType, entityId, ...filters } = request;
   return api(
     { path: `/reviews/${entityType}/${entityId}${query({ ...filters })}` },
-    countedListOf(ReviewSchema.loose()),
+    countedListOf(ReadReviewSchema),
   );
 }
 
@@ -161,10 +170,11 @@ export async function reviewSummary(
   entityType: ReviewEntityType,
   entityId: string,
 ): Promise<VisibleAggregate> {
-  return api(
+  const { aggregate } = await api(
     { path: `/reviews/${entityType}/${entityId}/summary` },
-    VisibleAggregateSchema.loose(),
+    ReviewSummarySchema,
   );
+  return aggregate;
 }
 
 /**
@@ -179,7 +189,7 @@ export async function myReview(
   entityId: string,
 ): Promise<Review | null> {
   try {
-    return await api({ path: `/reviews/${entityType}/${entityId}/mine` }, ReviewSchema.loose());
+    return await api({ path: `/reviews/${entityType}/${entityId}/mine` }, ReadReviewSchema);
   } catch {
     // A 404 is the normal answer for somebody who has not reviewed it.
     return null;

@@ -214,12 +214,15 @@ describe('a business and its sections', () => {
     expect(threadSubjectLabel('something_new')).toBe('Message');
   });
 
-  it('opens the inbox here and any other section on the web dashboard', async () => {
+  it('opens its sections here, and the full dashboard in the browser', async () => {
     await draw(<BusinessHomeScreen />);
     await fireEvent.press(await screen.findByTestId('section-inbox'));
     expect(mockRouter.push).toHaveBeenCalledWith(`/b/${CAFE}/inbox`);
     await fireEvent.press(screen.getByTestId('section-gifts'));
-    expect(mockBrowser).toHaveBeenCalledWith(`https://jeiger.test/b/${CAFE}/gifts`);
+    expect(mockRouter.push).toHaveBeenCalledWith(`/b/${CAFE}/gifts`);
+    expect(mockBrowser).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('section-dashboard'));
+    expect(mockBrowser).toHaveBeenCalledWith(`https://jeiger.test/b/${CAFE}`);
     expect(screen.queryByTestId('section-reviews')).toBeNull();
     expect(screen.queryByTestId('business-switch')).toBeNull();
   });
@@ -270,10 +273,10 @@ describe('what the phone may not show', () => {
   });
 
   it('opens a section with no screen in the browser, and nothing that is not ours', async () => {
-    mockParams = { path: [CAFE, 'reviews'] };
+    mockParams = { path: [CAFE, 'billing'] };
     await draw(<DashboardLinkScreen />);
     await waitFor(() =>
-      expect(mockBrowser).toHaveBeenCalledWith(`https://jeiger.test/b/${CAFE}/reviews`),
+      expect(mockBrowser).toHaveBeenCalledWith(`https://jeiger.test/b/${CAFE}/billing`),
     );
   });
 

@@ -100,6 +100,8 @@ test('the recipient opens a gift and is issued a code, never shown one in the li
   await expect(code).toHaveText(
     /^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/u,
   );
+  // What a business scans at its counter (TASK-312).
+  await expect(page.getByRole('img', { name: 'Your redeem code' })).toBeVisible();
   const first = await code.textContent();
 
   await page.getByRole('button', { name: 'Issue another code' }).click();

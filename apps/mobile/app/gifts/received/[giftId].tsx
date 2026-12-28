@@ -14,6 +14,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Badge, Button, useTheme } from '@jeiger/ui-native';
 
+import { CodeQr } from '@/components/CodeQr';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import { receivedGift, revealGiftCode } from '@/lib/api/gifts';
@@ -96,6 +97,16 @@ export default function ReceivedGiftScreen() {
                   >
                     {code}
                   </Text>
+                </View>
+              )}
+              {/* What the counter scans (TASK-312); the characters above are what it types. */}
+              {code === null ? null : (
+                <View style={{ alignItems: 'center' }}>
+                  <CodeQr
+                    value={code}
+                    label="Your redeem code, for the business to scan"
+                    testID="gift-code-qr"
+                  />
                 </View>
               )}
               {error === null ? null : (

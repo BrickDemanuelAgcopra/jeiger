@@ -276,8 +276,9 @@ Loaded only when Claude works with files matching the paths above.
   `react-native-svg` reads `clipRule` from the element being clipped, not from the path inside `ClipPath`.
 - **A business screen on the phone (`apps/mobile/app/b/`, TASK-310).** It lives at the dashboard's own path and
   renders inside `BusinessFrame`, which asks the flag, the membership and the permission, and hands the same path
-  to the web dashboard when the phone may not show it. A section goes native by turning `native` on in
-  `lib/business/sections.ts` and adding the exact route beside `[...path].tsx`. A screen drawn from one read
+  to the web dashboard when the phone may not show it. A new section is a row in `lib/business/sections.ts` and
+  the exact route beside `[...path].tsx`. A QR is read with `CodeScanner`, which only hands the code back: an act
+  with no undo stays a press, and a `network` refusal says it may have gone through (TASK-312). A screen drawn from one read
   uses `useRead` (`lib/business/use-read.ts`, TASK-311): it re-reads on focus and after an act, refused or not,
   drops an older question's answer, and keeps what is drawn when a re-read fails. A venue's day and clock come
   from `lib/business/venue-day.ts`, never contracts' `localDateOf`/`instantOfZoned` (`formatToParts`, not on Hermes).
