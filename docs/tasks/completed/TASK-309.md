@@ -1,6 +1,7 @@
 - [x] TASK-309 · 2026-12-28 · BIZ-14 · files: `dashboard-links.ts`, `notification-templates.ts` (contracts); `permission-holders.ts`, `business-staff-copy.ts`, `gift-announcer.ts`, `restaurant.announcer.ts`, `services.announcer.ts`, `message.service.ts`, `review.service.ts`, the content subject registry, migrations `1789018600000` and `1789018700000` (api); `dashboard-redirect.ts`, `proxy.ts`, `inbox-list.tsx` (web); `app/b/[...path].tsx` (mobile) (851277a4, 383786d6, 30acdcfb) · verification: CI runs 52192481465 (383786d6) and 52196580204 (30acdcfb) green; released v0.7.128 (deploy 52195254195) and v0.7.129 (deploy 52200192965). `jeiger.com/b/<uuid>/…` checked live: 307 to the same path on business.jeiger.com; a non-uuid is not forwarded. Reservation, waitlist, gift, review and appointment alerts open their list, because the dashboard has no page for a single one. Not checked: a real alert arriving in production; the phone's `/b/…` screen, which needs the next app build.
 
 Opened as: TASK-309 · BIZ-14 · **Business alerts that arrive and open the right screen** (owner’s go-ahead 2026-12-27; PRD §12 q1512, PDD §8.16). `packages/contracts` templates, `modules/notification/seed`, `modules/commerce/gifts`, `apps/web` `/b/*` redirect. Useful on the web dashboard before any native screen exists.
+
 - **Acceptance:**
   - A customer’s message alerts the business members on the thread (push, email, inbox), without its text.
   - A paid gift alerts the members who may redeem it, once, without its code.
