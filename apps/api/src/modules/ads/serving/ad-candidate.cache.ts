@@ -144,6 +144,12 @@ export interface AdCandidate {
     readonly cta: AdCta;
     readonly imageMediaId: string | null;
   };
+  /**
+   * TASK-314 · an advertised **listing's** categories with their ancestors,
+   * read once per build for a campaign sold on `business_page`; empty for
+   * anything else. What `relatedByCategory` compares with the page's.
+   */
+  readonly categoryLineage: readonly string[];
 }
 
 @Injectable()
@@ -291,6 +297,11 @@ export class AdCandidateCache {
         owner,
         kind: row.kind,
         subject,
+        categoryLineage:
+          subject.type === 'business' && row.placements.includes('business_page')
+            ? // oxlint-disable-next-line no-await-in-loop -- once per listing campaign sold on a listing's page.
+              await this.subjects.categoryLineageOf(subject.id)
+            : [],
         placements: row.placements,
         targeting: targeting.data,
         timezone: row.timezone,

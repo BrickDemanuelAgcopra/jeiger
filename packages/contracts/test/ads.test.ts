@@ -22,6 +22,7 @@ import {
   BOOST_SURFACE_REFUSALS,
   DENY_REASONS,
   AD_PLACEMENTS,
+  AD_PLACEMENTS_ADDED_LATER,
   AdCampaignWriteSchema,
   AdEventBoostPurchaseSchema,
   AdInventorySchema,
@@ -57,6 +58,7 @@ import {
   paceAllows,
   placementAccepts,
   rankAdCandidates,
+  relatedByCategory,
   selectAdWinners,
   targetingMatches,
   type AdAuctionCandidate,
@@ -578,6 +580,39 @@ describe('schemas', () => {
     for (const placement of AD_PLACEMENTS) {
       expect(CLOSED_AD_INVENTORY[placement]).toMatchObject({ enabled: false, slots: 0 });
     }
+  });
+
+  it('reads a row stored before a placement existed as closed there (TASK-314)', () => {
+    const open = { enabled: true, slots: 2, frequencyCapPerDay: null, bidModels: ['cpc'] };
+    const stored = Object.fromEntries(
+      AD_PLACEMENTS.filter((placement) => !AD_PLACEMENTS_ADDED_LATER.includes(placement)).map(
+        (placement) => [placement, open],
+      ),
+    );
+    const parsed = AdInventorySchema.parse(stored);
+    expect(parsed.search).toEqual(open);
+    for (const placement of AD_PLACEMENTS_ADDED_LATER) {
+      expect(parsed[placement]).toEqual(CLOSED_AD_INVENTORY[placement]);
+    }
+    // An original placement missing is still a broken row, and an unknown one is refused.
+    const { search: _search, ...withoutSearch } = stored;
+    expect(AdInventorySchema.safeParse(withoutSearch).success).toBe(false);
+    expect(AdInventorySchema.safeParse({ ...stored, billboard: open }).success).toBe(false);
+  });
+
+  it('sells a listing page to listings only, related by category (TASK-314)', () => {
+    expect(placementAccepts('business_page', 'business')).toBe(true);
+    for (const subject of ['product', 'event', 'organization'] as const) {
+      expect(placementAccepts('business_page', subject)).toBe(false);
+    }
+    // Same category, parent and child, and siblings under one parent are related.
+    expect(relatedByCategory(['food', 'pizza'], ['food', 'pizza'])).toBe(true);
+    expect(relatedByCategory(['food', 'pizza'], ['food'])).toBe(true);
+    expect(relatedByCategory(['food', 'pizza'], ['food', 'sushi'])).toBe(true);
+    expect(relatedByCategory(['food', 'pizza'], ['home', 'plumbing'])).toBe(false);
+    // An unfiled listing is nobody's competitor.
+    expect(relatedByCategory([], ['food'])).toBe(false);
+    expect(relatedByCategory(['food'], [])).toBe(false);
   });
 
   it('refuses a prior with more clicks than impressions', () => {

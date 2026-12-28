@@ -44,9 +44,11 @@
  * header. Inventing `page.logo` would put a key in the matrix no document asks
  * for. Whether the line items should be separately sellable is PRD §12 q544.
  *
- * **"Remove competitor ads" builds nothing here.** `AD_PLACEMENTS` has no
- * `business_page` entry, so there is no competitor placement to remove; the
- * perk is `ads.free`, answered on every serve since P79 (PRD §12 q503).
+ * **"Remove competitor ads" built nothing here until TASK-314.** `AD_PLACEMENTS`
+ * had no `business_page` entry, so there was no competitor placement to remove
+ * (PRD §12 q503). It has one now (`ADS-4`, q1515); the right that removes it
+ * from one listing's page is the Enhanced profile's (`PAGE-2`, TASK-326).
+ * `ads.free` is a different thing: it hides advertising from the *viewer*.
  *
  * ## Publication and review are two columns, not one
  *

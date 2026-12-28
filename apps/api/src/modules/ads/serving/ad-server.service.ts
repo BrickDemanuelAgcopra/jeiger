@@ -57,6 +57,7 @@ import {
   paceAllows,
   placementAccepts,
   rankAdCandidates,
+  relatedByCategory,
   seededFraction,
   selectAdWinners,
   targetingMatches,
@@ -78,6 +79,7 @@ import {
   type ProfileAttributeLookup,
 } from '../../profile/directory/profile-attributes.port.js';
 import { adKeys } from '../ads.constants.js';
+import { AdSubjectsService } from '../campaigns/ad-subjects.service.js';
 import { AudienceRuleRegistry, type AudienceViewer } from '../audiences/audience-rule.registry.js';
 import { RetargetingService } from '../audiences/retargeting.service.js';
 import { MEDIA_CARDS, type MediaCardsPort } from '../../content/media/media-cards.port.js';
@@ -173,6 +175,8 @@ export class AdServer implements SponsoredUnitsPort {
     @Optional() private readonly retargeting?: RetargetingService,
     // TASK-101o. Optional so a hand-built server draws co-brands by name alone.
     @Optional() @Inject(MEDIA_CARDS) private readonly media?: MediaCardsPort,
+    // TASK-314. Optional so a hand-built server knows no page's categories and sells no listing page.
+    @Optional() private readonly subjects?: AdSubjectsService,
   ) {}
 
   async unitsFor(request: SponsoredUnitsRequest): Promise<SponsoredUnitsResult> {
@@ -208,12 +212,25 @@ export class AdServer implements SponsoredUnitsPort {
       request.client.userAgent,
       now,
     );
+    const excluded = new Set(request.excludeSubjectIds ?? []);
+    // TASK-314 · a listing's page is sold to its competitors: the server reads
+    // the page's own categories (a client's word for them is not asked), and a
+    // page it cannot name or place in a category gets nothing.
+    let pageLineage: readonly string[] | null = null;
+    if (request.placement === 'business_page') {
+      if (request.pageSubjectId === undefined || this.subjects === undefined) return NONE;
+      pageLineage = await this.subjects.categoryLineageOf(request.pageSubjectId);
+      if (pageLineage.length === 0) return NONE;
+      excluded.add(request.pageSubjectId);
+    }
+    const page = { id: request.pageSubjectId, lineage: pageLineage };
     const facts: AdRequestFacts = {
       ...request.facts,
+      // On a listing's page a category target is matched against that reading too.
+      ...(pageLineage === null ? {} : { categoryIds: pageLineage }),
       placement: request.placement,
       interests: await this.interestsOf(request.viewer.userId),
     };
-    const excluded = new Set(request.excludeSubjectIds ?? []);
     // P101c · `enterprise_ads` off: no contract unit, and no Enhanced Profile either.
     const enterpriseOn = await this.flags.isOn('enterprise_ads', request.viewer.flags);
     const pageOwner = enterpriseOn ? await this.enhancedOwnerOf(request, now) : null;
@@ -229,6 +246,10 @@ export class AdServer implements SponsoredUnitsPort {
         candidate.placements.includes(request.placement) &&
         placementAccepts(request.placement, candidate.subject.type) &&
         !excluded.has(candidate.subject.id) &&
+        // TASK-314 · on a listing's page: never that listing's own campaign, and only a related one.
+        (page.lineage === null ||
+          (!(candidate.owner.type === 'business' && candidate.owner.id === page.id) &&
+            relatedByCategory(page.lineage, candidate.categoryLineage))) &&
         (candidate.enterprise === null || enterpriseOn) &&
         // An audience nobody may ask about is not served to everybody instead (q997).
         (candidate.enterprise?.audience == null || audiencesOn) &&
@@ -570,7 +591,13 @@ export class AdServer implements SponsoredUnitsPort {
    */
   private async enhancedOwnerOf(request: SponsoredUnitsRequest, now: Date): Promise<string | null> {
     if (request.pageSubjectId === undefined) return null;
-    if (request.placement !== ENTERPRISE_AD_PRODUCT_RULES.enhanced_profile.placement) return null;
+    // TASK-314 · the listing's own page is the other place an Enhanced Profile keeps clear.
+    if (
+      request.placement !== ENTERPRISE_AD_PRODUCT_RULES.enhanced_profile.placement &&
+      request.placement !== 'business_page'
+    ) {
+      return null;
+    }
     return (await this.candidates.enhancedPages(now)).get(request.pageSubjectId) ?? null;
   }
 

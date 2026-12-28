@@ -92,6 +92,7 @@ export const AD_PLACEMENT_LABELS: Readonly<Record<AdPlacement | 'unknown', strin
   event_page: 'Event page',
   group_page: 'Group page',
   product_feed: 'Product feed',
+  business_page: 'Other listings’ pages',
   unknown: 'No longer catalogued',
 };
 

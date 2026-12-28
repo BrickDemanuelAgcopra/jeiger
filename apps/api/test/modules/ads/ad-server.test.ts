@@ -56,6 +56,7 @@ function candidate(
     quality: 1,
     creative: { headline: `Ad ${n}`, body: null, cta: 'view', imageMediaId: null },
     enterprise: null,
+    categoryLineage: [],
     ...rest,
     targeting: AdTargetingSchema.parse(targeting ?? {}),
     auction:
@@ -84,6 +85,10 @@ function harness(
     slots?: number;
     cap?: number | null;
     prompts?: boolean;
+    /** TASK-314 · listing id → its categories with ancestors, as the subjects service answers. */
+    lineages?: Record<string, string[]>;
+    /** TASK-314 · listing id → the organization whose Enhanced Profile covers it. */
+    enhanced?: Record<string, string>;
   } = {},
 ) {
   const redis = new FakeAdsRedis();
@@ -103,7 +108,10 @@ function harness(
       ? new AdUpgradePromptService(counters, flags as never, config as never, {} as never)
       : undefined;
   const server = new AdServer(
-    { candidates: async () => candidates } as never,
+    {
+      candidates: async () => candidates,
+      enhancedPages: async () => new Map(Object.entries(options.enhanced ?? {})),
+    } as never,
     counters,
     new ViewerKeysService(counters),
     flags as never,
@@ -111,6 +119,14 @@ function harness(
     config as never,
     undefined,
     prompts,
+    undefined,
+    undefined,
+    undefined,
+    options.lineages === undefined
+      ? undefined
+      : ({
+          categoryLineageOf: async (businessId: string) => options.lineages?.[businessId] ?? [],
+        } as never),
   );
   return { server, redis, flags, config, prompts };
 }
@@ -404,5 +420,92 @@ describe('the "remove ads" prompt (TASK-092g)', () => {
     const result = await server.unitsFor(request());
     expect(result.units).toHaveLength(1);
     expect(result.upgradePrompt).toBeNull();
+  });
+});
+
+describe('a sponsored listing on another listing’s page (TASK-314)', () => {
+  const PAGE = id(900);
+  const FOOD = id(701);
+  const PIZZA = id(702);
+  const SUSHI = id(703);
+  const PLUMBING = id(704);
+
+  /** A listing's own campaign, sold on a listing's page. */
+  const listing = (n: number, lineage: string[]) =>
+    candidate(n, {
+      subject: { type: 'business', id: id(100 + n) },
+      placements: ['business_page'],
+      categoryLineage: lineage,
+    });
+  const onPage = (overrides: Partial<SponsoredUnitsRequest> = {}) =>
+    request({ placement: 'business_page', pageSubjectId: PAGE, ...overrides });
+  const pageOf = (lineage: string[]) => ({
+    placement: 'business_page' as const,
+    slots: 5,
+    lineages: { [PAGE]: lineage },
+  });
+
+  it('shows the same category, a child and a sibling, and nothing unrelated', async () => {
+    const { server } = harness(
+      [
+        listing(1, [FOOD, PIZZA]),
+        listing(2, [FOOD, SUSHI]),
+        listing(3, [FOOD]),
+        listing(4, [PLUMBING]),
+        listing(5, []),
+      ],
+      pageOf([FOOD, PIZZA]),
+    );
+    const { units } = await server.unitsFor(onPage());
+    expect(units.map((unit) => unit.campaignId).toSorted()).toEqual([id(1), id(2), id(3)]);
+    expect(units.every((unit) => unit.placement === 'business_page')).toBe(true);
+  });
+
+  it('never shows the page its own business, whatever it advertises', async () => {
+    const own = candidate(1, {
+      owner: { type: 'business', id: PAGE },
+      subject: { type: 'business', id: PAGE },
+      placements: ['business_page'],
+      categoryLineage: [FOOD, PIZZA],
+    });
+    const { server } = harness([own], pageOf([FOOD, PIZZA]));
+    expect((await server.unitsFor(onPage())).units).toEqual([]);
+  });
+
+  it('shows only listings: a related product or event is not this place’s', async () => {
+    const product = candidate(1, { placements: ['business_page'], categoryLineage: [FOOD] });
+    const { server } = harness([product], pageOf([FOOD]));
+    expect((await server.unitsFor(onPage())).units).toEqual([]);
+  });
+
+  it('serves nothing for a page it cannot name, cannot place, or cannot ask about', async () => {
+    const related = [listing(1, [FOOD])];
+    const named = harness(related, pageOf([FOOD]));
+    expect((await named.server.unitsFor(onPage({ pageSubjectId: undefined }))).units).toEqual([]);
+    const unfiled = harness(related, pageOf([]));
+    expect((await unfiled.server.unitsFor(onPage())).units).toEqual([]);
+    // No subjects service: the listing page is not sold at all.
+    const blind = harness(related, { placement: 'business_page', slots: 5 });
+    expect((await blind.server.unitsFor(onPage())).units).toEqual([]);
+  });
+
+  it('believes its own reading of the page, not the categories a client sends', async () => {
+    const { server } = harness([listing(1, [PLUMBING])], pageOf([FOOD]));
+    const { units } = await server.unitsFor(onPage({ facts: { categoryIds: [PLUMBING] } }));
+    expect(units).toEqual([]);
+  });
+
+  it('keeps other advertisers off a page an Enhanced Profile covers', async () => {
+    const ORG = id(950);
+    const { server } = harness([listing(1, [FOOD])], {
+      ...pageOf([FOOD]),
+      enhanced: { [PAGE]: ORG },
+    });
+    expect((await server.unitsFor(onPage())).units).toEqual([]);
+  });
+
+  it('leaves every other placement as it was', async () => {
+    const { server } = harness([candidate(1)], { lineages: {} });
+    expect((await server.unitsFor(request())).units).toHaveLength(1);
   });
 });

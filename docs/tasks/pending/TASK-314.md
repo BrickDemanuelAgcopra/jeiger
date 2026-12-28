@@ -3,5 +3,6 @@
   - A campaign in a related category appears on another listing's page; the listing's own campaign never does.
   - Super Admin opens and closes the placement and sets its slots per region.
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
+- **Decided while building:** no flag of its own (the placement's `ads.inventory` entry is the switch, closed by default); no relevance floor (no document states a number; relevance orders the auction).
 
 Part: Part K

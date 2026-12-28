@@ -467,6 +467,18 @@ export default function BusinessScreen() {
           locationId={listing.locationId ?? undefined}
         />
 
+        {/*
+          TASK-314 · `ADS-4`: a sponsored listing in the same or a related
+          category (PRD §12 q1515). The server reads this listing's categories
+          itself and never serves the listing its own campaign; nothing is
+          drawn while the placement is closed, which is how it ships.
+        */}
+        <AdSlot
+          placement="business_page"
+          pageSubjectId={listing.id}
+          locationId={listing.locationId ?? undefined}
+        />
+
         {data.hasMenu ? (
           <Link href={menuPath(listing.slug)} asChild>
             <Button variant="secondary" fullWidth testID="biz-menu">

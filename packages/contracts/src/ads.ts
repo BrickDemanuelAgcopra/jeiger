@@ -74,6 +74,11 @@ import { isTimeZone, isoToZonedLocal, zonedLocalToIso } from './zoned-time.js';
  * phone, so it is the `platforms` targeting dimension (PRD §12 q505) — a
  * placement called `mobile` would be a sixth inventory that overlaps the other
  * five.
+ *
+ * **`business_page` (TASK-314 · `ADS-4`, PRD §12 q1515)** is another listing's
+ * own page: a sponsored listing in the same or a related category, never the
+ * page's own business (`relatedByCategory`, decided by the server). It revises
+ * q503, which kept competitors off a listing's page.
  */
 export const AD_PLACEMENTS = [
   'home_masonry',
@@ -81,6 +86,7 @@ export const AD_PLACEMENTS = [
   'event_page',
   'group_page',
   'product_feed',
+  'business_page',
 ] as const;
 export const AdPlacementSchema = z.enum(AD_PLACEMENTS);
 export type AdPlacement = z.infer<typeof AdPlacementSchema>;
@@ -113,7 +119,32 @@ export const PLACEMENT_SUBJECTS: Readonly<Record<AdPlacement, readonly AdSubject
   event_page: ['business', 'product', 'event'],
   group_page: ['business', 'product', 'event'],
   product_feed: ['product'],
+  // A listing's page advertises listings: a competitor, which is what the place is sold as.
+  business_page: ['business'],
 };
+
+/**
+ * Placements added after `ads.inventory` could already hold a row. A stored
+ * row written before one existed has no entry for it, and reads as closed
+ * there rather than failing the whole row (and with it every placement).
+ */
+export const AD_PLACEMENTS_ADDED_LATER: readonly AdPlacement[] = ['business_page'];
+
+/**
+ * TASK-314 · is an advertised listing related to the page it would be shown
+ * on? Each side is a listing's categories **with their ancestors**: sharing
+ * any one means the same category, a parent and its child, or two children of
+ * one parent. A side with no category is related to nothing — an unfiled
+ * listing is not everybody's competitor.
+ */
+export function relatedByCategory(
+  pageLineage: readonly string[],
+  subjectLineage: readonly string[],
+): boolean {
+  if (pageLineage.length === 0 || subjectLineage.length === 0) return false;
+  const page = new Set(pageLineage);
+  return subjectLineage.some((id) => page.has(id));
+}
 
 export function placementAccepts(placement: AdPlacement, subject: AdSubjectType): boolean {
   return PLACEMENT_SUBJECTS[placement].includes(subject);
@@ -348,11 +379,25 @@ export const AdPlacementInventorySchema = z
   .strict();
 export type AdPlacementInventory = z.infer<typeof AdPlacementInventorySchema>;
 
+/** One placement nobody opened. */
+const CLOSED_AD_PLACEMENT: AdPlacementInventory = {
+  enabled: false,
+  slots: 0,
+  frequencyCapPerDay: null,
+  bidModels: ['cpc', 'cpm'],
+};
+
 export const AdInventorySchema = z
   .object(
     Object.fromEntries(
-      AD_PLACEMENTS.map((placement) => [placement, AdPlacementInventorySchema]),
-    ) as {
+      AD_PLACEMENTS.map((placement) => [
+        placement,
+        // A row stored before the placement existed reads it as closed (TASK-314).
+        AD_PLACEMENTS_ADDED_LATER.includes(placement)
+          ? AdPlacementInventorySchema.default(CLOSED_AD_PLACEMENT)
+          : AdPlacementInventorySchema,
+      ]),
+    ) as unknown as {
       [K in AdPlacement]: typeof AdPlacementInventorySchema;
     },
   )
@@ -361,10 +406,7 @@ export type AdInventory = z.infer<typeof AdInventorySchema>;
 
 /** Inventory nobody opened: every placement off. The shipped default (q504). */
 export const CLOSED_AD_INVENTORY: AdInventory = Object.fromEntries(
-  AD_PLACEMENTS.map((placement) => [
-    placement,
-    { enabled: false, slots: 0, frequencyCapPerDay: null, bidModels: ['cpc', 'cpm'] },
-  ]),
+  AD_PLACEMENTS.map((placement) => [placement, { ...CLOSED_AD_PLACEMENT }]),
 ) as AdInventory;
 
 export const AD_RELEVANCE_DIMENSIONS = ['keyword', 'category', 'geo', 'interest'] as const;

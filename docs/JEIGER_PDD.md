@@ -1636,9 +1636,18 @@ Each task below extends this section with what it built; the rules here are the 
 
 - **Everywhere.** A new capability has a flag that is off. A rate, price, cap or window is a `config` or
   `fee_schedule` row with a Super Admin screen. A migration only adds, so the release before it still runs.
-- **Competitor-page ads (`ADS-4`).** `business_page` joins `AD_PLACEMENTS`. The server offers it campaigns whose
-  category is the page's or an ancestor or descendant of it, drops the page's own business, applies a relevance
-  floor and takes its slot count from `ads.inventory`. A listing whose rights include Enhanced profile gets none.
+- **Competitor-page ads (`ADS-4`; built by TASK-314).** `business_page` joins `AD_PLACEMENTS` and draws listings
+  only (`PLACEMENT_SUBJECTS`). The page names itself (`pageSubjectId`) and nothing else is believed: `AdServer`
+  reads that listing's categories with their ancestors (`AdSubjectsService.categoryLineageOf`), and each
+  listing campaign sold there carries the same reading of its own subject, taken when the candidate cache is
+  built. A campaign is offered when the two share a category (`relatedByCategory`: the same one, a parent and
+  child, or two children of one parent) and its owner is not the page's business; a category target is matched
+  against the server's reading too. A page with no category, or no name, gets nothing. **No new flag:** the
+  placement's switch is its `ads.inventory` entry, closed by default, and a row stored before the placement
+  existed reads it as closed (`AD_PLACEMENTS_ADDED_LATER`). An organization's Enhanced Profile keeps other
+  advertisers off this place as it does off the product feed; one listing's own Enhanced profile is TASK-326.
+  A relevance floor is not built: relevance already orders the auction, and no document states a number.
+  Drawn by `AdSlot` at the foot of the web listing page and under the phone's product-feed slot.
 - **Pricing rule (`ADS-4`).** `clearingPrice` reads `ads.auction_pricing`. `second` = the least that keeps the
   winner's rank above the runner-up's, bounded below by the `ad_cpc` floor and above by the bid.
 - **Ad credits (`ADS-4`).** `ad_credits` is append-only (grant, apply, void); the invoice job applies the balance

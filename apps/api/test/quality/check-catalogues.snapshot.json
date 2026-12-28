@@ -17,7 +17,14 @@
   "AD_INVOICE_STATUSES": ["pending", "paid", "failed"],
   "AD_OBJECTIVES": ["awareness", "traffic", "leads", "conversions"],
   "AD_PACING_MODES": ["asap", "even"],
-  "AD_PLACEMENTS": ["home_masonry", "search", "event_page", "group_page", "product_feed"],
+  "AD_PLACEMENTS": [
+    "home_masonry",
+    "search",
+    "event_page",
+    "group_page",
+    "product_feed",
+    "business_page"
+  ],
   "AD_PROMOTION_KINDS": ["event_boost", "featured_masonry"],
   "AD_REVIEW_STATUSES": ["pending", "approved", "rejected"],
   "AD_SUBJECT_TYPES": ["business", "product", "event", "organization"],

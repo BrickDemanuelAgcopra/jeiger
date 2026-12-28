@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { fairPricesShown } from '@jeiger/contracts';
 
+import { AdSlot } from '@/components/ads/ad-slot';
 import { BusinessAiDigest } from '@/components/business/ai-digest';
 import { BusinessAttributeSections } from '@/components/business/attribute-sections';
 import { FairPrice } from '@/components/business/fair-price';
@@ -255,6 +256,19 @@ export default async function BusinessOverviewPage({
               </Link>
             </section>
           )}
+
+          {/*
+           * TASK-314 · `ADS-4`: a sponsored listing in the same or a related
+           * category (PRD §12 q1515). The server reads this listing's
+           * categories itself and never serves the listing its own campaign;
+           * nothing is drawn while the placement is closed, which is how it
+           * ships, or where the listing holds an Enhanced Profile.
+           */}
+          <AdSlot
+            placement="business_page"
+            pageSubjectId={listing.id}
+            locationId={listing.locationId ?? undefined}
+          />
         </div>
 
         <aside className="flex w-full flex-col gap-6 lg:w-72 lg:shrink-0">

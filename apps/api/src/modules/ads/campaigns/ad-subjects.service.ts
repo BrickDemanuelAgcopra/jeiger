@@ -39,6 +39,7 @@ import {
   type EventBookingsPort,
 } from '../../event/bookings/event-bookings.port.js';
 import { LocationService } from '../../geo/locations/location.service.js';
+import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { AdsRejectedError } from '../ads.errors.js';
 
 /** Where a business is, for pricing and pacing: its country and its clock. */
@@ -68,6 +69,8 @@ export class AdSubjectsService {
     @Optional()
     @Inject(BUSINESS_BRANDING)
     private readonly branding?: BusinessBrandingPort,
+    // TASK-314. Optional so a hand-built service relates no listing to another.
+    @Optional() private readonly categories?: CategoryService,
   ) {}
 
   /* ------------------------------------------------- P101c · organizations */
@@ -322,6 +325,25 @@ export class AdSubjectsService {
         'image_not_owned',
         'A creative must use a picture from the business’s own gallery or the promoted product.',
       );
+    }
+  }
+
+  /**
+   * TASK-314 · a listing's categories with every ancestor of each — what
+   * `relatedByCategory` compares on a listing's page. Never throws: a listing
+   * whose categories cannot be read has none, and is related to nothing.
+   */
+  async categoryLineageOf(businessId: string): Promise<string[]> {
+    if (this.categories === undefined) return [];
+    try {
+      const own = await this.businesses.categoryIdsOf(businessId);
+      const paths = await Promise.all(own.map((id) => this.categories?.ancestors(id) ?? []));
+      return [...new Set([...own, ...paths.flat().map((node) => node.id)])];
+    } catch (error) {
+      this.logger.warn(
+        `could not read the categories of ${businessId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return [];
     }
   }
 

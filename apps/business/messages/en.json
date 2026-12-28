@@ -3066,7 +3066,8 @@
       "search": "Search results",
       "event_page": "Event pages",
       "group_page": "Group pages",
-      "product_feed": "Product feed"
+      "product_feed": "Product feed",
+      "business_page": "Related businesses’ pages"
     },
     "bidModels": {
       "cpc": "Clicks (CPC)",

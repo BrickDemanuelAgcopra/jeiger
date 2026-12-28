@@ -491,3 +491,13 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   `PlanHolder` names its audience; the resolver reads the holder only for a key sold to that audience, and
   only with that audience's switch on (`PLAN_HOLDER_FLAGS`). A new holder audience needs its own flag there
   and its own subject in the sweep, which picks a route's subject by the parameter that comes first in the path.
+- **A placement added after inventory rows exist, and a page the server reads for itself (`modules/ads`,
+  TASK-314).** A new `AD_PLACEMENTS` value needs three things beyond the list: a migration re-creating every
+  `CHECK (… IN (${list(AD_PLACEMENTS)}))` (three tables) with the snapshot updated, a label in each console
+  (`AD_PLACEMENT_LABELS`, `ads.placements.*` in both business message files), and an entry in
+  `AD_PLACEMENTS_ADDED_LATER` so a stored `ads.inventory` row that predates it reads the placement as closed
+  instead of failing the strict object and taking every placement down with it. A placement's own switch is its
+  inventory entry (closed by default), so it needs no flag. When what may be served depends on **what the page
+  is** (a listing's categories), the page sends only its id and the server reads the rest through the port it
+  already injects; a category a client states is never the rule. Facts about a candidate's subject that the rule
+  needs are read **once per cache build**, not per serve.
