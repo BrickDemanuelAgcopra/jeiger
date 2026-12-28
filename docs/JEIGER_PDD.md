@@ -1630,6 +1630,35 @@ appointments (`/biz/:slug/book`) when it takes them.
   definition; the redirect forwards only what `isDashboardPath` accepts.
 - **Stays on the web:** setup, products, team, ads, billing, analytics, the floor plan and the Guest Manager.
 
+### 8.17 Closing the gaps against Yelp's revenue lines (`ADS-4`, `ADS-5`, `SVC-2`, `PAGE-2`, `PLAN-4`, `RST-8`, `INB-2`, `PAY-4`, `MON-6`; TASK-313–TASK-340, PRD §12 q1513–q1520)
+
+Each task below extends this section with what it built; the rules here are the ones fixed before any code.
+
+- **Everywhere.** A new capability has a flag that is off. A rate, price, cap or window is a `config` or
+  `fee_schedule` row with a Super Admin screen. A migration only adds, so the release before it still runs.
+- **Competitor-page ads (`ADS-4`).** `business_page` joins `AD_PLACEMENTS`. The server offers it campaigns whose
+  category is the page's or an ancestor or descendant of it, drops the page's own business, applies a relevance
+  floor and takes its slot count from `ads.inventory`. A listing whose rights include Enhanced profile gets none.
+- **Pricing rule (`ADS-4`).** `clearingPrice` reads `ads.auction_pricing`. `second` = the least that keeps the
+  winner's rank above the runner-up's, bounded below by the `ad_cpc` floor and above by the bid.
+- **Ad credits (`ADS-4`).** `ad_credits` is append-only (grant, apply, void); the invoice job applies the balance
+  before it charges a card. Lead credits (`SVC-2`) are rows in the same ledger.
+- **Sponsored quote requests (`SVC-2`).** A `quote_flow` placement fills at most the configured number of
+  suggested businesses. The click is written when the lead row is, in one transaction, so an undelivered request
+  costs nothing.
+- **Per-listing subscriptions (`PLAN-4`).** `business_id` on a subscription is nullable: null keeps today's
+  meaning (the account, every listing). The matrix merges the listing's own rows with the owner's account rows.
+- **Verified licence (`PAGE-2`).** A daily job on the `business` queue clears a badge only when no later approval
+  is live, and reminds the owner before the expiry date.
+- **Reservation fees (`RST-8`).** A charge is a `transactions` row on its own stream, then a Connect transfer of
+  the amount less the platform fee — the platform-charge-then-transfer model gifts and tickets use.
+- **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
+  `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
+- **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A
+  conversion is `pending` until its validation period ends, then `approved`, or `reversed` by a refund.
+- **Transfer reversal (`MON-6`).** A refund or lost dispute after payout reverses the transfer; what cannot be
+  reversed is carried as a negative balance against the payee's next payout.
+
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 
 ### 9.1 Lifecycle

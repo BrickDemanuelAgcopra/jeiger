@@ -650,7 +650,7 @@ describe('Stripe test purchase → redeem → transfer recorded (the acceptance)
     expect(triggers[0]?.variables?.['redeemCode']).toBe('');
   });
 
-  it('cancels the gift when the payment fails', async () => {
+  it('keeps the gift payable through a declined card and cancels it when the intent is cancelled (q489)', async () => {
     const bought = await checkout.purchase({
       principal: principal(SENDER),
       request: { productId: CAKE, recipient: { kind: 'phone', phone: '+447700900123' } },
@@ -659,7 +659,12 @@ describe('Stripe test purchase → redeem → transfer recorded (the acceptance)
     });
     const row = await ledger.findById(bought.transactionId);
     await deliver('payment_intent.payment_failed', { id: row?.providerRef, metadata: {} });
+    expect((await store.findById(bought.giftId))?.status).toBe('pending');
+    expect((await ledger.findById(bought.transactionId))?.status).toBe('pending');
+
+    await deliver('payment_intent.canceled', { id: row?.providerRef, metadata: {} });
     expect((await store.findById(bought.giftId))?.status).toBe('cancelled');
+    expect((await ledger.findById(bought.transactionId))?.status).toBe('cancelled');
     expect(triggers).toEqual([]);
   });
 });

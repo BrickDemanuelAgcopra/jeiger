@@ -65,3 +65,11 @@ available only to organizers on a paid plan, with free or paid entry and every r
 Admin. Research: `docs/research/tournaments/report.md`. Decisions and working defaults: PRD
 §12 q1352–q1361; requirements `TRN-1`–`TRN-12`; design PDD §8.14, ADR-182. Pickleball first; each sport behind
 its own flag, off until its engine tests pass.
+
+## Part K — Yelp revenue parity: ads, business subscriptions, transactions (owner, 2026-12-28)
+
+The owner asked whether Yelp's revenue products are fully implemented and to build what is missing, Super Admin
+control included. Audits and research found the groundwork built and switched off and none of the three lines
+complete. Decisions: PRD §12 q1513–q1520; requirements `ADS-4`, `ADS-5`, `SVC-2`, `PAGE-2`, `PLAN-4`, `RST-8`,
+`INB-2`, `PAY-4`, `MON-6`; design PDD §8.17. Six phases in order, one tagged release per task, every capability
+behind a flag that is off.

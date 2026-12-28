@@ -201,8 +201,16 @@ export class PaymentIntentWebhookHandler {
         await this.sdkPayments.announce(existing, 'failed', sdkInvoiceOf(intent));
         return;
       }
+      // PRD §12 q489: so does a gift. The sender confirms it in the browser and
+      // may try another card on the same intent; cancelling the gift here took
+      // the money that second card paid and left the gift cancelled. A gift's
+      // row and the gift close on `payment_intent.canceled`, or where the
+      // checkout itself fails before the sender holds an intent.
+      if (existing.type === 'gift') {
+        this.logger.log(`gift payment ${intentId} declined; the intent stays open`);
+        return;
+      }
       await this.ledger.advance(existing.id, 'failed');
-      if (existing.type === 'gift') await this.gifts.paymentFailed(existing.id);
       await this.ticketPayments.announce(existing, 'failed');
       await this.duesPayments.announce(existing, 'failed');
       await this.donationPayments.announce(existing, 'failed');

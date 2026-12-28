@@ -181,18 +181,27 @@ describe('payment_intent.payment_failed', () => {
     expect(apiPayments.announce).toHaveBeenCalledWith(expect.anything(), 'failed', null);
   });
 
-  it('fails any other row, tells a gift, and names the decline code when there is one', async () => {
+  it('keeps a gift open through a declined card, so a second card can still pay it (q489)', async () => {
     const gift = build({ rows: [txn('gift')] });
     await gift.handler.handle(
       'payment_intent.payment_failed',
       intent({ last_payment_error: { code: 'card_declined' } }),
     );
-    expect(gift.ledger.advance).toHaveBeenCalledWith('txn-gift', 'failed');
-    expect(gift.gifts.paymentFailed).toHaveBeenCalledWith('txn-gift');
-    expect(gift.ticketPayments.announce).toHaveBeenCalledWith(expect.anything(), 'failed');
+    expect(gift.ledger.advance).not.toHaveBeenCalled();
+    expect(gift.gifts.paymentFailed).not.toHaveBeenCalled();
 
+    await gift.handler.handle('payment_intent.succeeded', intent());
+    expect(gift.ledger.advance).toHaveBeenCalledWith('txn-gift', 'succeeded');
+  });
+
+  it('fails any other row and names the decline code when there is one', async () => {
     const ticket = build({ rows: [txn('ticket')] });
-    await ticket.handler.handle('payment_intent.payment_failed', intent());
+    await ticket.handler.handle(
+      'payment_intent.payment_failed',
+      intent({ last_payment_error: { code: 'card_declined' } }),
+    );
+    expect(ticket.ledger.advance).toHaveBeenCalledWith('txn-ticket', 'failed');
+    expect(ticket.ticketPayments.announce).toHaveBeenCalledWith(expect.anything(), 'failed');
     expect(ticket.gifts.paymentFailed).not.toHaveBeenCalled();
   });
 });
