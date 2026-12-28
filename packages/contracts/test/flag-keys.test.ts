@@ -197,6 +197,8 @@ const TASK241_FLAG_KEYS = [
 const TASK242_FLAG_KEYS = ['dashboard_category_sections'];
 /** TASK-258c (q1486): a paid Meetup sells tickets. */
 const TASK258C_FLAG_KEYS = ['meetup_tickets'];
+/** TASK-310 · `BIZ-14`: business work in the phone app (q1512). */
+const TASK310_FLAG_KEYS = ['mobile_business'];
 /** TASK-243c–h, m–p · `RST-6`, `RST-7`, `BIZ-10`, `REV-4`, `MON-3`: tee sheets, extras, quotes, rain checks, leagues, session extensions, dynamic pricing, the lane waitlist, external booking, review criteria (q1350, q1351, q1430, q1460, q1465). */
 const TASK243_FLAG_KEYS = [
   'venue_tee_sheets',
@@ -322,6 +324,7 @@ describe('FLAG_KEYS', () => {
         ...TASK243_FLAG_KEYS,
         ...TASK244_FLAG_KEYS,
         ...TASK258C_FLAG_KEYS,
+        ...TASK310_FLAG_KEYS,
         ...TASK280_FLAG_KEYS,
       ].toSorted(),
     );

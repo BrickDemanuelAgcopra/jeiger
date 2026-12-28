@@ -1119,6 +1119,16 @@ const sectionGatedKeys = [
     gates: [],
   }),
   define({
+    key: 'mobile_business',
+    description:
+      'Business work in the phone app: My businesses on the You tab, and the inbox (TASK-310). ' +
+      'Off: the row is not drawn and a business alert opens the web dashboard in the browser.',
+    source:
+      'PRD BIZ-14; PDD §8.16; PRD §12 q1512; ' +
+      'CLAUDE.md ("new capabilities ship behind flags defaulting off")',
+    gates: [],
+  }),
+  define({
     key: 'meetup_guest_import',
     description:
       'A Meetup’s hosts invite guests by email — typed or a CSV/XLSX file, previewed with per-row ' +

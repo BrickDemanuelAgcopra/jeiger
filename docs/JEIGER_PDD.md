@@ -1604,7 +1604,7 @@ Business Profile Services and Reserve with Google's services feed carry them. A 
 status uses the booking words (q1491). Its page shows "45 min · from ₱250" and a Book button to the business's
 appointments (`/biz/:slug/book`) when it takes them.
 
-### 8.16 Daily business work in the phone app (`BIZ-14`; proposed, TASK-309–TASK-312, PRD §12 q1512)
+### 8.16 Daily business work in the phone app (`BIZ-14`; TASK-309–TASK-312, PRD §12 q1512)
 
 - **Where.** `apps/mobile/app/b/[businessId]/…`, the dashboard's own paths. The You tab shows **My businesses**
   when `GET /me/businesses` is not empty and the flag `mobile_business` is on (default off). Which screens are

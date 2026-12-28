@@ -19,7 +19,12 @@
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Link, router, useFocusEffect } from 'expo-router';
-import type { ProfileCompletion, ProfileView } from '@jeiger/contracts';
+import {
+  dashboardPath,
+  type MyBusiness,
+  type ProfileCompletion,
+  type ProfileView,
+} from '@jeiger/contracts';
 import {
   Avatar,
   Badge,
@@ -32,6 +37,7 @@ import {
 
 import { CmsMenu } from '@/components/cms/CmsMenu';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { myBusinesses } from '@/lib/api/business-desk';
 import { describeError } from '@/lib/api/describe';
 import { forBusinessUrl, openOnSite } from '@/lib/for-business';
 import { myFlagsOf } from '@/lib/api/flags';
@@ -117,6 +123,7 @@ export default function ProfileTab() {
   const [profile, setProfile] = useState<ProfileView | null>(null);
   const [completion, setCompletion] = useState<ProfileCompletion | null>(null);
   const [tournaments, setTournaments] = useState(false);
+  const [businesses, setBusinesses] = useState<readonly MyBusiness[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const read = useCallback(async (): Promise<void> => {
@@ -128,11 +135,13 @@ export default function ProfileTab() {
       const [next, progress, flags] = await Promise.all([
         myProfile(),
         profileCompletion(),
-        myFlagsOf(['tournaments']),
+        myFlagsOf(['tournaments', 'mobile_business']),
       ]);
       setProfile(next);
       setCompletion(progress);
       setTournaments(flags.tournaments);
+      // TASK-310: an extra row, so a failed read costs the row and not the tab.
+      setBusinesses(flags.mobile_business ? await myBusinesses().catch(() => []) : []);
     } catch (caught) {
       setError(describeError(caught));
     }
@@ -290,6 +299,37 @@ export default function ProfileTab() {
           is web-only, so this opens the site's `/for-business` in the browser.
         */}
         <GlassSurface padding={theme.space[2]}>
+          {/* TASK-310 · `BIZ-14`: somebody who works at a business, with the flag on. */}
+          {businesses.length === 0 ? null : (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="My businesses"
+              onPress={() => {
+                const [only] = businesses;
+                router.push(
+                  (businesses.length === 1 && only !== undefined
+                    ? dashboardPath(only.id)
+                    : '/b') as never,
+                );
+              }}
+              style={({ pressed }) => ({
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: theme.space[3],
+                minHeight: theme.control.md,
+                paddingHorizontal: theme.space[3],
+                borderRadius: theme.radius.input,
+                backgroundColor: pressed ? theme.colors.surfaceMuted : 'transparent',
+              })}
+              testID="link-my-businesses"
+            >
+              <Icon name="building-2" size={18} color={theme.colors.foregroundMuted} />
+              <Text style={{ ...theme.type.body, color: theme.colors.foreground, flex: 1 }}>
+                My businesses
+              </Text>
+              <Icon name="chevron-right" size={18} color={theme.colors.foregroundSubtle} />
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="link"
             accessibilityLabel="JEIGER for Business, opens in the browser"

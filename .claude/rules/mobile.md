@@ -274,3 +274,7 @@ Loaded only when Claude works with files matching the paths above.
 - **A looping decoration on a stack screen stops on `useIsFocused` (TASK-307).** A pushed screen leaves the one
   below mounted, so its timers keep running. A Detox run gets none of it (`isEndToEndRun()`): Detox waits for idle.
   `react-native-svg` reads `clipRule` from the element being clipped, not from the path inside `ClipPath`.
+- **A business screen on the phone (`apps/mobile/app/b/`, TASK-310).** It lives at the dashboard's own path and
+  renders inside `BusinessFrame`, which asks the flag, the membership and the permission, and hands the same path
+  to the web dashboard when the phone may not show it. A section goes native by turning `native` on in
+  `lib/business/sections.ts` and adding the exact route beside `[...path].tsx`.

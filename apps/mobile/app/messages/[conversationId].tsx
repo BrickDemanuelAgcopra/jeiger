@@ -66,7 +66,7 @@ import { CallButtons } from '@/components/calls/CallButtons';
 import { ExposureBeacon } from '@/components/ExposureBeacon';
 import { MatchChatPanel } from '@/components/messaging/MatchChatPanel';
 import { ComposerExtras, type ExtrasOffered } from '@/components/messaging/ComposerExtras';
-import { ExtraBubble } from '@/components/messaging/ExtraBubble';
+import { MessageBubble } from '@/components/messaging/MessageBubble';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import {
   isRefused,
@@ -82,6 +82,7 @@ import { myArmOf } from '@/lib/api/experiments';
 import { myFlagsOf } from '@/lib/api/flags';
 import { conversation, markConversationRead, messages, sendMessage } from '@/lib/api/social';
 import { connectChat, type ChatConnection, type ChatHandlers } from '@/lib/chat-socket';
+import { newClientToken } from '@/lib/client-token';
 import { LOCK_COPY } from '@/lib/dating/copy';
 import { onDatingChanged } from '@/lib/dating/refresh';
 import { myUserId } from '@/lib/session/me';
@@ -393,7 +394,7 @@ export default function ConversationScreen() {
             testID="thread-empty"
           />
         }
-        renderItem={({ item }) => <Bubble message={item} mine={item.senderId === me} />}
+        renderItem={({ item }) => <MessageBubble message={item} mine={item.senderId === me} />}
         testID="message-list"
       />
 
@@ -517,55 +518,5 @@ export default function ConversationScreen() {
         </>
       )}
     </Screen>
-  );
-}
-
-/**
- * A dedupe token for one composed message.
- *
- * `randomUUID` is not available in Hermes, and `Crypto.randomUUID` would mean
- * pulling in `expo-crypto` for a value that needs to be *unique*, not
- * unguessable: it never leaves the conversation and the server uses it only to
- * recognise a retry. Time plus randomness is the right amount of machinery.
- */
-function newClientToken(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function Bubble({ message, mine }: { message: Message; mine: boolean }) {
-  const theme = useTheme();
-
-  if (message.deletedAt !== null) {
-    return (
-      <Text
-        style={{
-          ...theme.type.caption,
-          color: theme.colors.foregroundSubtle,
-          alignSelf: mine ? 'flex-end' : 'flex-start',
-        }}
-      >
-        Message deleted
-      </Text>
-    );
-  }
-
-  return (
-    <View
-      accessibilityRole="text"
-      style={{
-        alignSelf: mine ? 'flex-end' : 'flex-start',
-        maxWidth: '80%',
-        gap: theme.space[2],
-        padding: theme.space[3],
-        borderRadius: theme.radius.card,
-        backgroundColor: mine ? theme.colors.brandSoft : theme.colors.surface,
-      }}
-      testID={`message-${message.id}`}
-    >
-      {message.payload === null ? null : <ExtraBubble payload={message.payload} mine={mine} />}
-      {message.body === '' ? null : (
-        <Text style={{ ...theme.type.bodySm, color: theme.colors.foreground }}>{message.body}</Text>
-      )}
-    </View>
   );
 }
