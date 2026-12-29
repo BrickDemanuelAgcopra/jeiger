@@ -107,6 +107,8 @@ export const FEE_STREAM_CATALOGUE = {
   dues_fee: { wave: 'launch', named: 'ticket/dues fees' },
   // §14's fundraising row names "provider integration" and no fee (PRD §12 q1035).
   donation_fee: { wave: null, named: null },
+  // `RST-8` (owner, 2026-12-28): no `MON-*` line names it and the rate is still the owner's.
+  reservation_fee: { wave: null, named: null },
   commission_venue_booking: { wave: 'launch', named: 'transaction commissions (venue bookings)' },
   commission_gift: { wave: 'launch', named: 'transaction commissions (gifts)' },
   commission_costshare: {

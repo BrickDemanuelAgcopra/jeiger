@@ -296,6 +296,11 @@ describe('CONFIG_KEYS', () => {
       'public_api.abuse_thresholds',
       'ranking.weights',
       'recommendation.weights',
+      // TASK-330. How long a venue has to charge or waive a no-show or
+      // late-cancellation fee. No document states the days, and the number
+      // decides against a guest, so no fee can be decided until it is written
+      // (PRD §12 q1518).
+      'reservation.fee_charge_rules',
       // P85c. The confidence at which a machine decides that what somebody
       // wrote does not count. `moderation.thresholds`' argument and
       // `trust.detector_thresholds`' — a negative judgement about a person's

@@ -107,6 +107,8 @@ import { TicketPaymentAnnouncer } from './tickets/ticket-payment.announcer.js';
 import { DONATION_BILLING } from './donations/donation-billing.port.js';
 import { DonationBillingService } from './donations/donation-billing.service.js';
 import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
+import { RESERVATION_FEE_BILLING } from './reservation-fees/reservation-fee-billing.port.js';
+import { ReservationFeeBillingService } from './reservation-fees/reservation-fee-billing.service.js';
 import { VENUE_BOOKING_BILLING } from './venue-billing/venue-booking-billing.port.js';
 import { VenueBookingBillingService } from './venue-billing/venue-booking-billing.service.js';
 import { VenueBookingPaymentAnnouncer } from './venue-billing/venue-booking-payment.announcer.js';
@@ -389,6 +391,9 @@ export class CommerceModule {
         // TASK-241d · `EVT-22`: an organizer's court prepayment.
         VenueBookingBillingService,
         { provide: VENUE_BOOKING_BILLING, useExisting: VenueBookingBillingService },
+        // TASK-330 · `RST-8`: a no-show or late-cancellation fee, and the venue's share of it.
+        ReservationFeeBillingService,
+        { provide: RESERVATION_FEE_BILLING, useExisting: ReservationFeeBillingService },
         VenueBookingPaymentAnnouncer,
         // TASK-244c · `TRN-5`: a player's share of a paid tournament entry.
         TournamentEntryBillingService,
@@ -520,6 +525,8 @@ export class CommerceModule {
         // P103b: what `modules/rsvp` takes and refunds donations through.
         DONATION_BILLING,
         VENUE_BOOKING_BILLING,
+        // TASK-330: what `modules/restaurant` charges a reservation fee through.
+        RESERVATION_FEE_BILLING,
         // TASK-244c: what `modules/tournament` takes and refunds entry fees through.
         TOURNAMENT_ENTRY_BILLING,
         // q1033: what `modules/rsvp` refunds a ticket order through.

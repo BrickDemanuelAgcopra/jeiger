@@ -15,12 +15,14 @@ import {
   GUEST_REQUESTS_MAX,
   KIOSK_LANGUAGES_MAX,
   RESERVATION_CARD_RULES,
+  RESERVATION_FEE_DECISIONS,
   RESERVATION_HOST_ACTIONS,
   RESERVATION_STATUSES,
   WAITLIST_HOST_ACTIONS,
   WAITLIST_STATUSES,
   type BookingLinkSource,
   type ReservationCardRule,
+  type ReservationFeeDecisionKind,
   type ReservationHostActionName,
   type ReservationStatus,
   type WaitlistHostActionName,
@@ -33,13 +35,14 @@ import {
   IsArray,
   IsBoolean,
   IsEmail,
+  IsISO8601,
   IsIn,
   IsInt,
-  IsISO8601,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Length,
   Matches,
   Max,
   MaxLength,
@@ -678,4 +681,25 @@ export class KioskCheckInDto {
   @IsString({ each: true })
   @Matches(/^[a-z][a-z0-9_]{1,31}$/u, { each: true })
   requests?: string[];
+}
+
+/** TASK-330 · `POST /businesses/:id/reservations/:reservationId/fee`. */
+export class ReservationFeeDecisionDto {
+  @ApiProperty({ enum: RESERVATION_FEE_DECISIONS })
+  @IsIn(RESERVATION_FEE_DECISIONS)
+  decision!: ReservationFeeDecisionKind;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description: 'For `charge`: how much, in minor units. Omitted, the whole fee due.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  amountMinor?: number;
+
+  @ApiProperty({ minLength: 3, maxLength: 500, description: 'Why. Required for a waiver too.' })
+  @IsString()
+  @Length(3, 500)
+  reason!: string;
 }

@@ -11,7 +11,7 @@
  * the screen cannot offer a change that 409s or hide a cancel that would have
  * worked. Whether cancelling *now* is late is `cancellationCharge` against the
  * policy **fixed on this row** at confirmation, the same function the API
- * uses; a late cancellation's fee is recorded, never charged (q537), and the
+ * uses; a late cancellation's fee is the venue's to charge or waive (`RST-8`), and the
  * screen says so. Cancelling is confirmed first because it gives the table
  * back and cannot be undone.
  */
@@ -101,7 +101,12 @@ function Details({ booking }: { readonly booking: Reservation }): React.JSX.Elem
       : [['Your requests', booking.specialRequests] as const]),
     // Held, never charged — and `cardHeld` is all this app has ever seen of it.
     ...(booking.cardHeld
-      ? [['Card', 'On file with the restaurant. Nothing has been charged.'] as const]
+      ? [
+          [
+            'Card',
+            'Held with this booking. It is charged only if you cancel late or do not arrive, and only if the restaurant decides to.',
+          ] as const,
+        ]
       : []),
   ];
 
@@ -128,7 +133,7 @@ function Details({ booking }: { readonly booking: Reservation }): React.JSX.Elem
         ))}
         {booking.feeDueMinor > 0 && booking.feeCurrency !== null ? (
           <Text style={theme.type.bodySm} testID="reservation-fee">
-            {`${formatMoney(booking.feeDueMinor, booking.feeCurrency)} has been recorded against this booking under the restaurant’s policy. JEIGER has not charged it.`}
+            {`${formatMoney(booking.feeDueMinor, booking.feeCurrency)} is owed on this booking under the restaurant’s policy. The restaurant may charge it to the card you held the table with, or waive it.`}
           </Text>
         ) : null}
       </View>
@@ -264,7 +269,7 @@ function Actions({
           <View style={{ gap: theme.space[2] }}>
             <Text style={theme.type.bodySm} testID="cancel-warning">
               {late
-                ? 'Cancelling now is outside this restaurant’s free window, so its late-cancellation terms will be recorded against the booking. JEIGER will not charge you.'
+                ? 'Cancelling now is outside this restaurant’s free window. Under its policy a late-cancellation fee applies, and the restaurant may charge it to the card you held the table with.'
                 : 'Cancelling now is free.'}
             </Text>
             <View style={{ flexDirection: 'row', gap: theme.space[2] }}>

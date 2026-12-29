@@ -24,6 +24,8 @@ export const RESTAURANT_CONSOLES = {
       'reservation.max_party_size',
       'reservation.reminder_offsets_minutes',
       'reservation.no_show_grace_minutes',
+      // TASK-330 · how long a venue may charge or waive a no-show fee; unset, no fee can be decided.
+      'reservation.fee_charge_rules',
       'reservation.partner_providers',
       'reservation.sweep_cron',
     ],

@@ -3,5 +3,6 @@
   - Nothing is charged without a person's action, and nothing after the window.
   - The venue receives the amount less the `fee_schedule` fee; a waived fee moves no money.
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
+- **Decided while building:** the window and the platform's rate both ship unset, so no fee can be charged until the owner sets `reservation.fee_charge_rules` and writes a `reservation_fee` row; the charge names the held card, never the guest's default; the venue must have a payable account first; a waiver needs none of those. The guest-facing copy that said "JEIGER will not charge you" was corrected on web and phone. **Not built:** a refund of a charged fee from this screen (the finance desk's refund works on the ledger row), a Playwright spec, and a webhook hook for a pending charge (it is settled on the next read).
 
 Part: Part K

@@ -1806,6 +1806,55 @@
     }
   },
   "reservations": {
+    "fee": {
+      "title": "Cargo de la reserva",
+      "subtitle": "Lo que tu política dice que debe este cliente, y tu decisión al respecto.",
+      "back": "Volver a reservas",
+      "owed": "Lo que se debe",
+      "due": "Cargo según tu política",
+      "card": "Tarjeta",
+      "cardHeld": "El cliente garantizó la mesa con una tarjeta",
+      "cardNone": "Esta reserva no tiene tarjeta",
+      "decideBy": "Decidir antes del",
+      "decide": "Tu decisión",
+      "decideHint": "No se cobra nada a menos que tú lo elijas. Tu nombre y tu motivo quedan registrados.",
+      "decision": "Qué hacer",
+      "charge": "Cobrar el cargo",
+      "waive": "Perdonar el cargo",
+      "amount": "Importe a cobrar (opcional)",
+      "amountHint": "Déjalo vacío para cobrar los {due} completos. Escribe menos para cobrar una parte.",
+      "reason": "Motivo",
+      "reasonHint": "Unas palabras. El cliente puede preguntar, y nosotros también.",
+      "noCard": "Este cliente no garantizó la mesa con una tarjeta, así que el cargo solo se puede perdonar.",
+      "chargeConfirm": "Cobrar a la tarjeta del cliente",
+      "waiveConfirm": "Perdonar el cargo",
+      "record": "Lo que se decidió",
+      "shareSent": "JEIGER se quedó con {fee}. Se enviaron {net} a tu cuenta de pagos.",
+      "shareWaiting": "JEIGER se queda con {fee}. Tus {net} van de camino a tu cuenta de pagos.",
+      "failedHint": "No se cobró a la tarjeta. Puedes decidir de nuevo.",
+      "statuses": {
+        "succeeded": "Cobrado",
+        "pending": "Esperando al banco",
+        "failed": "Tarjeta no cobrada",
+        "waived": "Perdonado"
+      },
+      "done": {
+        "charged": "Se cobró a la tarjeta.",
+        "declined": "No se pudo cobrar a la tarjeta. No se tomó nada; puedes decidir de nuevo.",
+        "pending": "El banco aún no ha respondido. Esta página mostrará el resultado.",
+        "waived": "Se perdonó el cargo. No se cobró nada."
+      },
+      "refusals": {
+        "nothing_due": "Esta reserva no tiene ningún cargo que decidir.",
+        "not_open": "Aquí todavía no se pueden cobrar cargos de reserva.",
+        "window_closed": "Ha pasado el plazo para cobrar o perdonar este cargo.",
+        "already_decided": "Este cargo ya está decidido.",
+        "too_much": "Eso es más de lo que permite tu política.",
+        "no_card": "El cliente no garantizó esta mesa con una tarjeta, así que no hay nada que cobrar.",
+        "not_priced": "Aquí todavía no se pueden cobrar cargos de reserva.",
+        "venue_not_payable": "Configura los pagos en Facturación antes de cobrar un cargo."
+      }
+    },
     "title": "Reservas",
     "subtitle": "El libro, la cola en la puerta y las condiciones con las que se reserva.",
     "tabs": {
@@ -1865,7 +1914,8 @@
       "hostNote": "Nota: {text}",
       "guestRequests": "Ha pedido: {list}",
       "history": "Historial aquí: {visits, plural, one {# visita} other {# visitas}}, {noShows, plural, one {# ausencia} other {# ausencias}}, {lateCancels, plural, one {# cancelación tardía} other {# cancelaciones tardías}}",
-      "feeRecorded": "{amount} anotado según tu política. JEIGER no lo cobra."
+      "feeRecorded": "Se deben {amount} según tu política.",
+      "feeDecide": "Decidir el cargo"
     },
     "actions": {
       "arrive": "Ha llegado",

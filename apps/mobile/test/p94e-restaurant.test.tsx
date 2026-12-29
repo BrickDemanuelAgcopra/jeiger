@@ -471,7 +471,9 @@ describe('my booking', () => {
     await draw(<ReservationScreen />);
     await waitFor(() => expect(screen.getByTestId('cancel-open')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('cancel-open'));
-    expect(screen.getByTestId('cancel-warning')).toHaveTextContent(/JEIGER will not charge you/u);
+    expect(screen.getByTestId('cancel-warning')).toHaveTextContent(
+      /the restaurant may charge it to the card/u,
+    );
   });
 });
 

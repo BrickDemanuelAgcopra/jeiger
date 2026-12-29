@@ -99,6 +99,8 @@ export const TRANSACTION_TYPES = [
   'dues',
   /** `RSVP-5` a gift to a fundraising campaign. P103b. */
   'donation',
+  /** `RST-8` a no-show or late-cancellation fee a venue charged a guest. TASK-330. */
+  'reservation_fee',
   /** `EVT-4` venue deposit / booking. P44. */
   'venue_booking',
   /** `ADS-1` campaign spend. P79. */

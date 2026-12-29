@@ -125,6 +125,12 @@ export const FEE_STREAMS = [
    * names it, so it ships with no row and charges nothing until one is written.
    */
   'donation_fee',
+  /**
+   * `RST-8` · TASK-330. The platform's share of a no-show or late-cancellation
+   * fee a venue's staff chose to charge (PRD §12 q1518). The rate is the
+   * owner's: it ships with no row, and with no row no fee can be charged.
+   */
+  'reservation_fee',
   /** `MON-2` "transaction commissions (venue bookings…)"; `EVT-4`. P44. */
   'commission_venue_booking',
   /** `MON-2` "transaction commissions (… gifts …)"; `HOME-5`. P76. */

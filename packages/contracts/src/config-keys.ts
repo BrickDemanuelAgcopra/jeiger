@@ -70,6 +70,7 @@ import { MessageReviewRulesSchema } from './chat-safety.js';
 import { GifProviderSchema, GifRatingSchema } from './messaging.js';
 import { CountryCodeSchema, CurrencyCodeSchema, IdSchema } from './primitives.js';
 import { QaLimitsSchema, QaRagGroundingSchema } from './qa.js';
+import { ReservationFeeRulesSchema } from './reservation-fees.js';
 import {
   DEFAULT_RESERVATION_BOOKING_RULES,
   ReservationBookingRulesSchema,
@@ -4785,6 +4786,17 @@ const restaurantKeys = [
       'Feature map §22 ("reminders"), §32; PRD RST-1 — ADR-089 working default (PRD §12 q533)',
     description:
       'Minutes before a reservation its guest is reminded; one reminder per offset. Empty sends none.',
+  }),
+  define({
+    key: 'reservation.fee_charge_rules',
+    schema: ReservationFeeRulesSchema,
+    // No default (PRD §12 q1518): how long a venue has to charge a guest is a
+    // number that decides against a person, and no document states it. Unset,
+    // no no-show or late-cancellation fee can be charged or waived.
+    scope: 'region',
+    source: 'PRD RST-8, §12 q1518 ("inside a configured number of days"); TASK-330',
+    description:
+      'How many days after a no-show or a late cancellation a venue may still charge or waive the fee its policy fixed. Unset, no fee can be decided.',
   }),
   define({
     key: 'reservation.no_show_grace_minutes',

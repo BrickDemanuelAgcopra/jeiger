@@ -1806,6 +1806,55 @@
     }
   },
   "reservations": {
+    "fee": {
+      "title": "Reservation fee",
+      "subtitle": "What your policy says this guest owes, and your decision about it.",
+      "back": "Back to reservations",
+      "owed": "What is owed",
+      "due": "Fee under your policy",
+      "card": "Card",
+      "cardHeld": "The guest held the table with a card",
+      "cardNone": "No card on this booking",
+      "decideBy": "Decide by",
+      "decide": "Your decision",
+      "decideHint": "Nothing is charged unless you choose to. Your name and your reason are recorded.",
+      "decision": "What to do",
+      "charge": "Charge the fee",
+      "waive": "Waive the fee",
+      "amount": "Amount to charge (optional)",
+      "amountHint": "Leave empty to charge the whole {due}. Enter less to charge part of it.",
+      "reason": "Why",
+      "reasonHint": "A few words. The guest may ask, and so may we.",
+      "noCard": "This guest did not hold the table with a card, so the fee can only be waived.",
+      "chargeConfirm": "Charge the guest’s card",
+      "waiveConfirm": "Waive the fee",
+      "record": "What was decided",
+      "shareSent": "JEIGER kept {fee}. {net} was sent to your payout account.",
+      "shareWaiting": "JEIGER keeps {fee}. Your {net} is on its way to your payout account.",
+      "failedHint": "The card was not charged. You can decide again.",
+      "statuses": {
+        "succeeded": "Charged",
+        "pending": "Waiting for the bank",
+        "failed": "Card not charged",
+        "waived": "Waived"
+      },
+      "done": {
+        "charged": "The card was charged.",
+        "declined": "The card could not be charged. Nothing was taken; you can decide again.",
+        "pending": "The bank has not answered yet. This page will show the result.",
+        "waived": "The fee was waived. Nothing was charged."
+      },
+      "refusals": {
+        "nothing_due": "This reservation has no fee to decide.",
+        "not_open": "Reservation fees cannot be charged here yet.",
+        "window_closed": "The time to charge or waive this fee has passed.",
+        "already_decided": "This fee has been decided.",
+        "too_much": "That is more than your policy allows.",
+        "no_card": "The guest did not hold this table with a card, so there is nothing to charge.",
+        "not_priced": "Reservation fees cannot be charged here yet.",
+        "venue_not_payable": "Set up payouts in Billing before charging a fee."
+      }
+    },
     "title": "Reservations",
     "subtitle": "The book, the line at the door, and the terms guests book on.",
     "tabs": {
@@ -1865,7 +1914,8 @@
       "hostNote": "Note: {text}",
       "guestRequests": "Asked for: {list}",
       "history": "Here before: {visits, plural, one {# visit} other {# visits}}, {noShows, plural, one {# no-show} other {# no-shows}}, {lateCancels, plural, one {# late cancellation} other {# late cancellations}}",
-      "feeRecorded": "{amount} recorded under your policy. JEIGER does not charge it."
+      "feeRecorded": "{amount} owed under your policy.",
+      "feeDecide": "Decide the fee"
     },
     "actions": {
       "arrive": "Arrived",

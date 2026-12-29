@@ -77,6 +77,9 @@ import { ReservationAvailabilityService } from './reservations/reservation-avail
 import { ReservationInventoryService } from './reservations/reservation-inventory.service.js';
 import { ReservationPartnerRegistry } from './reservations/reservation-partners.js';
 import { ReservationSettingsService } from './reservations/reservation-settings.service.js';
+import { BusinessReservationFeesController } from './business-reservation-fees.controller.js';
+import { ReservationFeeService } from './reservation-fees/reservation-fee.service.js';
+import { ReservationFeeStore } from './reservation-fees/reservation-fee.store.js';
 import { ReservationService } from './reservations/reservation.service.js';
 import { SurveyAnalyser } from './surveys/survey-analyser.service.js';
 import { SurveyStore } from './surveys/survey.store.js';
@@ -239,6 +242,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     MeWaitlistController,
     WaitlistStatusController,
     BusinessReservationsController,
+    // TASK-330 · `RST-8`: deciding the fee a reservation's policy fixed.
+    BusinessReservationFeesController,
     BusinessWaitlistController,
     BusinessKiosksController,
     KioskController,
@@ -276,6 +281,9 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     ReservationSettingsService,
     ReservationAvailabilityService,
     ReservationService,
+    // TASK-330 · `RST-8`: a no-show or late-cancellation fee, charged by a person.
+    ReservationFeeStore,
+    ReservationFeeService,
     WaitEstimator,
     WaitlistService,
     KioskService,

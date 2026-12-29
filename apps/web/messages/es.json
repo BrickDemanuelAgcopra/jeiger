@@ -4722,7 +4722,7 @@
       "holdGone": "Esta retención ha caducado.",
       "policyNone": "Se puede cancelar gratis en cualquier momento.",
       "policyFree": "Cancelación gratuita hasta {minutes} minutos antes.",
-      "policyCard": "Cancelación gratuita hasta {minutes} minutos antes. Este restaurante pide tarjeta en algunas reservas."
+      "policyCard": "Cancelación gratuita hasta {minutes} minutos antes. Este restaurante pide tarjeta en algunas reservas, y puede cobrarle un cargo si cancelas tarde o no te presentas."
     },
     "waitlist": {
       "title": "Apuntarse a la lista",
@@ -4786,8 +4786,8 @@
       "area": "Dónde te sentarás",
       "requests": "Tus peticiones",
       "card": "Tarjeta",
-      "cardHeld": "Registrada en el restaurante. No se ha cobrado nada.",
-      "feeRecorded": "Se han anotado {amount} en esta reserva según la política del restaurante. JEIGER no lo ha cobrado.",
+      "cardHeld": "Garantiza esta reserva. Solo se cobra si cancelas tarde o no te presentas, y solo si el restaurante lo decide.",
+      "feeRecorded": "Se deben {amount} por esta reserva según la política del restaurante. El restaurante puede cobrarlos a la tarjeta con la que garantizaste la mesa, o perdonarlos.",
       "change": "Guardar el cambio",
       "changing": "Guardando…",
       "changeOpen": "Cambiar esta reserva",
@@ -4795,7 +4795,7 @@
       "cancel": "Cancelar esta reserva",
       "cancelling": "Cancelando…",
       "cancelWarnFree": "Cancelar ahora es gratis.",
-      "cancelWarnFee": "Cancelar ahora queda fuera del margen gratuito de este restaurante, así que se anotarán sus condiciones de cancelación tardía en la reserva. JEIGER no te cobrará.",
+      "cancelWarnFee": "Cancelar ahora queda fuera del margen gratuito de este restaurante. Según su política se aplica un cargo por cancelación tardía, y el restaurante puede cobrarlo a la tarjeta con la que garantizaste la mesa.",
       "settled": "No queda nada por hacer con esta reserva."
     },
     "link": {

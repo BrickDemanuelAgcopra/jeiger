@@ -35,9 +35,12 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import type { Route } from 'next';
 import {
   BookingLinkWriteSchema,
   instantOfZoned,
+  ReservationFeeViewSchema,
   type BookingLink,
   type BusinessReservation,
   type ReservationArea,
@@ -46,11 +49,14 @@ import {
   type ReservationShift,
 } from '@jeiger/contracts';
 
+import { z } from 'zod';
+
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { parseAreas, parseHostBooking, parseSettings, parseShifts } from '@/lib/reservation-form';
+import { readFeeDecisionForm, reservationFeePath } from '@/lib/reservation-fee-form';
 import { businessPath } from '@/lib/routes';
-import { apiFetch } from '@/lib/server/api-client';
+import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { apiFailure } from '@/lib/server/api-failure';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 
@@ -396,4 +402,100 @@ function instantOf(date: string, time: string, timezone: string): Date | undefin
   } catch {
     return undefined;
   }
+}
+
+/* --------------------------------------------- TASK-330 · a reservation's fee */
+
+/**
+ * Charge a no-show or late-cancellation fee in full or in part, or waive it
+ * (`POST …/reservations/:id/fee`, `permission.reservation.manage`).
+ *
+ * The fee is re-read from the API before the form is judged, so the amount box
+ * is read in the fee's own currency and capped at what the policy fixed —
+ * never at a figure the browser sent. The API judges again under its lock.
+ * Lands on the same page with what happened in the address, because the form
+ * that made the decision is gone once it stands.
+ */
+export async function chargeReservationFee(
+  _previous: Write<never> | undefined,
+  form: FormData,
+): Promise<Write<never>> {
+  return decideFee(form, 'charge');
+}
+
+/** The other answer, its own action: a waiver moves no money and names no amount. */
+export async function waiveReservationFee(
+  _previous: Write<never> | undefined,
+  form: FormData,
+): Promise<Write<never>> {
+  return decideFee(form, 'waive');
+}
+
+async function decideFee(form: FormData, decision: 'charge' | 'waive'): Promise<Write<never>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const reservationId = String(form.get('reservationId') ?? '');
+  const allowed = await authorise(form, businessId, MANAGE);
+  if (!allowed.ok) return allowed;
+  if (!z.uuid().safeParse(reservationId).success) {
+    return failure('That reservation could not be found.', { code: 'not_found' });
+  }
+
+  const path = `${base(businessId)}/${encodeURIComponent(reservationId)}/fee`;
+  let outcome: 'charged' | 'declined' | 'pending' | 'waived';
+  try {
+    const current = ReservationFeeViewSchema.parse(
+      await apiFetch<unknown>({
+        path,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    if (current.currency === null || current.dueMinor <= 0) {
+      return failure('This reservation has no fee to decide.', { code: 'fee_nothing_due' });
+    }
+    const read = readFeeDecisionForm(form, decision, {
+      dueMinor: current.dueMinor,
+      currency: current.currency,
+    });
+    if (!read.ok) {
+      return failure('Check the decision.', {
+        code: 'validation_failed',
+        fieldErrors: read.fieldErrors,
+      });
+    }
+    const after = ReservationFeeViewSchema.parse(
+      await call<unknown>(allowed.auth.token, { method: 'POST', path, body: read.input }),
+    );
+    const made = after.decisions[0];
+    outcome =
+      made === undefined || made.status === 'waived'
+        ? 'waived'
+        : made.status === 'succeeded'
+          ? 'charged'
+          : made.status === 'pending'
+            ? 'pending'
+            : 'declined';
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const refusal = error.envelope.details?.['refusal'];
+      if (typeof refusal === 'string') {
+        return failure(error.envelope.message, { code: `fee_${refusal}` });
+      }
+      // A 5xx arrives with no reason: say what is known, which is that the read decides.
+      if (error.status >= 500) {
+        return failure(
+          'That could not be completed. Open the fee again to see whether anything was charged.',
+          {
+            code: 'unavailable',
+          },
+        );
+      }
+    }
+    return apiFailure(error);
+  }
+
+  revalidateSection(businessId);
+  const page = reservationFeePath(businessId, reservationId);
+  revalidatePath(page);
+  redirect(`${page}?done=${outcome}` as Route);
 }

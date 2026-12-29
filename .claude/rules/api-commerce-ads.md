@@ -538,3 +538,16 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   the listing on the context (`listingId`) — the plan holder is for a caller acting for a subject and waits
   on its switch, while a page asking about itself acts for nobody. Forgetting it means a per-listing add-on
   is honoured on the dashboard's routes and ignored on the page it was bought for.
+- **A fee a person decides, charged to the card it was agreed beside (`commerce/reservation-fees`,
+  `restaurant/reservation-fees`, TASK-330).** When a policy fixed an amount long ago and a person now chooses
+  whether to take it, the decision is its own row (who, what, why) with **one standing answer per subject**
+  by a partial unique index over the statuses that stand (`succeeded`, `pending`, `waived`) — a `failed`
+  charge is kept and leaves the subject open. Judge with one pure contracts function for the read and the
+  write, price and check the payee **before** the lock, write the decision and its audit row, commit, and
+  only then touch the card; key the charge and the transfer by the decision's id. Charge **the card the
+  terms were shown beside** (`PlatformChargeRequest.savedMethodId`), never the payer's default: a card since
+  removed is `no_method`, recorded as a failure. A new stream follows `DonationFeeStream` exactly (catalogue,
+  `SALE_TRANSACTION_TYPES`, `STREAM_PAYER_AUDIENCES`, `FEE_STREAM_CATALOGUE`, CHECK migration, snapshot) and
+  needs **no** webhook wiring when an off-session charge is settled on the next read. Ship both the window
+  and the rate unset. And grep the consumer copy for the promise the feature breaks ("will not charge
+  you") on **every** client, the phone included.

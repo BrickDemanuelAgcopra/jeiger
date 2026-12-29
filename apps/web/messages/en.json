@@ -4722,7 +4722,7 @@
       "holdGone": "This hold has run out.",
       "policyNone": "Free to cancel at any time.",
       "policyFree": "Free to cancel up to {minutes} minutes before.",
-      "policyCard": "Free to cancel up to {minutes} minutes before. This restaurant asks for a card on some bookings."
+      "policyCard": "Free to cancel up to {minutes} minutes before. This restaurant asks for a card on some bookings, and may charge it a fee if you cancel late or do not arrive."
     },
     "waitlist": {
       "title": "Join the waitlist",
@@ -4786,8 +4786,8 @@
       "area": "Where you will sit",
       "requests": "Your requests",
       "card": "Card",
-      "cardHeld": "On file with the restaurant. Nothing has been charged.",
-      "feeRecorded": "{amount} has been recorded against this booking under the restaurant's policy. JEIGER has not charged it.",
+      "cardHeld": "Held with this booking. It is charged only if you cancel late or do not arrive, and only if the restaurant decides to.",
+      "feeRecorded": "{amount} is owed on this booking under the restaurant's policy. The restaurant may charge it to the card you held the table with, or waive it.",
       "change": "Save the change",
       "changing": "Saving…",
       "changeOpen": "Change this booking",
@@ -4795,7 +4795,7 @@
       "cancel": "Cancel this booking",
       "cancelling": "Cancelling…",
       "cancelWarnFree": "Cancelling now is free.",
-      "cancelWarnFee": "Cancelling now is outside this restaurant's free window, so its late-cancellation terms will be recorded against the booking. JEIGER will not charge you.",
+      "cancelWarnFee": "Cancelling now is outside this restaurant's free window. Under its policy a late-cancellation fee applies, and the restaurant may charge it to the card you held the table with.",
       "settled": "There is nothing left to do with this booking."
     },
     "link": {

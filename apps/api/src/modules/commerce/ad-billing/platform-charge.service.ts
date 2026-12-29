@@ -69,6 +69,12 @@ export interface PlatformChargeRequest {
     | undefined;
   /** The ledger surface of an on-session charge; `dashboard` when omitted. */
   readonly surface?: 'dashboard' | 'checkout' | undefined;
+  /**
+   * TASK-330 · `chargeSaved` only: the payer's own saved method to charge (its
+   * JEIGER id), instead of their default. For a charge whose terms were shown
+   * beside one card.
+   */
+  readonly savedMethodId?: string | undefined;
 }
 
 export interface PlatformChargeOutcome {
@@ -130,7 +136,12 @@ export class PlatformChargeService {
     } catch {
       return { status: 'failed', transactionId: null, code: 'payments_frozen' };
     }
-    const method = await this.billing.defaultMethodProviderId(request.payerUserId);
+    // TASK-330 · a seller that agreed its terms against one card charges that
+    // card and no other: a card since removed is "no method", never the default.
+    const method =
+      request.savedMethodId === undefined
+        ? await this.billing.defaultMethodProviderId(request.payerUserId)
+        : await this.billing.providerIdFor(request.payerUserId, request.savedMethodId);
     if (method === null) return { status: 'no_method', transactionId: null };
 
     let transaction: Transaction;

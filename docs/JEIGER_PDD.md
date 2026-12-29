@@ -1788,8 +1788,21 @@ Each task below extends this section with what it built; the rules here are the 
   (`business.license_expiring`) — each once, keyed by the verification, and not for a licence a later approval
   already covers. `GET /businesses/:id/licence` (public) answers what stands behind the badge, and the review
   queue reads the fields beside the number.
-- **Reservation fees (`RST-8`).** A charge is a `transactions` row on its own stream, then a Connect transfer of
-  the amount less the platform fee — the platform-charge-then-transfer model gifts and tickets use.
+- **Reservation fees (`RST-8`; built by TASK-330, answering q537).** A reservation has recorded what its
+  policy says is owed since TASK-081a; now a person holding `permission.reservation.manage` decides it once at
+  `POST /businesses/:id/reservations/:reservationId/fee`: charge it in full, in part, or waive it, with a
+  reason. `reservationFeeRefusal` is the one rule for the read and the write: nothing due, already decided,
+  no window (`reservation.fee_charge_rules`, **no default**), window closed, more than the policy fixed, no
+  held card. A charge is also refused with no `fee_schedule` row on the new `reservation_fee` stream (the
+  rate is the owner's) and for a venue with no payable account. The decision row
+  (`reservation_fee_charges`, one standing answer per reservation by a partial unique index) and its
+  `admin_audit` entry commit **before** money moves; then `RESERVATION_FEE_BILLING.charge` takes it off
+  session from **the card the table was held with** (`savedMethodId`, never the payer's default), and on
+  success `payOut` records a `payout` row and transfers the amount less the platform's share to the venue's
+  Connect account. Every money call is keyed by the decision. A declined card leaves a `failed` row and the
+  fee open; a charge the bank has not answered, and a share that could not be sent, are settled on the next
+  read. Nothing charges a guest on its own. The guest-facing sentences on web and phone now say the venue
+  may charge the fee to the held card, before a card is entered and on the booking.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

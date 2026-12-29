@@ -55,7 +55,11 @@ export const SLOT_PERIOD_LABEL = {
   evening: 'Evening',
 } as const satisfies Record<SlotPeriod, string>;
 
-/** The restaurant's terms, in one sentence. Every fee is recorded, never charged (q537). */
+/**
+ * The restaurant's terms, in one sentence. Since TASK-330 (`RST-8`) a venue
+ * may charge the fee its policy fixed to the held card, so the sentence says so
+ * before a card is entered.
+ */
 export function policySentence(policy: CancellationPolicy): string {
   if (policy.freeCancelMinutes === 0 && policy.cardRequired === 'never') {
     return 'Free to cancel at any time.';
@@ -63,7 +67,7 @@ export function policySentence(policy: CancellationPolicy): string {
   const free = `Free to cancel up to ${String(policy.freeCancelMinutes)} minutes before.`;
   return policy.cardRequired === 'never'
     ? free
-    : `${free} This restaurant asks for a card on some bookings.`;
+    : `${free} This restaurant asks for a card on some bookings, and may charge it a fee if you cancel late or do not arrive.`;
 }
 
 /** "2 people". */

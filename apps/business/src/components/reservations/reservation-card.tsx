@@ -23,11 +23,14 @@
  * answers exactly that, scoped, and this renders it without arithmetic.
  */
 
+import Link from 'next/link';
+import type { Route } from 'next';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Badge, type BadgeProps } from '@jeiger/ui';
 import type { BusinessReservation, ReservationStatus } from '@jeiger/contracts';
 
 import { keyLabel } from '@/lib/floor';
+import { reservationFeePath } from '@/lib/reservation-fee-form';
 
 /** The tone each status carries. Total, so a new status must state one. */
 const TONES = {
@@ -154,7 +157,16 @@ export async function ReservationCard({
               style: 'currency',
               currency: booking.feeCurrency,
             }),
-          })}
+          })}{' '}
+          {/* TASK-330 · `RST-8`: a person decides it — charge, part, or waive. */}
+          <Link
+            href={reservationFeePath(booking.businessId, booking.id) as Route}
+            prefetch={false}
+            className="text-link underline underline-offset-2"
+            data-testid="reservation-fee-link"
+          >
+            {t('card.feeDecide')}
+          </Link>
         </p>
       ) : null}
     </article>

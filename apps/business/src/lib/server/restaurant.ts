@@ -39,6 +39,7 @@ import {
   BusinessWaitlistPartySchema,
   KioskSchema,
   ReservationAreaSchema,
+  ReservationFeeViewSchema,
   ReservationSettingsSchema,
   ReservationShiftSchema,
   type BookingLink,
@@ -47,6 +48,7 @@ import {
   type BusinessWaitlistParty,
   type Kiosk,
   type ReservationArea,
+  type ReservationFeeView,
   type ReservationSettings,
   type ReservationShift,
   type ReservationStatus,
@@ -163,6 +165,21 @@ export async function reservation(
 /* ---------------------------------------------------------------- the line */
 
 const WaitlistLineSchema = z.object({ items: z.array(BusinessWaitlistPartySchema) }).strict();
+
+/**
+ * TASK-330 · what a reservation's policy says is owed, whether it can be
+ * decided now, and what has been decided. Parsed with the contracts schema, so
+ * a drifted field reads as unavailable rather than as a wrong amount.
+ */
+export async function reservationFee(
+  businessId: string,
+  reservationId: string,
+): Promise<ReadResult<ReservationFeeView>> {
+  return parsed(
+    `${base(businessId)}/${encodeURIComponent(reservationId)}/fee`,
+    ReservationFeeViewSchema,
+  );
+}
 
 /**
  * The line: everyone waiting or notified, and those who left in the last
