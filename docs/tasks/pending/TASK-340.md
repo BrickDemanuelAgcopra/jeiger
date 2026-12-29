@@ -22,3 +22,5 @@ Part: Part K
   was held back, and what is still owed.
 - Production runs Stripe sandbox keys (q1300), so no reversal has been made against a real account.
 - Not yet checked: a signed-in browser walk on the deployed site.
+
+**Released (2026-12-30):** v0.7.143 (commit 54c623b3; full CI run 52473913694 green; deploy run 52477375235, smoke 29 of 29). On production `GET /admin/finance/recoveries` and `GET /businesses/<id>/earnings` answer 401 signed out. The finance check screens follow in v0.7.144 (commit 5fae7faf; full CI run 52475340170 green).

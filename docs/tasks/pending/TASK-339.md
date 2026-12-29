@@ -20,3 +20,5 @@ Part: Part K
 - Not built: a "paid link" mark (nothing is a paid link today; see PRD §12 q1519), a list of a
   business's ordering referrals and reported orders, and the click-out count on the phone's booking link.
 - Not yet checked: a browser walk on the deployed site.
+
+**Released (2026-12-30):** v0.7.143 (commit 54c623b3; full CI run 52473913694 green; deploy run 52477375235, smoke 29 of 29). On production `POST /businesses/<id>/click-outs` with an invalid body answers 400 (nothing was written), and the two summaries answer 401 signed out.
