@@ -111,6 +111,7 @@ import {
   CLOSED_AD_INVENTORY,
   InvalidClickRulesSchema,
 } from './ads.js';
+import { AdCardRetryDaysSchema } from './ads-invoicing.js';
 import {
   AdsOfflineAttributionRulesSchema,
   DEFAULT_OFFLINE_ATTRIBUTION_RULES,
@@ -4492,6 +4493,16 @@ const adsKeys = [
       'Feature map §39 ("Ad auction & CPC engine"); PRD §12 q508, q1515 — first price is the rule since P79, second price is the owner’s to switch on',
     description:
       'What an auction winner pays: its own bid (first), or the least that still beats the bidder ranked below it, never under the fee row’s minimum nor over the bid (second).',
+  }),
+  define({
+    key: 'ads.card_retry_days',
+    schema: AdCardRetryDaysSchema,
+    default: [],
+    scope: 'global',
+    source:
+      'PRD §12 q516 ("no automatic re-charge of a declined card") — empty keeps that rule; the days are the owner’s to set (q1515)',
+    description:
+      'Days after each declined advertising charge on which the daily run tries the saved card again, in order. Empty: never; the billing member pays the invoice by hand.',
   }),
   define({
     key: 'ads.review_mode',

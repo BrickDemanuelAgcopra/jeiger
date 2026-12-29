@@ -23,6 +23,8 @@
  * gross they are a share of.
  */
 
+import { z } from 'zod';
+import { CurrencyCodeSchema, IdSchema, IsoDateTimeSchema, MinorUnitsSchema } from './primitives.js';
 import {
   apportionByWeight,
   adInvoiceSplit,
@@ -171,4 +173,159 @@ export function adChannelInvoiceSplit(input: {
       .toSorted(([a], [b]) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1))
       .map(([market, amount]) => ({ market, amount })),
   };
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Ad credits (TASK-318 · `ADS-4`, PRD §12 q1515; PDD §8.17)
+ * ---------------------------------------------------------------------------
+ *
+ * A credit is advertising given back — for a click that should not have been
+ * charged, an invalid sponsored lead, or goodwill — never cash. It buys back
+ * **auction spend** on the advertiser's next invoice: email placements and
+ * network spend are bought at a stated price and are not what a credit is for.
+ *
+ * The ledger is append-only: a `grant` adds, an `apply` spends on one invoice,
+ * a `void` takes back what is left of a grant made in error. The balance is
+ * their sum per advertiser and currency, and is never negative.
+ */
+
+/** What an entry does to the balance. */
+export const AD_CREDIT_KINDS = ['grant', 'apply', 'void'] as const;
+export type AdCreditKind = (typeof AD_CREDIT_KINDS)[number];
+
+/** Why a credit was granted. `lead` is an invalid sponsored lead (`SVC-2`). */
+export const AD_CREDIT_SOURCES = ['goodwill', 'invalid_clicks', 'lead'] as const;
+export type AdCreditSource = (typeof AD_CREDIT_SOURCES)[number];
+
+/** The balance a list of entries leaves. */
+export function adCreditBalanceOf(
+  entries: readonly { readonly kind: AdCreditKind; readonly amountMinor: number }[],
+): number {
+  let balance = 0;
+  for (const entry of entries) {
+    balance += entry.kind === 'grant' ? entry.amountMinor : -entry.amountMinor;
+  }
+  return balance;
+}
+
+/**
+ * Spend a credit balance on an invoice being raised: at most the balance and
+ * at most the auction part. What is charged is the total it returns, and the
+ * invoice's revenue split is apportioned over that — credited advertising is
+ * not revenue.
+ */
+export function applyAdCredit(
+  total: AdInvoiceTotal,
+  balanceMinor: number,
+): { readonly total: AdInvoiceTotal; readonly creditMinor: number } {
+  if (!Number.isSafeInteger(balanceMinor)) {
+    throw new RangeError(`A credit balance must be a safe integer, got ${String(balanceMinor)}`);
+  }
+  const creditMinor = Math.max(0, Math.min(balanceMinor, total.auctionMinor));
+  if (creditMinor === 0) return { total, creditMinor: 0 };
+  return {
+    total: {
+      ...total,
+      auctionMinor: total.auctionMinor - creditMinor,
+      amountMinor: total.amountMinor - creditMinor,
+    },
+    creditMinor,
+  };
+}
+
+/** Why a grant or a void is refused. */
+export type AdCreditRefusal = 'not_positive' | 'not_a_grant' | 'already_voided' | 'nothing_left';
+
+/**
+ * What voiding a grant may take back: what the balance still holds, up to the
+ * grant's amount. A grant already spent on invoices cannot be clawed back from
+ * them — the invoices are raised — so only what is left goes.
+ */
+export function adCreditVoidable(
+  grant: { readonly kind: AdCreditKind; readonly amountMinor: number },
+  alreadyVoided: boolean,
+  balanceMinor: number,
+): { readonly amountMinor: number } | { readonly refusal: AdCreditRefusal } {
+  if (grant.kind !== 'grant') return { refusal: 'not_a_grant' };
+  if (alreadyVoided) return { refusal: 'already_voided' };
+  const amountMinor = Math.min(grant.amountMinor, Math.max(0, balanceMinor));
+  return amountMinor > 0 ? { amountMinor } : { refusal: 'nothing_left' };
+}
+
+/** One entry of the ledger, as a dashboard or a console reads it. */
+export const AdCreditEntrySchema = z
+  .object({
+    id: IdSchema,
+    kind: z.enum(AD_CREDIT_KINDS),
+    amountMinor: MinorUnitsSchema.positive(),
+    currency: CurrencyCodeSchema,
+    source: z.enum(AD_CREDIT_SOURCES).nullable(),
+    reason: z.string().nullable(),
+    invoiceId: IdSchema.nullable(),
+    grantId: IdSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdCreditEntry = z.infer<typeof AdCreditEntrySchema>;
+
+/** `GET …/ads/credits`: what is left per currency, and the entries newest first. */
+export const AdCreditsSchema = z
+  .object({
+    balances: z.array(
+      z.object({ currency: CurrencyCodeSchema, balanceMinor: MinorUnitsSchema }).strict(),
+    ),
+    entries: z.array(AdCreditEntrySchema),
+  })
+  .strict();
+export type AdCredits = z.infer<typeof AdCreditsSchema>;
+
+/** `POST /admin/ads/advertisers/:businessId/credits`. */
+export const AdCreditGrantSchema = z
+  .object({
+    amountMinor: MinorUnitsSchema.positive(),
+    currency: CurrencyCodeSchema,
+    source: z.enum(AD_CREDIT_SOURCES),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict();
+export type AdCreditGrant = z.infer<typeof AdCreditGrantSchema>;
+
+/** `POST /admin/ads/credits/:creditId/void`. */
+export const AdCreditVoidSchema = z.object({ reason: z.string().trim().min(3).max(500) }).strict();
+export type AdCreditVoid = z.infer<typeof AdCreditVoidSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Retrying a declined card (TASK-318 · PRD §12 q516)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * `ads.card_retry_days` — how many days after each declined charge the daily
+ * run tries the saved card again: `[3, 5]` retries three days after the first
+ * decline and five days after the second, then stops. Empty, the shipped
+ * value, is the rule since P79: no retry, the billing member pays by hand.
+ */
+export const AdCardRetryDaysSchema = z.array(z.int().min(1).max(60)).max(6);
+export type AdCardRetryDays = z.infer<typeof AdCardRetryDaysSchema>;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * When a failed invoice is next charged, or `null` when it is not: the
+ * schedule is spent, or there was no card to charge (`no_method` — a retry
+ * would find none again). `attempts` counts every charge made so far, the one
+ * that just failed included.
+ */
+export function adCardRetryAt(
+  schedule: readonly number[],
+  attempts: number,
+  failedAt: Date,
+  lastError: string | null,
+): Date | null {
+  if (lastError === 'no_method') return null;
+  const days = schedule[attempts - 1];
+  if (attempts < 1 || days === undefined) return null;
+  return new Date(failedAt.getTime() + days * DAY_MS);
 }

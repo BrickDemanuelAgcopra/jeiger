@@ -38,6 +38,7 @@ import {
   AdPromotionPurchaseSchema,
   type AdAdvertiser,
   type AdCampaign,
+  type AdCredits,
   type AdInvoice,
   type AdPromotionPurchaseResult,
   type AdReport,
@@ -61,6 +62,7 @@ import {
 } from './ads.dto.js';
 import { answer } from './ads.errors.js';
 import { toAdvertiser, toCampaign } from './ads.views.js';
+import { AdCreditService } from './billing/ad-credit.service.js';
 import { AdInvoiceService } from './billing/ad-invoice.service.js';
 import { AdSubjectsService } from './campaigns/ad-subjects.service.js';
 import { AdvertiserService } from './campaigns/advertiser.service.js';
@@ -88,7 +90,22 @@ export class BusinessAdsController {
     private readonly stats: AdStatsService,
     @Inject(AD_OPTIMIZER) private readonly optimizer: AdOptimizerPort,
     private readonly subjects: AdSubjectsService,
+    private readonly credits: AdCreditService,
   ) {}
+
+  /* --------------------------------------------------------------- credits */
+
+  @Get('credits')
+  @RequiresPermission(BILLING, SCOPE)
+  @ApiOperation({
+    summary: 'This business’s ad credits (ADS-4).',
+    description:
+      'What is left per currency and every entry. A credit is spent on the auction part of the next invoice; it is never paid out.',
+  })
+  @ApiOkResponse({ description: '`{ balances, entries }`.' })
+  async creditsOf(@Param('businessId', ParseUUIDPipe) businessId: string): Promise<AdCredits> {
+    return this.credits.view(businessId);
+  }
 
   /* ------------------------------------------------------------- targeting */
 

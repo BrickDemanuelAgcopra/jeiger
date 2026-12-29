@@ -3020,6 +3020,17 @@
       "becomeHint": "Makes you the member whose saved card the daily invoice charges.",
       "needsBilling": "Choosing who pays needs {permission}.",
       "payerNeedsMarketing": "Seeing who pays needs {permission}.",
+      "credits": "Ad credits",
+      "creditsHint": "Advertising given back to you. A credit is taken off the auction spend on your next invoice; it is never paid out.",
+      "creditLeft": "Credit left",
+      "creditDay": "Day",
+      "creditWhat": "Entry",
+      "creditReason": "Reason",
+      "creditKinds": {
+        "grant": "Credit granted",
+        "apply": "Spent on an invoice",
+        "void": "Taken back"
+      },
       "invoices": "Invoices",
       "invoicesEmpty": "No advertising invoices yet.",
       "period": "Period",

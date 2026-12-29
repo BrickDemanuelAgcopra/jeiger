@@ -61,6 +61,7 @@ import { AdsDataRightsContributor } from './ads-data-rights.contributor.js';
 import { AdsProcessor, AdsScheduler } from './ads.jobs.js';
 import { AdsEventListener } from './ads.listener.js';
 import { AdsStore } from './ads.store.js';
+import { AdCreditService } from './billing/ad-credit.service.js';
 import { AdInvoiceService } from './billing/ad-invoice.service.js';
 import { BusinessAdsController } from './business-ads.controller.js';
 import { AdPricingService } from './campaigns/ad-pricing.service.js';
@@ -169,6 +170,8 @@ export class AdsModule {
         CampaignService,
         PromotionService,
         AdInvoiceService,
+        // TASK-318 · ad credits: granted, applied by the invoice run, voided.
+        AdCreditService,
         AdStatsService,
         AdCountersService,
         ViewerKeysService,

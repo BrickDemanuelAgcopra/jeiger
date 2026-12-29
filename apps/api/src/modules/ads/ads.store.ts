@@ -12,6 +12,8 @@ import type {
   AdCampaignKind,
   AdCampaignStatus,
   AdInvoiceStatus,
+  AdCreditKind,
+  AdCreditSource,
   AdPackageWrite,
   AdPlacement,
   AdRevenueLine,
@@ -20,6 +22,7 @@ import type {
 import {
   adChannelInvoiceSplit,
   adInvoiceTotalOf,
+  applyAdCredit,
   emailSendMillisOf,
   syndicatedToInvoice,
 } from '@jeiger/contracts';
@@ -33,6 +36,24 @@ import {
   AdPackageRow,
   AdvertiserRow,
 } from './entities/ads.entities.js';
+
+/** One `ad_credits` entry as the store reads it (TASK-318). Amounts arrive as text. */
+export interface AdCreditEntryRow {
+  readonly id: string;
+  readonly businessId: string;
+  readonly currency: string;
+  readonly kind: AdCreditKind;
+  readonly amountMinor: string;
+  readonly source: AdCreditSource | null;
+  readonly reason: string | null;
+  readonly invoiceId: string | null;
+  readonly grantId: string | null;
+  readonly createdAt: Date;
+}
+
+const CREDIT_COLUMNS = `id, business_id AS "businessId", currency, kind,
+  amount_minor::text AS "amountMinor", source, reason, invoice_id AS "invoiceId",
+  grant_id AS "grantId", created_at AS "createdAt"`;
 
 export type NewCampaign = Omit<
   AdCampaignRow,
@@ -782,14 +803,24 @@ export class AdsStore {
       );
       const spendMillis = Number(auction?.spend_millis ?? 0);
       const emailMillis = emailSends.reduce((sum, send) => sum + send.millis, 0);
-      const total = adInvoiceTotalOf({
+      const gross = adInvoiceTotalOf({
         spendMillis,
         emailMillis,
         syndicatedMinor: syndicated.grossMinor,
       });
       // Less than a minor unit so far (a few CPM impressions, a handful of
       // sends): leave everything unclaimed and let it accumulate.
-      if (total.amountMinor === 0) continue;
+      if (gross.amountMinor === 0) continue;
+      // TASK-318 · a credit buys back auction spend before anything is charged.
+      // The balance is read under the credit lock, which a grant and a void take
+      // too, so two runs or a run and a void cannot spend the same credit.
+      // oxlint-disable-next-line no-await-in-loop -- one per currency.
+      await this.lockCredits(manager, businessId);
+      // oxlint-disable-next-line no-await-in-loop
+      const balance = await this.creditBalance(manager, businessId, currency);
+      const { total, creditMinor } = applyAdCredit(gross, balance);
+      // Covered in full: nothing to charge, so it is settled as it is raised.
+      const covered = total.amountMinor === 0;
 
       const claimedDays = new Set(syndicated.lines.map((line) => line.dailyId));
       const dayStrings = [
@@ -811,9 +842,19 @@ export class AdsStore {
         emailMinor: String(total.emailMinor),
         syndicatedMinor: String(total.syndicatedMinor),
         syndicatedShareMinor: String(syndicated.shareMinor),
-        status: 'pending',
+        creditMinor: String(creditMinor),
+        status: covered ? 'paid' : 'pending',
+        ...(covered ? { paidAt: now } : {}),
       });
       const id = (inserted.identifiers[0] as { id: string }).id;
+      if (creditMinor > 0) {
+        // oxlint-disable-next-line no-await-in-loop
+        await manager.query(
+          `INSERT INTO ad_credits (business_id, currency, kind, amount_minor, invoice_id)
+           VALUES ($1, $2, 'apply', $3, $4)`,
+          [businessId, currency, String(creditMinor), id],
+        );
+      }
       if (auction !== undefined) {
         // oxlint-disable-next-line no-await-in-loop
         await manager.query(
@@ -894,6 +935,105 @@ export class AdsStore {
     return invoices;
   }
 
+  /*
+   * ------------------------------------------------------------ ad credits
+   * TASK-318 · `ad_credits` is read and written here by name: an append-only
+   * ledger has no row to load, patch and save.
+   */
+
+  /** Held to the end of the transaction by everything that reads or moves a balance. */
+  async lockCredits(manager: EntityManager, businessId: string): Promise<void> {
+    await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, [
+      `ad-credits:${businessId}`,
+    ]);
+  }
+
+  async creditBalance(
+    manager: EntityManager | undefined,
+    businessId: string,
+    currency: string,
+  ): Promise<number> {
+    const rows = (await (manager ?? this.dataSource.manager).query(
+      `SELECT COALESCE(sum(CASE WHEN kind = 'grant' THEN amount_minor ELSE -amount_minor END), 0)::text AS balance
+         FROM ad_credits WHERE business_id = $1 AND currency = $2`,
+      [businessId, currency],
+    )) as { balance: string }[];
+    return Number(rows[0]?.balance ?? 0);
+  }
+
+  /** Every currency this advertiser holds or held a credit in, with what is left. */
+  async creditBalances(businessId: string): Promise<{ currency: string; balanceMinor: number }[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT currency,
+              sum(CASE WHEN kind = 'grant' THEN amount_minor ELSE -amount_minor END)::text AS balance
+         FROM ad_credits WHERE business_id = $1 GROUP BY currency ORDER BY currency`,
+      [businessId],
+    )) as { currency: string; balance: string }[];
+    return rows.map((row) => ({ currency: row.currency, balanceMinor: Number(row.balance) }));
+  }
+
+  async insertCreditGrant(
+    manager: EntityManager,
+    grant: {
+      readonly businessId: string;
+      readonly currency: string;
+      readonly amountMinor: number;
+      readonly source: AdCreditSource;
+      readonly reason: string;
+    },
+  ): Promise<AdCreditEntryRow> {
+    const rows = (await manager.query(
+      `INSERT INTO ad_credits (business_id, currency, kind, amount_minor, source, reason)
+       VALUES ($1, $2, 'grant', $3, $4, $5)
+       RETURNING ${CREDIT_COLUMNS}`,
+      [grant.businessId, grant.currency, String(grant.amountMinor), grant.source, grant.reason],
+    )) as AdCreditEntryRow[];
+    return rows[0] as AdCreditEntryRow;
+  }
+
+  async insertCreditVoid(
+    manager: EntityManager,
+    entry: {
+      readonly businessId: string;
+      readonly currency: string;
+      readonly amountMinor: number;
+      readonly grantId: string;
+      readonly reason: string;
+    },
+  ): Promise<AdCreditEntryRow> {
+    const rows = (await manager.query(
+      `INSERT INTO ad_credits (business_id, currency, kind, amount_minor, grant_id, reason)
+       VALUES ($1, $2, 'void', $3, $4, $5)
+       RETURNING ${CREDIT_COLUMNS}`,
+      [entry.businessId, entry.currency, String(entry.amountMinor), entry.grantId, entry.reason],
+    )) as AdCreditEntryRow[];
+    return rows[0] as AdCreditEntryRow;
+  }
+
+  async findCredit(manager: EntityManager, id: string): Promise<AdCreditEntryRow | null> {
+    const rows = (await manager.query(`SELECT ${CREDIT_COLUMNS} FROM ad_credits WHERE id = $1`, [
+      id,
+    ])) as AdCreditEntryRow[];
+    return rows[0] ?? null;
+  }
+
+  async creditIsVoided(manager: EntityManager, grantId: string): Promise<boolean> {
+    const rows = (await manager.query(
+      `SELECT 1 FROM ad_credits WHERE kind = 'void' AND grant_id = $1 LIMIT 1`,
+      [grantId],
+    )) as unknown[];
+    return rows.length > 0;
+  }
+
+  /** Newest first. */
+  async listCredits(businessId: string, limit: number): Promise<AdCreditEntryRow[]> {
+    return (await this.dataSource.query(
+      `SELECT ${CREDIT_COLUMNS} FROM ad_credits
+        WHERE business_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`,
+      [businessId, limit],
+    )) as AdCreditEntryRow[];
+  }
+
   /**
    * TASK-092h · paid invoices whose payment landed in `[from, to)`, with their
    * split — raw, because the column is read by this report alone.
@@ -919,6 +1059,18 @@ export class AdsStore {
     return (manager ?? this.dataSource.manager).getRepository(AdInvoiceRow).findOneBy({ id });
   }
 
+  /** TASK-318 · a business's failed invoices whose retry has come due, oldest first. */
+  async invoicesDueForRetry(now: Date, limit: number): Promise<string[]> {
+    const rows = (await this.dataSource.query(
+      `SELECT id FROM ad_invoices
+        WHERE status = 'failed' AND contract_id IS NULL
+          AND next_retry_at IS NOT NULL AND next_retry_at <= $1
+        ORDER BY next_retry_at, id LIMIT $2`,
+      [now, limit],
+    )) as { id: string }[];
+    return rows.map((row) => row.id);
+  }
+
   async lockInvoice(manager: EntityManager, id: string): Promise<AdInvoiceRow | null> {
     return manager
       .getRepository(AdInvoiceRow)
@@ -932,7 +1084,10 @@ export class AdsStore {
     manager: EntityManager,
     id: string,
     patch: Partial<
-      Pick<AdInvoiceRow, 'status' | 'transactionId' | 'attempts' | 'lastError' | 'paidAt'>
+      Pick<
+        AdInvoiceRow,
+        'status' | 'transactionId' | 'attempts' | 'lastError' | 'paidAt' | 'nextRetryAt'
+      >
     >,
   ): Promise<void> {
     await manager.getRepository(AdInvoiceRow).update({ id }, { ...patch, updatedAt: new Date() });

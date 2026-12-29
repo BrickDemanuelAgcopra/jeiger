@@ -37,6 +37,8 @@ function invoice(over: Partial<AdInvoiceRow> = {}): AdInvoiceRow {
   return {
     id: INVOICE,
     businessId: BUSINESS,
+    creditMinor: '0',
+    nextRetryAt: null,
     organizationId: null,
     contractId: null,
     dueAt: null,

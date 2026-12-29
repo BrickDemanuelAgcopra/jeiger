@@ -46,11 +46,13 @@ import { AdsOfflineAttribution1789010200000 } from '../../src/migrations/1789010
 import { AdAudiencesAndCreatives1789010300000 } from '../../src/migrations/1789010300000-AdAudiencesAndCreatives.js';
 import { SyndicatedEmailAds1789011100000 } from '../../src/migrations/1789011100000-SyndicatedEmailAds.js';
 import { AdChannelInvoicing1789011400000 } from '../../src/migrations/1789011400000-AdChannelInvoicing.js';
+import { AdCredits1789018900000 } from '../../src/migrations/1789018900000-AdCredits.js';
 import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
 import { AdsEventListener } from '../../src/modules/ads/ads.listener.js';
 import { AdsStore } from '../../src/modules/ads/ads.store.js';
 import { EnterpriseAdsStore } from '../../src/modules/ads/enterprise/enterprise-ads.store.js';
+import { AdCreditService } from '../../src/modules/ads/billing/ad-credit.service.js';
 import { AdInvoiceService } from '../../src/modules/ads/billing/ad-invoice.service.js';
 import { AdPricingService } from '../../src/modules/ads/campaigns/ad-pricing.service.js';
 import { AdvertiserService } from '../../src/modules/ads/campaigns/advertiser.service.js';
@@ -127,6 +129,7 @@ let campaigns: CampaignService;
 let advertisers: AdvertiserService;
 let promotions: PromotionService;
 let invoices: AdInvoiceService;
+let credits: AdCreditService;
 let stats: AdStatsService;
 let cache: AdCandidateCache;
 let server: AdServer;
@@ -256,6 +259,8 @@ beforeAll(async () => {
     // claims them by line.
     SyndicatedEmailAds1789011100000,
     AdChannelInvoicing1789011400000,
+    // TASK-318 · the credit ledger and the invoice's credit column.
+    AdCredits1789018900000,
   ]) {
     await new Migration().up(runner);
   }
@@ -385,7 +390,15 @@ beforeEach(async () => {
     flags as never,
     adBilling,
   );
-  invoices = new AdInvoiceService(store, announcer, adBilling, new EnterpriseAdsStore(dataSource));
+  invoices = new AdInvoiceService(
+    store,
+    announcer,
+    adBilling,
+    new EnterpriseAdsStore(dataSource),
+    // TASK-318 · `ads.card_retry_days`, which ships empty.
+    config as never,
+  );
+  credits = new AdCreditService(store, audit);
   const counters = new AdCountersService(redis);
   const viewers = new ViewerKeysService(counters);
   stats = new AdStatsService(store, counters);
@@ -638,6 +651,148 @@ describe('billing completed days', () => {
     expect(await invoices.run(BILLED_AT)).toMatchObject({ advertisers: 0, invoices: 0 });
   });
 
+  describe('ad credits (TASK-318)', () => {
+    const goodwill = (amountMinor: number, currency = 'GBP') =>
+      credits.grant(
+        BAKERY,
+        {
+          amountMinor,
+          currency: currency as 'GBP',
+          source: 'goodwill',
+          reason: 'A week of downtime',
+        },
+        ADMIN,
+      );
+    const balanceOf = async (currency = 'GBP') =>
+      (await credits.view(BAKERY)).balances.find((entry) => entry.currency === currency)
+        ?.balanceMinor ?? 0;
+    const storedInvoice = async () =>
+      (
+        (await dataSource.query(
+          `SELECT id, status, amount_minor::int AS amount, credit_minor::int AS credit,
+                  transaction_id, split_json FROM ad_invoices`,
+        )) as {
+          id: string;
+          status: string;
+          amount: number;
+          credit: number;
+          transaction_id: string | null;
+          split_json: { lines: { amount: number }[]; markets: { amount: number }[] };
+        }[]
+      )[0];
+
+    it('spends a credit on the next invoice and charges the card only the rest', async () => {
+      await goodwill(200);
+      await spendYesterday(1_234_567);
+      expect(await invoices.run(BILLED_AT)).toMatchObject({ invoices: 1, failed: 0 });
+
+      const invoice = await storedInvoice();
+      expect(invoice).toMatchObject({ status: 'paid', amount: 1034, credit: 200 });
+      // The revenue split is over what was charged: credited advertising is not revenue.
+      expect(invoice?.split_json.lines.reduce((sum, line) => sum + line.amount, 0)).toBe(1034);
+      expect(invoice?.split_json.markets.reduce((sum, line) => sum + line.amount, 0)).toBe(1034);
+      const [txn] = (await dataSource.query(
+        `SELECT amount::int, status FROM transactions`,
+      )) as Record<string, unknown>[];
+      expect(txn).toEqual({ amount: 1034, status: 'succeeded' });
+
+      const view = await credits.view(BAKERY);
+      expect(view.balances).toEqual([{ currency: 'GBP', balanceMinor: 0 }]);
+      expect(view.entries.map((entry) => [entry.kind, entry.amountMinor, entry.invoiceId])).toEqual(
+        expect.arrayContaining([
+          ['grant', 200, null],
+          ['apply', 200, invoice?.id],
+        ]),
+      );
+    });
+
+    it('settles an invoice a credit covers in full without touching a card', async () => {
+      await goodwill(5_000);
+      await spendYesterday(1_234_567);
+      // Nothing pending to charge, so the run counts no invoice and no failure.
+      expect(await invoices.run(BILLED_AT)).toMatchObject({
+        advertisers: 1,
+        invoices: 0,
+        failed: 0,
+      });
+
+      expect(await storedInvoice()).toMatchObject({
+        status: 'paid',
+        amount: 0,
+        credit: 1234,
+        transaction_id: null,
+      });
+      expect(await dataSource.query(`SELECT 1 FROM transactions`)).toEqual([]);
+      expect(await balanceOf()).toBe(3_766);
+      // The day is claimed: a second run raises nothing and spends nothing more.
+      expect(await invoices.run(BILLED_AT)).toMatchObject({ advertisers: 0, invoices: 0 });
+      expect(await balanceOf()).toBe(3_766);
+    });
+
+    it('never spends a credit held in another currency', async () => {
+      await goodwill(500, 'USD');
+      await spendYesterday(1_234_567);
+      await invoices.run(BILLED_AT);
+      expect(await storedInvoice()).toMatchObject({ amount: 1234, credit: 0 });
+      expect(await balanceOf('USD')).toBe(500);
+    });
+
+    it('voids only what is left of a grant, once, and audits both acts', async () => {
+      const granted = await goodwill(300);
+      await spendYesterday(100_000);
+      await invoices.run(BILLED_AT);
+      expect(await balanceOf()).toBe(200);
+
+      const voided = await credits.void(granted.id, 'Granted twice by mistake', ADMIN);
+      expect(voided).toMatchObject({ kind: 'void', amountMinor: 200, grantId: granted.id });
+      expect(await balanceOf()).toBe(0);
+
+      const again = await credits
+        .void(granted.id, 'And again', ADMIN)
+        .then(() => null)
+        .catch((error: unknown) => error);
+      expect(again).toBeInstanceOf(AdsRejectedError);
+      expect(again).toMatchObject({
+        reason: 'invalid_transition',
+        details: { refusal: 'already_voided' },
+      });
+      // An entry that is not a grant, and an id that is nothing, are refused too.
+      const applied = (await credits.view(BAKERY)).entries.find((entry) => entry.kind === 'apply');
+      await expect(credits.void(applied?.id ?? '', 'Not a grant', ADMIN)).rejects.toMatchObject({
+        details: { refusal: 'not_a_grant' },
+      });
+      await expect(
+        credits.void('79797979-9999-4999-8999-797979797999', 'Nothing', ADMIN),
+      ).rejects.toMatchObject({ reason: 'not_found' });
+
+      const audit = (await dataSource.query(
+        `SELECT action, actor_id FROM admin_audit WHERE action LIKE 'ads.credit.%' ORDER BY action`,
+      )) as { action: string; actor_id: string }[];
+      expect(audit).toEqual([
+        { action: 'ads.credit.grant', actor_id: ADMIN },
+        { action: 'ads.credit.void', actor_id: ADMIN },
+      ]);
+    });
+
+    it('is append-only, and never lets two voids take the same money', async () => {
+      const granted = await goodwill(300);
+      await expect(
+        dataSource.query(`UPDATE ad_credits SET amount_minor = 1 WHERE id = $1`, [granted.id]),
+      ).rejects.toThrow(/append-only/u);
+      await expect(
+        dataSource.query(`DELETE FROM ad_credits WHERE id = $1`, [granted.id]),
+      ).rejects.toThrow(/append-only/u);
+
+      const outcomes = await Promise.allSettled([
+        credits.void(granted.id, 'First press', ADMIN),
+        credits.void(granted.id, 'Second press', ADMIN),
+      ]);
+      expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(1);
+      // Whatever the order, the balance is never driven below zero.
+      expect(await balanceOf()).toBe(0);
+    });
+  });
+
   it('carries spend worth less than a minor unit over until it is worth a charge', async () => {
     const id = await spendYesterday(600);
     expect(await invoices.run(BILLED_AT)).toMatchObject({ invoices: 0 });
@@ -681,6 +836,76 @@ describe('billing completed days', () => {
     expect((await advertisers.view(BAKERY)).row.status).toBe('active');
     cache.invalidate();
     expect((await server.unitsFor(serveRequest())).units).toHaveLength(1);
+  });
+
+  describe('retrying a declined card (TASK-318, q516)', () => {
+    const DAY = 86_400_000;
+    const retryAt = async () =>
+      (
+        (await dataSource.query(`SELECT next_retry_at, attempts, status FROM ad_invoices`)) as {
+          next_retry_at: Date | null;
+          attempts: number;
+          status: string;
+        }[]
+      )[0];
+
+    it('never retries while the schedule is empty, which is how it ships', async () => {
+      await spendYesterday(500_000);
+      stripe.declineNextWith('card_declined');
+      await invoices.run(BILLED_AT);
+      expect(await retryAt()).toMatchObject({ next_retry_at: null, attempts: 1, status: 'failed' });
+      expect(await invoices.retryDue(new Date(BILLED_AT.getTime() + 90 * DAY))).toEqual({
+        retried: 0,
+        failed: 0,
+      });
+    });
+
+    it('charges the card again on the stated day, as a new attempt, and restores the advertiser', async () => {
+      config.values.set('ads.card_retry_days', [2, 4]);
+      await spendYesterday(500_000);
+      stripe.declineNextWith('card_declined');
+      await invoices.run(BILLED_AT);
+      const first = await retryAt();
+      expect(first?.next_retry_at?.getTime()).toBe(BILLED_AT.getTime() + 2 * DAY);
+
+      // Not due yet: nothing is charged.
+      expect(await invoices.retryDue(new Date(BILLED_AT.getTime() + DAY))).toMatchObject({
+        retried: 0,
+      });
+      // Due, and declined again: a second attempt, and the next day from the schedule.
+      const second = new Date(BILLED_AT.getTime() + 2 * DAY);
+      stripe.declineNextWith('card_declined');
+      expect(await invoices.retryDue(second)).toEqual({ retried: 1, failed: 1 });
+      expect(await retryAt()).toMatchObject({ attempts: 2, status: 'failed' });
+      expect((await retryAt())?.next_retry_at?.getTime()).toBe(second.getTime() + 4 * DAY);
+      expect((await advertisers.view(BAKERY)).row.status).toBe('past_due');
+
+      // Due again, and the card works: paid, nothing more scheduled, served again.
+      const third = new Date(second.getTime() + 4 * DAY);
+      expect(await invoices.retryDue(third)).toEqual({ retried: 1, failed: 0 });
+      expect(await retryAt()).toMatchObject({ attempts: 3, status: 'paid', next_retry_at: null });
+      expect((await advertisers.view(BAKERY)).row.status).toBe('active');
+      // Only the last attempt took money.
+      const rows = (await dataSource.query(`SELECT status FROM transactions`)) as {
+        status: string;
+      }[];
+      expect(rows.filter((row) => row.status === 'succeeded')).toHaveLength(1);
+    });
+
+    it('stops when the schedule is spent', async () => {
+      config.values.set('ads.card_retry_days', [1]);
+      await spendYesterday(500_000);
+      stripe.declineNextWith('card_declined');
+      await invoices.run(BILLED_AT);
+      const due = new Date(BILLED_AT.getTime() + DAY);
+      stripe.declineNextWith('card_declined');
+      expect(await invoices.retryDue(due)).toEqual({ retried: 1, failed: 1 });
+      // One retry was all the schedule stated.
+      expect(await retryAt()).toMatchObject({ attempts: 2, next_retry_at: null, status: 'failed' });
+      expect(await invoices.retryDue(new Date(due.getTime() + 30 * DAY))).toMatchObject({
+        retried: 0,
+      });
+    });
   });
 });
 

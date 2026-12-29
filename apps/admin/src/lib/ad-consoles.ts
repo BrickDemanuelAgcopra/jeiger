@@ -40,6 +40,8 @@ export const AD_CONSOLES = {
       'ads.invalid_click_rules',
       'ads.flush_cron',
       'ads.billing_cron',
+      // TASK-318 · the days a declined card is charged again; empty is never (q516).
+      'ads.card_retry_days',
     ],
   },
   /** P101j · ▸ Audiences: how many audiences, how long retargeting remembers, how many variants. */

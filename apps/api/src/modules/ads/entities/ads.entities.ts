@@ -309,6 +309,17 @@ export class AdInvoiceRow {
   @Column({ name: 'fees_minor', type: 'bigint', default: 0 })
   feesMinor!: string;
 
+  /**
+   * TASK-318 · what an ad credit bought back of this invoice's auction spend.
+   * `amountMinor` is already net of it, so it is what is charged.
+   */
+  @Column({ name: 'credit_minor', type: 'bigint', default: 0 })
+  creditMinor!: string;
+
+  /** TASK-318 · when the daily run charges a declined card again (q516); `null` is never. */
+  @Column({ name: 'next_retry_at', type: 'timestamptz', nullable: true })
+  nextRetryAt!: Date | null;
+
   @Column({ name: 'billing_user_id', type: 'uuid', nullable: true })
   billingUserId!: string | null;
 

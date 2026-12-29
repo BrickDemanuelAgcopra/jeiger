@@ -18,6 +18,39 @@
       }
     }
   },
+  "/api/v1/admin/ads/advertisers/{businessId}/credits": {
+    "get": {
+      "operationId": "AdminAdsController_creditsOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "AdminAdsController_grantCredit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:AdminCreditGrantDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/audiences": {
     "get": {
       "operationId": "AdminAdAudiencesController_listAudiences_v1",
@@ -315,6 +348,24 @@
         "path:variantId!:string"
       ],
       "requestBody": "application/json:AdCreativeDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/credits/{creditId}/void": {
+    "post": {
+      "operationId": "AdminAdsController_voidCredit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:creditId!:string"
+      ],
+      "requestBody": "application/json:AdminCreditVoidDto!",
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
@@ -10658,6 +10709,23 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ads/credits": {
+    "get": {
+      "operationId": "BusinessAdsController_creditsOf_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

@@ -38,6 +38,28 @@ import type { Principal } from '../../../src/modules/identity/identity.types.js'
 import { FakeAdsRedis, fakeConfig } from './support/ads-fakes.js';
 
 const BUSINESS = '11111111-1111-4111-8111-111111111111';
+
+/** TASK-318 · the credit service both consoles' controllers ask. */
+const CREDIT_ENTRY = {
+  id: '77777777-7777-4777-8777-777777777777',
+  kind: 'grant',
+  amountMinor: 500,
+  currency: 'GBP',
+  source: 'goodwill',
+  reason: 'A week of downtime',
+  invoiceId: null,
+  grantId: null,
+  createdAt: '2026-12-28T00:00:00.000Z',
+};
+const CREDITS_VIEW = {
+  balances: [{ currency: 'GBP', balanceMinor: 500 }],
+  entries: [CREDIT_ENTRY],
+};
+const credits = {
+  view: vi.fn(async () => CREDITS_VIEW),
+  grant: vi.fn(async () => CREDIT_ENTRY),
+  void: vi.fn(async () => ({ ...CREDIT_ENTRY, kind: 'void' })),
+};
 const USER = '22222222-2222-4222-8222-222222222222';
 const CAMPAIGN = '33333333-3333-4333-8333-333333333333';
 const PACKAGE = '44444444-4444-4444-8444-444444444444';
@@ -320,6 +342,7 @@ describe('BusinessAdsController', () => {
       stats as never,
       optimizer as never,
       subjects as never,
+      credits as never,
     );
   });
 
@@ -503,6 +526,7 @@ describe('AdminAdsController', () => {
       candidates as never,
       config as never,
       audit as never,
+      credits as never,
     );
   }
 
@@ -744,7 +768,11 @@ describe('AdsProcessor and AdsScheduler', () => {
         .mockResolvedValueOnce({ flushed: 1, more: true })
         .mockResolvedValueOnce({ flushed: 0, more: false }),
     };
-    const invoices = { run: vi.fn(async () => ({ advertisers: 1, invoices: 4, failed: 0 })) };
+    const invoices = {
+      run: vi.fn(async () => ({ advertisers: 1, invoices: 4, failed: 0 })),
+      // TASK-318 · the declined cards whose retry is due are charged first.
+      retryDue: vi.fn(async () => ({ retried: 2, failed: 1 })),
+    };
     const calls = { releaseEnded: vi.fn(async () => 1) };
     // P106e · yesterday's syndicated delivery is ingested before the invoices (TASK-106k: they
     // bill it); its failure is logged and never stops the money.
@@ -761,8 +789,11 @@ describe('AdsProcessor and AdsScheduler', () => {
     );
     expect(await processor.process(job(ADS_BILLING_JOB))).toEqual({
       job: ADS_BILLING_JOB,
-      count: 4,
+      count: 6,
     });
+    expect(invoices.retryDue.mock.invocationCallOrder[0]).toBeLessThan(
+      invoices.run.mock.invocationCallOrder[0] ?? 0,
+    );
     expect(stats.flush).toHaveBeenCalledTimes(2);
     expect(syndication.ingest).toHaveBeenCalledTimes(1);
     expect(syndication.ingest.mock.invocationCallOrder[0]).toBeLessThan(
@@ -989,5 +1020,75 @@ describe('toAdImage', () => {
 
   it('draws no picture marked sensitive, even one with a public URL (TASK-117m, q633)', () => {
     expect(toAdImage({ ...(media(IMAGE) as object), sensitive: true } as never)).toBeNull();
+  });
+});
+
+describe('ad credits on both consoles (TASK-318)', () => {
+  const CREDIT = '77777777-7777-4777-8777-777777777777';
+  const admin = new AdminAdsController(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    credits as never,
+  );
+  const business = new BusinessAdsController(
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    {} as never,
+    credits as never,
+  );
+
+  beforeEach(() => {
+    for (const stub of Object.values(credits)) stub.mockClear();
+  });
+
+  it('shows a business and an administrator the same ledger', async () => {
+    expect(await business.creditsOf(BUSINESS)).toEqual(CREDITS_VIEW);
+    expect(await admin.creditsOf(BUSINESS)).toEqual(CREDITS_VIEW);
+    expect(credits.view).toHaveBeenCalledWith(BUSINESS);
+  });
+
+  it('grants as the administrator who pressed, with the reason', async () => {
+    const body = {
+      amountMinor: 500,
+      currency: 'GBP',
+      source: 'goodwill',
+      reason: 'A week of downtime',
+    };
+    expect(await admin.grantCredit(BUSINESS, principal, body as never)).toEqual(CREDIT_ENTRY);
+    expect(credits.grant).toHaveBeenCalledWith(BUSINESS, body, USER);
+  });
+
+  it('refuses a grant that is not a positive amount of a currency, before asking anything', async () => {
+    for (const bad of [
+      { amountMinor: 0, currency: 'GBP', source: 'goodwill', reason: 'nothing' },
+      { amountMinor: 500, currency: 'pounds', source: 'goodwill', reason: 'no currency' },
+      { amountMinor: 500, currency: 'GBP', source: 'goodwill', reason: 'x' },
+    ]) {
+      // oxlint-disable-next-line no-await-in-loop -- three bodies, in order.
+      await expect(admin.grantCredit(BUSINESS, principal, bad as never)).rejects.toMatchObject({
+        status: 400,
+      });
+    }
+    expect(credits.grant).not.toHaveBeenCalled();
+  });
+
+  it('voids by the credit’s id and maps a refusal', async () => {
+    await admin.voidCredit(CREDIT, principal, { reason: 'Granted twice' });
+    expect(credits.void).toHaveBeenCalledWith(CREDIT, 'Granted twice', USER);
+    credits.void.mockRejectedValueOnce(
+      new AdsRejectedError('invalid_transition', 'This credit cannot be voided.', {
+        refusal: 'nothing_left',
+      }),
+    );
+    await expect(admin.voidCredit(CREDIT, principal, { reason: 'Again' })).rejects.toMatchObject({
+      status: 409,
+    });
   });
 });

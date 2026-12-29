@@ -1664,8 +1664,23 @@ Each task below extends this section with what it built; the rules here are the 
   campaign aimed at a parent serves on a child's page; and the home feed, which has no place of its own, hands
   over the edge's coordinates (`viewerPoint`), which become the containing place and its ancestors. With
   advertising off or the placement closed neither lookup runs, and nothing about the point is stored.
-- **Ad credits (`ADS-4`).** `ad_credits` is append-only (grant, apply, void); the invoice job applies the balance
-  before it charges a card. Lead credits (`SVC-2`) are rows in the same ledger.
+- **Ad credits (`ADS-4`; built by TASK-318).** `ad_credits` is append-only by trigger: `grant` (an administrator,
+  with a source and a reason), `apply` (one per invoice) and `void` (one per grant). The balance is their sum per
+  advertiser and currency, read under `pg_advisory_xact_lock('ad-credits:<business>')`, which the invoice run, a
+  grant and a void all take. A credit **buys back auction spend**: when `invoiceUnbilled` raises an invoice,
+  `applyAdCredit` takes the smaller of the balance and the auction part, `ad_invoices.credit_minor` records it,
+  and `amount_minor` — what is charged — is already net (`ad_invoices_parts_check` re-created with the credit
+  term). Email placements and network spend are not credited. The revenue split is apportioned over what is
+  charged, so credited advertising is not revenue; an invoice a credit covers in full is `paid` as it is raised,
+  with no ledger row and no card touched. A void takes back the smaller of the grant and the balance, since what
+  invoices already spent stays spent. `GET /businesses/:id/ads/credits` (billing permission) and
+  `/admin/ads/advertisers/:id/credits`, `/admin/ads/credits/:id/void`; both writes are audited in their
+  transaction. Lead credits (`SVC-2`) are grants with source `lead` in the same ledger.
+- **Card retry (`ADS-4`; built by TASK-318, q516).** `ads.card_retry_days` lists the days after each decline on
+  which the daily run charges the saved card again (`adCardRetryAt`); it ships `[]`, which is never.
+  `ad_invoices.next_retry_at` holds the instant; `AdInvoiceService.retryDue` moves a due invoice back to `pending`
+  under its lock and charges it as a new attempt (new intent, new ledger row). `no_method` is never retried, an
+  organization's invoice follows its contract, and paying by hand clears the schedule.
 - **Sponsored quote requests (`SVC-2`).** A `quote_flow` placement fills at most the configured number of
   suggested businesses. The click is written when the lead row is, in one transaction, so an undelivered request
   costs nothing.

@@ -99,6 +99,8 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
       await this.syndication.ingest(now).catch((error: unknown) => {
         this.logger.error(`syndication ingest failed: ${errorText(error)}`);
       });
+      // TASK-318 · first the declined cards whose retry is due, then the new days.
+      const retried = await this.invoices.retryDue(now);
       const result = await this.invoices.run(now);
       // P101c · a contract past its term ends first, so its last campaigns stop;
       // its invoices are still raised, because ending never forgives spend.
@@ -106,7 +108,7 @@ export class AdsProcessor extends JeigerWorkerHost<undefined, AdsJobResult> {
       const enterprise = await this.enterpriseInvoices.run(now);
       // P101d · a number nobody can be shown any more is a monthly bill for nothing.
       await this.calls.releaseEnded(FLUSH_BATCH);
-      return { job: job.name, count: result.invoices + enterprise.invoices };
+      return { job: job.name, count: retried.retried + result.invoices + enterprise.invoices };
     }
     throw new Error(`${ADS_QUEUE} received an unknown job name: ${job.name}`);
   }

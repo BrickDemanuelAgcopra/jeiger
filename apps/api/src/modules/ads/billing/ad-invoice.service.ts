@@ -14,8 +14,11 @@
  *   needs a connection runs while a row lock is held — the P60 rule).
  * - A decline, no card or no billing member makes the invoice `failed` and the
  *   advertiser `past_due`: every auction campaign stops serving (the candidate
- *   cache asks), and the billing member is told. There is no automatic
- *   re-charge of a declined card (q516); the dashboard pays it on-session.
+ *   cache asks), and the billing member is told. A declined card is charged
+ *   again only on the days `ads.card_retry_days` states after each decline
+ *   (TASK-318, q516) — it ships empty, which is never; the dashboard pays it
+ *   on-session either way. Each retry is a new attempt, a new intent and a new
+ *   ledger row; the failed ones stay as evidence.
  * - The outcome of a payment that settles later arrives as
  *   `ad.payment.updated`, handled here idempotently.
  *
@@ -27,8 +30,8 @@
  * last failed invoice paid makes it `active` again.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { TransactionStatus } from '@jeiger/contracts';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { adCardRetryAt, type TransactionStatus } from '@jeiger/contracts';
 
 import {
   AD_BILLING,
@@ -38,6 +41,7 @@ import {
 import { AdsAnnouncer } from '../ads.announcer.js';
 import { AdsRejectedError } from '../ads.errors.js';
 import { AdsStore } from '../ads.store.js';
+import { ConfigStore } from '../../config/config-store.service.js';
 import { EnterpriseAdsStore } from '../enterprise/enterprise-ads.store.js';
 import type { AdInvoiceRow } from '../entities/ads.entities.js';
 import type { EntityManager } from 'typeorm';
@@ -57,6 +61,8 @@ export class AdInvoiceService {
     private readonly announcer: AdsAnnouncer,
     @Inject(AD_BILLING) private readonly billing: AdBillingPort,
     private readonly enterprise: EnterpriseAdsStore,
+    // TASK-318. Optional so a hand-built service retries nothing, the rule since P79.
+    @Optional() private readonly config?: ConfigStore,
   ) {}
 
   /** The daily run. Returns what it did, for the job's log line. */
@@ -88,6 +94,47 @@ export class AdInvoiceService {
       );
     }
     return { advertisers: businessIds.length, invoices, failed };
+  }
+
+  /**
+   * TASK-318 · charge the declined cards whose retry has come due. Each is
+   * moved back to `pending` under its lock — so a second run, or a payment by
+   * hand that arrived first, finds nothing to do — and then charged exactly
+   * as a new invoice is. Returns how many were tried and how many failed again.
+   */
+  async retryDue(now: Date, limit = 200): Promise<{ retried: number; failed: number }> {
+    const ids = await this.store.invoicesDueForRetry(now, limit);
+    let retried = 0;
+    let failed = 0;
+    for (const id of ids) {
+      // oxlint-disable-next-line no-await-in-loop -- one invoice at a time, each under its lock.
+      const due = await this.store.transaction(async (manager) => {
+        const locked = await this.store.lockInvoice(manager, id);
+        if (locked === null || locked.status !== 'failed') return null;
+        if (locked.nextRetryAt === null || locked.nextRetryAt.getTime() > now.getTime()) {
+          return null;
+        }
+        await this.store.patchInvoice(manager, id, { status: 'pending', nextRetryAt: null });
+        return { ...locked, status: 'pending' as const, nextRetryAt: null };
+      });
+      if (due === null) continue;
+      retried += 1;
+      // oxlint-disable-next-line no-await-in-loop
+      if (!(await this.charge(due, now))) failed += 1;
+    }
+    if (retried > 0) this.logger.log(`ad billing: retried ${retried} card(s), ${failed} declined`);
+    return { retried, failed };
+  }
+
+  /** `ads.card_retry_days` for this invoice; empty is never, and so is a row that cannot be read. */
+  private async retrySchedule(invoice: AdInvoiceRow): Promise<readonly number[]> {
+    // An organization's invoice follows its contract's net terms, not this schedule.
+    if (invoice.contractId !== null || this.config === undefined) return [];
+    try {
+      return await this.config.get('ads.card_retry_days');
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -178,6 +225,12 @@ export class AdInvoiceService {
     status: TransactionStatus,
     transactionId: string,
   ): Promise<void> {
+    // Read before the lock is taken: nothing that needs a connection runs under it (P60).
+    const named =
+      status === 'succeeded' || this.config === undefined
+        ? null
+        : await this.store.findInvoice(invoiceId);
+    const retrySchedule = named === null ? [] : await this.retrySchedule(named);
     const outcome = await this.store.transaction(async (manager) => {
       const invoice = await this.store.lockInvoice(manager, invoiceId);
       if (invoice === null || invoice.status === 'paid') return null;
@@ -189,13 +242,18 @@ export class AdInvoiceService {
           paidAt: new Date(),
           transactionId,
           lastError: null,
+          nextRetryAt: null,
         });
         await this.restoreStanding(manager, invoice);
         return null;
       }
       if (status === 'failed' || status === 'cancelled') {
         if (invoice.status === 'failed') return null;
-        await this.store.patchInvoice(manager, invoice.id, { status: 'failed', lastError: status });
+        await this.store.patchInvoice(manager, invoice.id, {
+          status: 'failed',
+          lastError: status,
+          nextRetryAt: adCardRetryAt(retrySchedule, invoice.attempts, new Date(), status),
+        });
         await this.markPastDue(manager, invoice);
         return { ...invoice, status: 'failed' as const };
       }
@@ -207,7 +265,7 @@ export class AdInvoiceService {
   /* ---------------------------------------------------------------- private */
 
   /** Charge one pending invoice. `true` when it did not fail. */
-  private async charge(invoice: AdInvoiceRow): Promise<boolean> {
+  private async charge(invoice: AdInvoiceRow, now = new Date()): Promise<boolean> {
     const payer = invoice.billingUserId;
     const attempt = invoice.attempts + 1;
     const outcome =
@@ -237,12 +295,17 @@ export class AdInvoiceService {
     }
     if (outcome.status === 'pending') return true;
 
-    // failed or no_method: past due until somebody pays it.
+    // failed or no_method: past due until somebody pays it, or the retry does.
+    const retrySchedule = await this.retrySchedule(invoice);
     const failed = await this.store.transaction(async (manager) => {
       const locked = await this.store.lockInvoice(manager, invoice.id);
       if (locked === null || locked.status !== 'pending') return null;
       const reason = outcome.status === 'no_method' ? 'no_method' : (outcome.code ?? 'failed');
-      await this.store.patchInvoice(manager, invoice.id, { status: 'failed', lastError: reason });
+      await this.store.patchInvoice(manager, invoice.id, {
+        status: 'failed',
+        lastError: reason,
+        nextRetryAt: adCardRetryAt(retrySchedule, attempt, now, reason),
+      });
       await this.markPastDue(manager, invoice);
       return { ...locked, status: 'failed' as const, attempts: attempt };
     });

@@ -10,6 +10,7 @@ import {
   AD_BID_MODELS,
   AD_CAMPAIGN_KINDS,
   AD_CAMPAIGN_STATUSES,
+  AD_CREDIT_SOURCES,
   AD_CTA_KEYS,
   AD_ADVERTISER_STATUSES,
   AD_OBJECTIVES,
@@ -22,6 +23,7 @@ import {
   type AdBidModel,
   type AdCampaignKind,
   type AdCampaignStatus,
+  type AdCreditSource,
   type AdCta,
   type AdObjective,
   type AdPacingMode,
@@ -503,6 +505,41 @@ export class AdminNoteDto {
   @MinLength(1)
   @MaxLength(500)
   note!: string;
+}
+
+/** TASK-318 · `POST /admin/ads/advertisers/:businessId/credits`. */
+export class AdminCreditGrantDto {
+  @ApiProperty({ minimum: 1, description: 'Minor units of `currency`.' })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_MINOR)
+  amountMinor!: number;
+
+  @ApiProperty({ example: 'USD' })
+  @IsString()
+  @Matches(/^[A-Z]{3}$/u)
+  currency!: string;
+
+  @ApiProperty({ enum: AD_CREDIT_SOURCES })
+  @IsIn(AD_CREDIT_SOURCES)
+  source!: AdCreditSource;
+
+  @ApiProperty({ minLength: 3, maxLength: 500, description: 'Why — kept on the ledger.' })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+}
+
+/** TASK-318 · `POST /admin/ads/credits/:creditId/void`. */
+export class AdminCreditVoidDto {
+  @ApiProperty({ minLength: 3, maxLength: 500 })
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
 }
 
 export class AdminQualityDto {

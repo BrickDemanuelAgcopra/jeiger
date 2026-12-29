@@ -267,6 +267,8 @@ describe('AdsAnnouncer', () => {
     const failed: AdInvoiceRow = {
       id: 'inv',
       businessId: BUSINESS,
+      creditMinor: '0',
+      nextRetryAt: null,
       organizationId: null,
       contractId: null,
       dueAt: null,

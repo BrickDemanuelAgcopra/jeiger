@@ -3,5 +3,6 @@
   - An invoice smaller than the credit balance charges no card and writes its ledger rows.
   - A declined card is retried on the configured days and the advertiser returns from `past_due` when one succeeds.
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
+- **Decided while building:** a credit buys back auction spend only (never email placements or network spend), the invoice's amount is stored net so the release before charges it correctly after a rollback, and the retry schedule ships empty.
 
 Part: Part K

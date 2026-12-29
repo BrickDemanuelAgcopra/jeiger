@@ -3020,6 +3020,17 @@
       "becomeHint": "Te convierte en el miembro cuya tarjeta guardada se cobra en la factura diaria.",
       "needsBilling": "Elegir quién paga requiere {permission}.",
       "payerNeedsMarketing": "Ver quién paga requiere {permission}.",
+      "credits": "Créditos de anuncios",
+      "creditsHint": "Publicidad que se te devuelve. Un crédito se descuenta del gasto de subasta de tu próxima factura; nunca se paga en dinero.",
+      "creditLeft": "Crédito disponible",
+      "creditDay": "Día",
+      "creditWhat": "Movimiento",
+      "creditReason": "Motivo",
+      "creditKinds": {
+        "grant": "Crédito concedido",
+        "apply": "Usado en una factura",
+        "void": "Retirado"
+      },
       "invoices": "Facturas",
       "invoicesEmpty": "Todavía no hay facturas de publicidad.",
       "period": "Periodo",

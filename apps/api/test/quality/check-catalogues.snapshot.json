@@ -14,6 +14,8 @@
     "cancelled"
   ],
   "AD_CTA_KEYS": ["learn_more", "view", "book", "message", "shop"],
+  "AD_CREDIT_KINDS": ["grant", "apply", "void"],
+  "AD_CREDIT_SOURCES": ["goodwill", "invalid_clicks", "lead"],
   "AD_INVOICE_STATUSES": ["pending", "paid", "failed"],
   "AD_OBJECTIVES": ["awareness", "traffic", "leads", "conversions"],
   "AD_PACING_MODES": ["asap", "even"],

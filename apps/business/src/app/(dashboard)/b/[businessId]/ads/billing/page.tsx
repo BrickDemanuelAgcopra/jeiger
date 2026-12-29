@@ -37,7 +37,7 @@ import { DataTable } from '@/components/table';
 import { adsTabPath } from '@/lib/ads-nav';
 import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
-import { adInvoices, advertiser } from '@/lib/server/ads';
+import { adCredits, adInvoices, advertiser } from '@/lib/server/ads';
 import { stripePublishableKey } from '@/lib/server/env';
 
 import { membership, viewerId } from '@/lib/server/memberships';
@@ -65,11 +65,13 @@ export default async function AdsBillingPage({
   const billing = can(mine, BILLING);
   if (!marketing && !billing) return <PermissionRequired permission={BILLING} />;
 
-  const [t, locale, payer, invoices, me] = await Promise.all([
+  const [t, locale, payer, invoices, credits, me] = await Promise.all([
     getTranslations('ads'),
     getLocale(),
     marketing ? advertiser(businessId) : Promise.resolve(undefined),
     billing ? adInvoices(businessId) : Promise.resolve(undefined),
+    // TASK-318 · the same permission as the invoices a credit is spent on.
+    billing ? adCredits(businessId) : Promise.resolve(undefined),
     viewerId(),
   ]);
   const publishableKey = stripePublishableKey();
@@ -155,6 +157,54 @@ export default async function AdsBillingPage({
           )}
         </div>
       </Panel>
+
+      {/*
+       * TASK-318 · `ADS-4`. Drawn only once there is something to show: an
+       * advertiser nobody ever credited sees no empty ledger. A credit is
+       * spent on the next invoice's auction spend and is never paid out.
+       */}
+      {credits?.ok === true && credits.data.entries.length > 0 ? (
+        <Panel title={t('billing.credits')} description={t('billing.creditsHint')}>
+          <div className="flex flex-col gap-4" data-testid="ads-credits">
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {credits.data.balances.map((balance) => (
+                <div key={balance.currency} className="rounded-md border border-border px-3 py-2">
+                  <dt className="text-xs text-foreground-muted">{t('billing.creditLeft')}</dt>
+                  <dd
+                    className="text-lg font-medium tabular-nums"
+                    data-testid={`ads-credit-balance-${balance.currency}`}
+                  >
+                    {formatMoney(balance.balanceMinor, balance.currency, locale)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <DataTable
+              caption={t('billing.credits')}
+              empty={t('billing.invoicesEmpty')}
+              columns={[
+                { key: 'day', header: t('billing.creditDay'), mono: true },
+                { key: 'what', header: t('billing.creditWhat') },
+                { key: 'amount', header: t('billing.amount'), numeric: true },
+                { key: 'reason', header: t('billing.creditReason') },
+              ]}
+              rows={credits.data.entries.map((entry) => ({
+                key: entry.id,
+                cells: {
+                  day: entry.createdAt.slice(0, 10),
+                  what: t(`billing.creditKinds.${entry.kind}`),
+                  amount: formatMoney(
+                    entry.kind === 'grant' ? entry.amountMinor : -entry.amountMinor,
+                    entry.currency,
+                    locale,
+                  ),
+                  reason: entry.reason ?? '—',
+                },
+              }))}
+            />
+          </div>
+        </Panel>
+      ) : null}
 
       <Panel title={t('billing.invoices')}>
         {invoices === undefined ? (

@@ -15,6 +15,7 @@
  */
 
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -28,9 +29,12 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  AdCreditGrantSchema,
   AdPackageWriteSchema,
   summariseAdRevenue,
   type AdCampaign,
+  type AdCreditEntry,
+  type AdCredits,
   type AdPackage,
   type AdRevenueSplitReport,
   type ConfigKey,
@@ -45,6 +49,8 @@ import type { Principal } from '../identity/identity.types.js';
 import {
   AdminAdvertiserListQueryDto,
   AdminCampaignListQueryDto,
+  AdminCreditGrantDto,
+  AdminCreditVoidDto,
   AdminNoteDto,
   AdminQualityDto,
   AdminReviewDto,
@@ -55,6 +61,7 @@ import { AdsRejectedError, answer } from './ads.errors.js';
 import { AdsStore } from './ads.store.js';
 import { toAdvertiser, toCampaign, toPackage } from './ads.views.js';
 import { parseOrRefuse } from './business-ads.controller.js';
+import { AdCreditService } from './billing/ad-credit.service.js';
 import { CampaignService } from './campaigns/campaign.service.js';
 import { AdCandidateCache } from './serving/ad-candidate.cache.js';
 
@@ -72,6 +79,8 @@ const EXPLAINED_KEYS = [
   'ads.attribution_window_hours',
   'ads.review_mode',
   'ads.billing_cron',
+  // TASK-318 · when a declined card is charged again.
+  'ads.card_retry_days',
   'ads.flush_cron',
   'ads.cache_seconds',
   /*
@@ -94,7 +103,60 @@ export class AdminAdsController {
     private readonly candidates: AdCandidateCache,
     private readonly config: ConfigStore,
     private readonly audit: AuditService,
+    private readonly credits: AdCreditService,
   ) {}
+
+  /* ---------------------------------------------------------- ad credits */
+
+  @Get('advertisers/:businessId/credits')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'An advertiser’s ad credits: what is left per currency, and every entry (ADS-4).',
+  })
+  @ApiOkResponse({ description: '`{ balances, entries }`.' })
+  async creditsOf(@Param('businessId', ParseUUIDPipe) businessId: string): Promise<AdCredits> {
+    return this.credits.view(businessId);
+  }
+
+  @Post('advertisers/:businessId/credits')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(MANAGE)
+  @ApiOperation({
+    summary: 'Grant an advertiser a credit against its next auction spend.',
+    description:
+      'Advertising given back, never cash. The daily invoice run spends it on the auction part of the next invoice.',
+  })
+  @ApiOkResponse({ description: 'The entry written.' })
+  async grantCredit(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: AdminCreditGrantDto,
+  ): Promise<AdCreditEntry> {
+    const grant = AdCreditGrantSchema.safeParse({
+      amountMinor: body.amountMinor,
+      currency: body.currency,
+      source: body.source,
+      reason: body.reason,
+    });
+    if (!grant.success) throw new BadRequestException(grant.error.issues[0]?.message);
+    return answer(async () => this.credits.grant(businessId, grant.data, principal.id));
+  }
+
+  @Post('credits/:creditId/void')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(MANAGE)
+  @ApiOperation({
+    summary: 'Take back what is left of a credit granted in error.',
+    description: 'What invoices already spent of it stays spent. Refused when nothing is left.',
+  })
+  @ApiOkResponse({ description: 'The entry written.' })
+  async voidCredit(
+    @Param('creditId', ParseUUIDPipe) creditId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: AdminCreditVoidDto,
+  ): Promise<AdCreditEntry> {
+    return answer(async () => this.credits.void(creditId, body.reason, principal.id));
+  }
 
   /**
    * TASK-092h · `MON-5` (q512, q786). Advertising revenue by line and market:

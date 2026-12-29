@@ -50,7 +50,11 @@ export default async function AdAuctionPage(): Promise<React.JSX.Element> {
           <p>
             Spend is counted in Redis and flushed on <Key>ads.flush_cron</Key>; postpaid advertisers
             are invoiced for completed local days on <Key>ads.billing_cron</Key>. A click that{' '}
-            <Key>ads.invalid_click_rules</Key> refuses is counted and never charged (q509).
+            <Key>ads.invalid_click_rules</Key> refuses is counted and never charged (q509). A
+            declined card is charged again on the days <Key>ads.card_retry_days</Key> states after
+            each decline; empty, it never is, and the advertiser pays the invoice by hand (q516). An
+            ad credit is taken off the auction spend of an advertiser&rsquo;s next invoice before
+            any card is charged.
           </p>
         </div>
         {rules.ok ? (

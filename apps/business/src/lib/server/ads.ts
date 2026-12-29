@@ -19,6 +19,7 @@ import {
   AdAdvertiserSchema,
   AdCampaignListSchema,
   AdCampaignSchema,
+  AdCreditsSchema,
   AdInvoiceListSchema,
   AdPackageListSchema,
   AdReportSchema,
@@ -26,6 +27,7 @@ import {
   AdTargetingOptionsSchema,
   type AdAdvertiser,
   type AdCampaign,
+  type AdCredits,
   type AdInvoice,
   type AdPackage,
   type AdReport,
@@ -92,6 +94,11 @@ export async function campaignSuggestions(
     AdSuggestionListSchema,
   );
   return read.ok ? { ok: true, data: read.data.items } : read;
+}
+
+/** TASK-318 · the advertiser's ad credits: what is left per currency, and the entries. */
+export async function adCredits(businessId: string): Promise<ReadResult<AdCredits>> {
+  return readApi(`${base(businessId)}/credits`, AdCreditsSchema);
 }
 
 export async function adInvoices(businessId: string): Promise<ReadResult<readonly AdInvoice[]>> {

@@ -19,7 +19,11 @@ import {
   AD_REVENUE_LINES,
   AdInvoiceSplitSchema,
   adChannelInvoiceSplit,
+  adCreditBalanceOf,
+  adCardRetryAt,
+  adCreditVoidable,
   adInvoiceTotalOf,
+  applyAdCredit,
   emailAdChargeOf,
   emailSendMillisOf,
   syndicatedToInvoice,
@@ -260,5 +264,129 @@ describe('the split', () => {
       ),
       { numRuns: 2_000 },
     );
+  });
+});
+
+/** An invoice's parts as the credit tests state them. */
+function totalOf(spendMillis: number, emailMillis: number, syndicatedMinor: number) {
+  return adInvoiceTotalOf({ spendMillis, emailMillis, syndicatedMinor });
+}
+
+describe('ad credits (TASK-318)', () => {
+  it('spends at most the balance and at most the auction part, and keeps the sum', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 5_000_000 }),
+        fc.integer({ min: 0, max: 5_000_000 }),
+        fc.integer({ min: 0, max: 5_000 }),
+        fc.integer({ min: -100, max: 10_000 }),
+        (spendMillis, emailMillis, syndicatedMinor, balance) => {
+          const gross = totalOf(spendMillis, emailMillis, syndicatedMinor);
+          const { total, creditMinor } = applyAdCredit(gross, balance);
+          expect(creditMinor).toBeGreaterThanOrEqual(0);
+          expect(creditMinor).toBeLessThanOrEqual(Math.max(0, balance));
+          expect(creditMinor).toBeLessThanOrEqual(gross.auctionMinor);
+          // A credit never touches what was bought at a stated price.
+          expect(total.emailMinor).toBe(gross.emailMinor);
+          expect(total.syndicatedMinor).toBe(gross.syndicatedMinor);
+          expect(total.auctionMinor).toBe(gross.auctionMinor - creditMinor);
+          expect(total.amountMinor).toBe(gross.amountMinor - creditMinor);
+          expect(total.amountMinor).toBe(
+            total.auctionMinor + total.emailMinor + total.syndicatedMinor,
+          );
+          expect(total.amountMinor).toBeGreaterThanOrEqual(0);
+          // Nothing is left unspent while there is auction spend to spend it on.
+          if (balance > 0 && creditMinor < balance) expect(total.auctionMinor).toBe(0);
+        },
+      ),
+    );
+  });
+
+  it('leaves an invoice alone when there is no credit, or no auction spend', () => {
+    const gross = totalOf(1_234_567, 0, 0);
+    expect(applyAdCredit(gross, 0)).toEqual({ total: gross, creditMinor: 0 });
+    const emailOnly = totalOf(0, 900_000, 40);
+    expect(applyAdCredit(emailOnly, 5_000)).toEqual({ total: emailOnly, creditMinor: 0 });
+    expect(() => applyAdCredit(gross, 1.5)).toThrow(RangeError);
+  });
+
+  it('sums a ledger, and a random history of grants, spends and voids never goes negative', () => {
+    expect(
+      adCreditBalanceOf([
+        { kind: 'grant', amountMinor: 500 },
+        { kind: 'apply', amountMinor: 120 },
+        { kind: 'void', amountMinor: 380 },
+      ]),
+    ).toBe(0);
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.oneof(
+            fc.record({
+              act: fc.constant('grant' as const),
+              n: fc.integer({ min: 1, max: 5_000 }),
+            }),
+            fc.record({ act: fc.constant('bill' as const), n: fc.integer({ min: 0, max: 9e6 }) }),
+            fc.record({ act: fc.constant('void' as const), n: fc.nat(20) }),
+          ),
+          { maxLength: 40 },
+        ),
+        (history) => {
+          const entries: { kind: 'grant' | 'apply' | 'void'; amountMinor: number }[] = [];
+          const voided = new Set<number>();
+          for (const step of history) {
+            const balance = adCreditBalanceOf(entries);
+            if (step.act === 'grant') entries.push({ kind: 'grant', amountMinor: step.n });
+            if (step.act === 'bill') {
+              const { creditMinor } = applyAdCredit(totalOf(step.n, 0, 0), balance);
+              if (creditMinor > 0) entries.push({ kind: 'apply', amountMinor: creditMinor });
+            }
+            if (step.act === 'void') {
+              const at = step.n % Math.max(1, entries.length);
+              const named = entries[at];
+              if (named === undefined) continue;
+              const verdict = adCreditVoidable(named, voided.has(at), balance);
+              if ('amountMinor' in verdict) {
+                voided.add(at);
+                expect(verdict.amountMinor).toBeLessThanOrEqual(named.amountMinor);
+                entries.push({ kind: 'void', amountMinor: verdict.amountMinor });
+              }
+            }
+            expect(adCreditBalanceOf(entries)).toBeGreaterThanOrEqual(0);
+          }
+        },
+      ),
+    );
+  });
+
+  it('refuses to void what is not a grant, what was voided, and what is already spent', () => {
+    const grant = { kind: 'grant' as const, amountMinor: 300 };
+    expect(adCreditVoidable(grant, false, 300)).toEqual({ amountMinor: 300 });
+    expect(adCreditVoidable(grant, false, 120)).toEqual({ amountMinor: 120 });
+    expect(adCreditVoidable(grant, false, 0)).toEqual({ refusal: 'nothing_left' });
+    expect(adCreditVoidable(grant, true, 300)).toEqual({ refusal: 'already_voided' });
+    expect(adCreditVoidable({ kind: 'apply', amountMinor: 300 }, false, 300)).toEqual({
+      refusal: 'not_a_grant',
+    });
+  });
+});
+
+describe('retrying a declined card (TASK-318, q516)', () => {
+  const FAILED = new Date('2026-12-01T10:00:00Z');
+
+  it('retries on the stated days after each decline, then stops', () => {
+    expect(adCardRetryAt([3, 5], 1, FAILED, 'card_declined')?.toISOString()).toBe(
+      '2026-12-04T10:00:00.000Z',
+    );
+    expect(adCardRetryAt([3, 5], 2, FAILED, 'card_declined')?.toISOString()).toBe(
+      '2026-12-06T10:00:00.000Z',
+    );
+    expect(adCardRetryAt([3, 5], 3, FAILED, 'card_declined')).toBeNull();
+  });
+
+  it('never retries with an empty schedule, which is how it ships, or with no card to charge', () => {
+    expect(adCardRetryAt([], 1, FAILED, 'card_declined')).toBeNull();
+    expect(adCardRetryAt([3, 5], 1, FAILED, 'no_method')).toBeNull();
+    expect(adCardRetryAt([3], 0, FAILED, null)).toBeNull();
   });
 });
