@@ -43,6 +43,8 @@ import {
   CertifiedProgramBadgeSchema,
   ProductSchema,
   ProductViewFieldsSchema,
+  PublicLicenceReadSchema,
+  type PublicLicence,
   type ProductViewFields,
   ProductSummarySchema,
   SearchFilterPanelSchema,
@@ -352,6 +354,24 @@ export async function dietaryMarks(): Promise<readonly DietaryMark[]> {
  */
 export async function business(idOrSlug: string): Promise<Listing> {
   return api({ path: `/businesses/${encodeURIComponent(idOrSlug)}` }, ListingSchema);
+}
+
+/**
+ * TASK-328 · what stands behind a listing's Verified License badge
+ * (`GET /businesses/:id/licence`). `null` when there is nothing to show and
+ * for any failure: it is one line of a screen, and the listing is still a
+ * listing without it.
+ */
+export async function listingLicence(businessId: string): Promise<PublicLicence | null> {
+  try {
+    const read = await api(
+      { path: `/businesses/${encodeURIComponent(businessId)}/licence` },
+      PublicLicenceReadSchema,
+    );
+    return read.licence;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -950,6 +950,7 @@ export type HighlightOptions = z.infer<typeof HighlightOptionsSchema>;
 
 /** A highlight key as words: `family_owned` → "Family owned". The key is the vocabulary. */
 export function highlightLabel(key: string): string {
-  const words = key.replaceAll(/[_-]+/gu, ' ').trim();
+  // `replace`, not `replaceAll`: the phone's runtime reaches this too.
+  const words = key.replace(/[_-]+/gu, ' ').trim();
   return words.length === 0 ? key : words.charAt(0).toUpperCase() + words.slice(1);
 }

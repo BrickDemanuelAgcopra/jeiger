@@ -52,6 +52,7 @@ import { AdSlot } from '@/components/ads/AdSlot';
 import { AttributeSections } from '@/components/AttributeSections';
 import { CounterCodeCard } from '@/components/ads/CounterCodeCard';
 import { FairPrice } from '@/components/FairPrice';
+import { ProfileUpgrades } from '@/components/ProfileUpgrades';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { describeError } from '@/lib/api/describe';
 import {
@@ -68,6 +69,7 @@ import { reviewSummary } from '@/lib/api/content';
 import { createConversation } from '@/lib/api/social';
 import { rememberAdHandoff, websiteFor } from '@/lib/ad-handoff';
 import { certifiedWordsOf } from '@/lib/certified-copy';
+import { profileUpgradesOf } from '@/lib/profile-upgrades';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
 import { claimListingUrl, openOnSite } from '@/lib/for-business';
@@ -274,6 +276,13 @@ export default function BusinessScreen() {
             {listing.description}
           </Text>
         )}
+
+        {/* TASK-328 · `PAGE-2`: what the listing's profile upgrades add, when it holds any. */}
+        <ProfileUpgrades
+          businessId={listing.id}
+          businessName={listing.name}
+          view={profileUpgradesOf(listing)}
+        />
 
         <AttributeSections sections={data.attributeSections} />
 
