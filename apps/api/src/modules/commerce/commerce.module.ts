@@ -108,6 +108,8 @@ import { DONATION_BILLING } from './donations/donation-billing.port.js';
 import { DonationBillingService } from './donations/donation-billing.service.js';
 import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
 import { RESERVATION_FEE_BILLING } from './reservation-fees/reservation-fee-billing.port.js';
+import { AdminRecoveriesController } from './recoveries/admin-recoveries.controller.js';
+import { PayeeRecoveryService } from './recoveries/payee-recovery.service.js';
 import { VoucherBillingService } from './vouchers/voucher-billing.service.js';
 import { VoucherDataRightsContributor } from './vouchers/voucher-data-rights.contributor.js';
 import { VoucherOfferService } from './vouchers/voucher-offer.service.js';
@@ -326,6 +328,7 @@ export class CommerceModule {
       ],
       controllers: [
         // TASK-338 · `PAY-4`: merchant voucher offers, and the platform's review of them.
+        AdminRecoveriesController,
         BusinessVoucherOffersController,
         AdminVoucherOffersController,
         VouchersController,
@@ -416,6 +419,8 @@ export class CommerceModule {
         ReservationFeeBillingService,
         { provide: RESERVATION_FEE_BILLING, useExisting: ReservationFeeBillingService },
         // TASK-338 · `PAY-4`: merchant vouchers — the offers and their review.
+        // TASK-340 · `MON-6`: money owed back by a payee after a lost charge.
+        PayeeRecoveryService,
         VoucherOfferStore,
         VoucherOfferService,
         VoucherStore,

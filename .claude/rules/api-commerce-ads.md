@@ -560,3 +560,14 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   refusing there would need the shared counter given back. The limits are read once per candidate-cache
   build, and a failed read of either the limits or the counters serves everything: the shared budget still
   holds. The limits get their own read and write, never a field on a wire shape the phone parses strictly.
+- **Money owed back by somebody already paid (`commerce/recoveries`, TASK-340).** When a charge is lost after
+  its payee's share left, record the debt as its own row (`UNIQUE (charge, payout)`, so a redelivered
+  dispute opens one), try the provider's **transfer reversal** keyed by the debt, and carry what is refused
+  against the payee's later payouts with a pure oldest-first function. The offset must be **decided once
+  per payout and recorded whatever the answer** (a decisions row, zero included): a retried transfer reuses
+  its idempotency key, and the provider refuses the same key with a different amount. Take one advisory
+  lock per payee around opening and offsetting. Inject the service `@Optional()` and last into every
+  existing payout and webhook class, and make it never throw: a payout must go out whole rather than fail
+  on a bookkeeping error. Find which payout paid a charge from columns the ledger already has (`gift_id`,
+  a metadata key the seller wrote); a seller that pays many charges with one transfer cannot be traced
+  this way and needs its own link first.

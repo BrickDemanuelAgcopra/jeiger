@@ -14,7 +14,7 @@
  *   voucher and the amount.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import {
   PlatformChargeRejectedError,
@@ -26,6 +26,7 @@ import { BillingService } from '../billing/billing.service.js';
 import { PAYOUT_ACCOUNTS, type PayoutAccountsPort } from '../connect/payout-accounts.port.js';
 import { LedgerReversalTooLargeError } from '../ledger/ledger.port.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { PayeeRecoveryService } from '../recoveries/payee-recovery.service.js';
 import { RefundRejectedError, RefundService } from '../refunds/refund.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
 
@@ -74,6 +75,8 @@ export class VoucherBillingService {
     private readonly refunds: RefundService,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Inject(PAYOUT_ACCOUNTS) private readonly accounts: PayoutAccountsPort,
+    // TASK-340. Optional and last, so a hand-built service offsets nothing.
+    @Optional() private readonly recoveries?: PayeeRecoveryService,
   ) {
     this.charges = new PlatformChargeService(billing, ledger, stripe);
   }
@@ -187,9 +190,21 @@ export class VoucherBillingService {
         );
         return { payoutTransactionId: transactionId, paid: false };
       }
+      // TASK-340 · a debt from an earlier lost charge is held back, once per payout.
+      const held =
+        (await this.recoveries?.deductFor(
+          request.businessId,
+          request.currency,
+          net,
+          transactionId,
+        )) ?? 0;
+      if (held >= net) {
+        await this.ledger.advance(transactionId, 'succeeded');
+        return { payoutTransactionId: transactionId, paid: true };
+      }
       const transfer = await this.stripe.createTransfer({
         destination: account.stripeAccountId,
-        amount: net,
+        amount: net - held,
         currency: request.currency,
         transferGroup: `voucher:${request.voucherId}`,
         idempotencyKey: `voucher-payout:${request.redemptionId}`,

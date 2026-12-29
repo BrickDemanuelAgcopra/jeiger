@@ -1915,8 +1915,18 @@ Each task below extends this section with what it built; the rules here are the 
   `GET /businesses/:id/click-outs/summary` and `GET /admin/click-outs/summary` count them by kind and by
   day. No link is marked as a paid link: no booking partner exists, and the only ordering provider that
   ships (`direct`) cannot earn, so the mark would be untrue today (PRD §12 q1519).
-- **Transfer reversal (`MON-6`).** A refund or lost dispute after payout reverses the transfer; what cannot be
-  reversed is carried as a negative balance against the payee's next payout.
+- **Transfer reversal (`MON-6`; first part built by TASK-340).** When a dispute is lost on a charge whose
+  payee was already paid, `PayeeRecoveryService.onChargeLost` (called by the dispute handler, never
+  throwing) opens a `payee_recoveries` row for what the payee was sent — at most the lost amount, once per
+  (charge, payout) — and asks the provider to reverse the transfer, keyed `recovery-reversal:<id>`. A
+  reversal the provider refuses leaves the debt `open`; `deductFor(payee, currency, net, payout)` then
+  holds it back from that payee's later payouts, oldest debt first (`offsetRecoveries`, pure), never more
+  than the payout. Each payout is decided once (`payee_recovery_decisions`), so a retried transfer sends
+  the amount its first attempt was going to. Which payout paid a charge is read from the ledger: a gift's
+  payout by `gift_id`, a voucher's by `metadata.voucher_id`; gift and voucher payouts call `deductFor`.
+  `GET /admin/finance/recoveries` lists them. **Not covered:** sellers that pay several charges with one
+  transfer (settlements, tickets, dues, donations, venue bookings, tournaments), refunds after payout, and
+  the offset on payouts other than gifts and vouchers.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 

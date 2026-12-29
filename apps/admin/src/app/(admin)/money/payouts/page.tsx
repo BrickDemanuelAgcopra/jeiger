@@ -10,15 +10,18 @@
  */
 
 import type { Metadata } from 'next';
+import { formatMoney } from '@jeiger/ui';
 
 import { LedgerTable } from '@/components/money/ledger-table';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { DataTable } from '@/components/table';
+import { payeeRecoveries } from '@/lib/server/money';
 import { adminLedger } from '@/lib/server/settlements';
 
 export const metadata: Metadata = { title: 'Payouts' };
 
 export default async function PayoutsPage(): Promise<React.JSX.Element> {
-  const payouts = await adminLedger('payout');
+  const [payouts, recoveries] = await Promise.all([adminLedger('payout'), payeeRecoveries()]);
   return (
     <>
       <PageHeader
@@ -37,6 +40,48 @@ export default async function PayoutsPage(): Promise<React.JSX.Element> {
       ) : (
         <ReadNotice reason={payouts.reason} />
       )}
+
+      <Panel
+        title="Owed back by payees"
+        description="When a charge is lost to a dispute after its payee was paid, the transfer is reversed; what cannot be reversed is held back from that payee’s later payouts until nothing is owed. Covers gifts and vouchers."
+      >
+        {recoveries.ok ? (
+          <>
+            <p className="mb-3 text-sm" data-testid="recoveries-outstanding">
+              {recoveries.data.outstanding.length === 0
+                ? 'Nothing is outstanding.'
+                : `Outstanding: ${recoveries.data.outstanding
+                    .map((line) => formatMoney(line.amountMinor, line.currency))
+                    .join(', ')}.`}
+            </p>
+            <DataTable
+              caption="Recoveries, newest first: when it opened, why, what is owed, what has come back, and where it stands."
+              empty="No payee has owed anything back."
+              columns={[
+                { key: 'opened', header: 'Opened' },
+                { key: 'reason', header: 'Reason' },
+                { key: 'owed', header: 'Owed', numeric: true },
+                { key: 'recovered', header: 'Recovered', numeric: true },
+                { key: 'status', header: 'Status' },
+                { key: 'payee', header: 'Payee', mono: true },
+              ]}
+              rows={recoveries.data.items.map((recovery) => ({
+                key: recovery.id,
+                cells: {
+                  opened: recovery.createdAt.slice(0, 10),
+                  reason: recovery.reason,
+                  owed: formatMoney(recovery.amountMinor, recovery.currency),
+                  recovered: formatMoney(recovery.recoveredMinor, recovery.currency),
+                  status: recovery.status,
+                  payee: recovery.payeeId,
+                },
+              }))}
+            />
+          </>
+        ) : (
+          <ReadNotice reason={recoveries.reason} />
+        )}
+      </Panel>
     </>
   );
 }

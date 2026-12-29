@@ -278,6 +278,8 @@ describe('the admin surface', () => {
         // payout retry (`permission.finance.manage`).
         // TASK-339 · `MON-6`: click-out counts across listings (`permission.analytics.view`).
         'AdminClickOutsController',
+        // TASK-340 · `MON-6`: what payees owe back after a lost charge (`permission.finance.manage`).
+        'AdminRecoveriesController',
         'AdminVoucherOffersController',
         'AdminVouchersController',
         // P66 · `DATE-1`: §40's Dating ▸ People Feed, read-only, on

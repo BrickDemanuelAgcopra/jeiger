@@ -127,6 +127,20 @@ export interface GatewayTransfer {
   readonly destination: string;
 }
 
+export interface ReverseTransferArgs {
+  /** The transfer (`tr_…`) to take back from. */
+  readonly transferId: string;
+  /** Minor units, positive. */
+  readonly amount: number;
+  readonly idempotencyKey?: string | undefined;
+  readonly metadata?: Readonly<Record<string, string>> | undefined;
+}
+
+export interface GatewayTransferReversal {
+  readonly id: string;
+  readonly amount: number;
+}
+
 export interface CreateTransferArgs {
   /** The connected account (`acct_…`) to pay. */
   readonly destination: string;
@@ -344,6 +358,14 @@ export interface StripeGatewayPort {
    * pay twice.
    */
   createTransfer(args: CreateTransferArgs): Promise<GatewayTransfer>;
+
+  /**
+   * TASK-340 · take part or all of a transfer back from the connected account.
+   * The provider refuses when the account no longer holds the money, or when
+   * more is asked than is left on the transfer — the caller then carries the
+   * amount as a debt against the payee's later payouts.
+   */
+  reverseTransfer(args: ReverseTransferArgs): Promise<GatewayTransferReversal>;
 }
 
 /**

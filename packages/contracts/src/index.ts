@@ -225,6 +225,7 @@ export * from './floor-rotation.js';
 export * from './inbox-automation.js';
 export * from './click-outs.js';
 export * from './organization-page.js';
+export * from './payee-recoveries.js';
 export * from './organization-results.js';
 export * from './reply-drafts.js';
 export * from './vouchers.js';

@@ -56,6 +56,8 @@ import type {
   GatewaySubscription,
   GatewayTransfer,
   CreateTransferArgs,
+  GatewayTransferReversal,
+  ReverseTransferArgs,
   StripeGatewayPort,
 } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
 import { StripeCallError } from '../../../../src/modules/commerce/stripe/stripe.gateway.js';
@@ -363,6 +365,23 @@ export class FakeStripeGateway implements StripeGatewayPort {
   failNextTransfer(): this {
     this.failingTransfer = true;
     return this;
+  }
+
+  private failingReversal = false;
+
+  /** Make the next transfer reversal fail, as an account that has spent the money would. */
+  failNextReversal(): this {
+    this.failingReversal = true;
+    return this;
+  }
+
+  async reverseTransfer(args: ReverseTransferArgs): Promise<GatewayTransferReversal> {
+    this.record('reverseTransfer', args);
+    if (this.failingReversal) {
+      this.failingReversal = false;
+      throw new StripeCallError('transfers.createReversal', 'Insufficient funds in the account.');
+    }
+    return { id: `trr_${this.next()}`, amount: args.amount };
   }
 
   async createTransfer(args: CreateTransferArgs): Promise<GatewayTransfer> {

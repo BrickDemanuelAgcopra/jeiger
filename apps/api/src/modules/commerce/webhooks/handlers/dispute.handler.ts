@@ -22,7 +22,7 @@
  * report counts orphan disputes so an operator can attach them.
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import type { CurrencyCode, DisputeStatus } from '@jeiger/contracts';
@@ -33,6 +33,7 @@ import { DuesPaymentAnnouncer } from '../../dues/dues-payment.announcer.js';
 import { DisputeRow } from '../../entities/commerce-ops.entity.js';
 import { GiftService } from '../../gifts/gift.service.js';
 import { LedgerService } from '../../ledger/ledger.service.js';
+import { PayeeRecoveryService } from '../../recoveries/payee-recovery.service.js';
 import { SettlementService } from '../../settlements/settlement.service.js';
 import { LifetimePurchaseService } from '../../subscriptions/lifetime-purchase.service.js';
 import { TicketPaymentAnnouncer } from '../../tickets/ticket-payment.announcer.js';
@@ -52,6 +53,8 @@ export class DisputeWebhookHandler {
     private readonly coins: CoinPurchaseService,
     private readonly duesPayments: DuesPaymentAnnouncer,
     private readonly donationPayments: DonationPaymentAnnouncer,
+    // TASK-340. Optional and last, so a hand-built handler recovers nothing and needs no new stub.
+    @Optional() private readonly recoveries?: PayeeRecoveryService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -141,6 +144,9 @@ export class DisputeWebhookHandler {
         (await this.ledger.findByProviderRef('stripe', stripeDisputeId)) ??
         (await recordChargeback());
       await this.ledger.closeDispute(reversal.id, won);
+      // TASK-340 · a lost charge whose payee was already paid: reverse the transfer, or
+      // carry what is owed against their later payouts (q467). Never throws.
+      if (!won) await this.recoveries?.onChargeLost(charge);
       if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, won);
       if (charge.type === 'settlement') await this.settlements.disputeClosed(charge.id, won);
       // A won dispute leaves the charge standing (q472); a lost one is money

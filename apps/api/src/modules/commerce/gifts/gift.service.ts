@@ -60,6 +60,7 @@ import {
 import { ConnectService } from '../connect/connect.service.js';
 import { minorUnits } from '../entities/transaction.entity.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { PayeeRecoveryService } from '../recoveries/payee-recovery.service.js';
 import { RefundService } from '../refunds/refund.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
 import { GiftAnnouncer, type GiftChange } from './gift-announcer.js';
@@ -147,6 +148,8 @@ export class GiftService {
     private readonly audit: AuditService,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Optional() @Inject(TRUST_DETECTIONS) private readonly trust?: TrustDetectionsPort,
+    // TASK-340. Optional and last, so a hand-built service offsets nothing.
+    @Optional() private readonly recoveries?: PayeeRecoveryService,
   ) {}
 
   /*
@@ -338,9 +341,20 @@ export class GiftService {
         return;
       }
 
+      // TASK-340 · what this business still owes for an earlier lost charge is held back
+      // from what it is sent now. Decided once per payout, so a retry sends the same.
+      const held =
+        (await this.recoveries?.deductFor(gift.businessId, gift.currency, amount, transactionId)) ??
+        0;
+      if (held >= amount) {
+        await this.ledger.advance(transactionId, 'succeeded');
+        await this.setPayout(gift.id, 'paid');
+        return;
+      }
+
       const transfer = await this.stripe.createTransfer({
         destination: account.stripeAccountId,
-        amount,
+        amount: amount - held,
         currency: gift.currency,
         transferGroup: `gift:${gift.id}`,
         idempotencyKey: `gift-payout:${gift.id}`,

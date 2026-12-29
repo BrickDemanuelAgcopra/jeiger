@@ -5162,6 +5162,24 @@
       }
     }
   },
+  "/api/v1/admin/finance/recoveries": {
+    "get": {
+      "operationId": "AdminRecoveriesController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:payeeId?:string",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/finance/revenue": {
     "get": {
       "operationId": "AdminFinanceController_revenue_v1",

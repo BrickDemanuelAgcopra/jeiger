@@ -26,13 +26,15 @@ import {
   AdminDonationListSchema,
   AdminDuesChargeListSchema,
   AdminTransactionListSchema,
-  type AdminDonationList,
-  type AdminDuesChargeList,
-  type DonationStatus,
-  type DuesChargeStatus,
+  PayeeRecoveryListSchema,
   RecurringRevenueListSchema,
   StoreParityListSchema,
+  type AdminDonationList,
+  type AdminDuesChargeList,
   type AdminTransactionList,
+  type DonationStatus,
+  type DuesChargeStatus,
+  type PayeeRecoveryList,
   type RecurringRevenueList,
   type StoreParityRow,
   type TransactionStatus,
@@ -97,4 +99,9 @@ export async function donationsPage(filter: {
     await readApi<unknown>(`/admin/donations${queryString(filter)}`),
     AdminDonationListSchema,
   );
+}
+
+/** TASK-340 · what payees owe back after a lost charge, and what is still outstanding. */
+export async function payeeRecoveries(): Promise<ReadResult<PayeeRecoveryList>> {
+  return parsed(await readApi<unknown>('/admin/finance/recoveries'), PayeeRecoveryListSchema);
 }

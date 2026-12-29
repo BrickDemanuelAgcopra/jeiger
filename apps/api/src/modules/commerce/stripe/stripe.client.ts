@@ -70,6 +70,8 @@ import {
   type ConfirmPaymentIntentArgs,
   type CreatePaymentIntentArgs,
   type CreateTransferArgs,
+  type GatewayTransferReversal,
+  type ReverseTransferArgs,
   type CreateSubscriptionArgs,
   type GatewayConnectAccount,
   type GatewayInvoice,
@@ -473,6 +475,20 @@ export class StripeClient implements StripeGatewayPort {
         }),
       ),
     );
+  }
+
+  async reverseTransfer(args: ReverseTransferArgs): Promise<GatewayTransferReversal> {
+    return this.call('transfers.createReversal', async () => {
+      const reversal = await this.client().transfers.createReversal(
+        args.transferId,
+        {
+          amount: args.amount,
+          ...(args.metadata === undefined ? {} : { metadata: { ...args.metadata } }),
+        },
+        args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey },
+      );
+      return { id: reversal.id, amount: reversal.amount };
+    });
   }
 
   async createTransfer(args: CreateTransferArgs): Promise<GatewayTransfer> {

@@ -4,3 +4,17 @@
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
 
 Part: Part K
+
+**State (2026-12-29):** the first part is built and pushed; not closed.
+
+- Built: when a dispute is lost on a gift or a voucher whose business was already paid, the transfer is
+  reversed; if the provider refuses, what is owed is held back from that business's later gift and voucher
+  payouts until nothing is owed. Each payout is decided once, so a retry sends the same amount. An
+  administrator sees what is owed on Money ▸ Payouts.
+- Not built: the same for cost-share settlements (q484), tickets, dues, donations, venue bookings and
+  tournament entries, which pay several charges with one transfer and need each module to say which
+  payout paid which charge; refunds after payout; admin screens for the finance routes that have none
+  (failures, tax, reconciliation, webhooks, fraud alerts, bank payouts, payout accounts, invoices); the
+  business's one earnings statement.
+- Production runs Stripe sandbox keys (q1300), so no reversal has been made against a real account.
+- Not yet checked: a signed-in browser walk on the deployed site.
