@@ -12,3 +12,5 @@ Part: Part K
 - An organization has no short name of its own, so the address carries its id.
 - Not built: the page on the phone, and a link to it from the organization console.
 - Not yet checked: a browser walk on the deployed site with a real organization of two or more locations.
+
+**Released (2026-12-29):** v0.7.141 (commit 251ca473; full CI run 52465514907 green; deploy run 52470812704, smoke 29 of 29). On production `GET /organization-pages/<unknown id>` answers 404, half a point (`?lat=10`) 400, and `/brands/<unknown id>` on the site draws the not-found page.

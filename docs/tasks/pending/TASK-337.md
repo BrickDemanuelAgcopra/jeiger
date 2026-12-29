@@ -15,3 +15,5 @@ Part: Part K
   total, so the table always adds up to it.
 - Not built: the breakdown in the CSV export, and on the phone.
 - Not yet checked: a signed-in browser walk on the deployed site.
+
+**Released (2026-12-29):** v0.7.141 (commit 251ca473; full CI run 52465514907 green; deploy run 52470812704, smoke 29 of 29). On production `GET /organizations/<id>/analytics/locations` answers 401 signed out.
