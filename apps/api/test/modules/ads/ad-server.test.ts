@@ -693,7 +693,7 @@ describe('targets an advertiser can choose (TASK-316)', () => {
     });
     off.flags.on = false;
     await off.server.unitsFor(request({ viewerPoint: POINT }));
-    expect(off.lookups).toEqual({ categories: 0, places: 0 });
+    expect(off.lookups).toEqual({ categories: 0, places: 0, clearPages: 0 });
   });
 });
 
