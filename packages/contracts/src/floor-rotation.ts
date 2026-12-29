@@ -114,8 +114,12 @@ function byTurn(rule: FloorRotationRule): (a: Rotating, b: Rotating) => number {
     if (first !== 0) return first;
     // Every rule falls back to who was sat longest ago, then to a fixed order,
     // so two hosts looking at the same floor are told the same name.
-    const seated = seatedKey(a) - seatedKey(b);
-    if (seated !== 0) return seated < 0 ? -1 : 1;
+    // Compared, never subtracted: two servers not yet sat are both minus
+    // infinity, and their difference is not a number.
+    const seatedA = seatedKey(a);
+    const seatedB = seatedKey(b);
+    if (seatedA < seatedB) return -1;
+    if (seatedA > seatedB) return 1;
     return a.sectionName.localeCompare(b.sectionName) || a.sectionId.localeCompare(b.sectionId);
   };
 }

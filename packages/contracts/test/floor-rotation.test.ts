@@ -73,6 +73,16 @@ describe('the rotation', () => {
     expect(names(rotationOrder(floor, 'total_covers'))).toEqual(['a', 'c', 'b']);
   });
 
+  it('orders two servers who have not been sat yet the same way from either side', () => {
+    // Found by the property below on CI: both keys were minus infinity, their
+    // difference was not a number, and the order depended on the input's.
+    const floor = [section('b'), section('a')];
+    for (const rule of FLOOR_ROTATION_RULES) {
+      expect(names(rotationOrder(floor, rule))).toEqual(['a', 'b']);
+      expect(names(rotationOrder(floor.toReversed(), rule))).toEqual(['a', 'b']);
+    }
+  });
+
   it('never suggests a server who is off, or a section nobody works', () => {
     const floor = [
       section('a', { onDuty: false }),
