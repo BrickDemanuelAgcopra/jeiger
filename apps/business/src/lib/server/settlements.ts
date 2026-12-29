@@ -12,7 +12,9 @@ import 'server-only';
  */
 
 import {
+  BusinessEarningsSchema,
   BusinessSettlementListSchema,
+  type BusinessEarnings,
   type BusinessSettlement,
   type SettlementStatus,
 } from '@jeiger/contracts';
@@ -43,4 +45,15 @@ export async function businessSettlements(
     );
   }
   return { ok: true, data: parsed.data };
+}
+
+/** TASK-340 · one statement of what the platform paid this business in the last days. */
+export async function businessEarnings(
+  businessId: string,
+  days = 90,
+): Promise<ReadResult<BusinessEarnings>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/earnings?days=${String(days)}`,
+    BusinessEarningsSchema.loose(),
+  );
 }

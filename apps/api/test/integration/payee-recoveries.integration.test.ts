@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { PayeeRecoveries1789020100000 } from '../../src/migrations/1789020100000-PayeeRecoveries.js';
+import { BusinessEarningsController } from '../../src/modules/commerce/recoveries/business-earnings.controller.js';
 import { PayeeRecoveryService } from '../../src/modules/commerce/recoveries/payee-recovery.service.js';
 
 const env = {
@@ -78,7 +79,8 @@ beforeAll(async () => {
     CREATE TABLE transactions (
       id uuid PRIMARY KEY, type text NOT NULL, status text NOT NULL, payee_id uuid,
       provider_ref text, amount bigint NOT NULL, fee_amount bigint NOT NULL DEFAULT 0,
-      gift_id uuid, metadata jsonb, created_at timestamptz NOT NULL DEFAULT now()
+      gift_id uuid, metadata jsonb, currency char(3) NOT NULL DEFAULT 'USD', stream text,
+      created_at timestamptz NOT NULL DEFAULT now()
     )
   `);
   const runner = dataSource.createQueryRunner();
@@ -191,5 +193,53 @@ describe('a dispute lost after the payee was paid', () => {
     await expect(
       dataSource.query(`UPDATE payee_recoveries SET status = 'recovered'`),
     ).rejects.toThrow(/payee_recoveries_done_check/u);
+  });
+});
+
+describe('a business’s earnings statement', () => {
+  it('lists its payouts with what was held back, totals them, and says what is still owed', async () => {
+    await payout(PAID, 4500);
+    reversalWorks = false;
+    const recoveries = service();
+    await recoveries.onChargeLost(lostGift);
+    // A later voucher payout of 2 000 net, from which 2 000 of the debt is held back.
+    await dataSource.query(
+      `INSERT INTO transactions (id, type, status, payee_id, provider_ref, amount, fee_amount, metadata)
+       VALUES ($1, 'payout', 'succeeded', $2, NULL, 2200, 200, '{"kind":"voucher_payout"}'::jsonb),
+              ($3, 'payout', 'pending', $2, NULL, 1000, 100, '{"kind":"voucher_payout"}'::jsonb),
+              ($4, 'payout', 'succeeded', $5, 'tr_9', 9000, 0, '{}'::jsonb)`,
+      [id(61), BUSINESS, id(62), id(63), id(2)],
+    );
+    expect(await recoveries.deductFor(BUSINESS, 'USD', 2000, id(61))).toBe(2000);
+
+    const statement = await new BusinessEarningsController(dataSource, recoveries).statement(
+      BUSINESS,
+      {},
+    );
+    expect(
+      statement.lines
+        .map((line) => [line.kind, line.status, line.sentMinor, line.heldBackMinor])
+        .toSorted(),
+    ).toEqual(
+      [
+        ['gift', 'succeeded', 4500, 0],
+        ['voucher_payout', 'pending', 0, 0],
+        ['voucher_payout', 'succeeded', 0, 2000],
+      ].toSorted(),
+    );
+    expect(statement.totals).toEqual([
+      {
+        currency: 'USD',
+        grossMinor: 7200,
+        feeMinor: 700,
+        sentMinor: 4500,
+        heldBackMinor: 2000,
+        pendingMinor: 900,
+      },
+    ]);
+    // 4 500 was owed, 2 000 has come back: 2 500 is still held against later payouts.
+    expect(statement.owedBack).toEqual([{ currency: 'USD', amountMinor: 2500 }]);
+    // Another business's payout is not on it.
+    expect(statement.lines.some((line) => line.grossMinor === 9000)).toBe(false);
   });
 });

@@ -5,7 +5,7 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { offsetRecoveries, recoveryOwedMinor } from '../src/payee-recoveries.js';
+import { earningsTotals, offsetRecoveries, recoveryOwedMinor } from '../src/payee-recoveries.js';
 
 const owed = (lostMinor: number, transferredMinor: number, alreadyClaimedMinor = 0): number =>
   recoveryOwedMinor({ lostMinor, transferredMinor, alreadyClaimedMinor });
@@ -74,5 +74,45 @@ describe('offsetting a payout', () => {
         },
       ),
     );
+  });
+});
+
+const earned = (
+  currency: string,
+  status: string,
+  grossMinor: number,
+  feeMinor: number,
+  heldBackMinor = 0,
+) => ({ currency, status, grossMinor, feeMinor, heldBackMinor });
+
+describe('an earnings statement’s totals', () => {
+  it('count what went out per currency, show pending apart, and take held-back debts off what was sent', () => {
+    expect(
+      earningsTotals([
+        earned('USD', 'succeeded', 5000, 500),
+        earned('USD', 'succeeded', 3000, 300, 1000),
+        earned('USD', 'pending', 2000, 200),
+        earned('USD', 'failed', 9000, 900),
+        earned('CAD', 'succeeded', 1000, 0),
+      ]),
+    ).toEqual([
+      {
+        currency: 'CAD',
+        grossMinor: 1000,
+        feeMinor: 0,
+        sentMinor: 1000,
+        heldBackMinor: 0,
+        pendingMinor: 0,
+      },
+      {
+        currency: 'USD',
+        grossMinor: 8000,
+        feeMinor: 800,
+        sentMinor: 6200,
+        heldBackMinor: 1000,
+        pendingMinor: 1800,
+      },
+    ]);
+    expect(earningsTotals([])).toEqual([]);
   });
 });

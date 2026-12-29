@@ -109,6 +109,7 @@ import { DonationBillingService } from './donations/donation-billing.service.js'
 import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
 import { RESERVATION_FEE_BILLING } from './reservation-fees/reservation-fee-billing.port.js';
 import { AdminRecoveriesController } from './recoveries/admin-recoveries.controller.js';
+import { BusinessEarningsController } from './recoveries/business-earnings.controller.js';
 import { PayeeRecoveryService } from './recoveries/payee-recovery.service.js';
 import { VoucherBillingService } from './vouchers/voucher-billing.service.js';
 import { VoucherDataRightsContributor } from './vouchers/voucher-data-rights.contributor.js';
@@ -329,6 +330,7 @@ export class CommerceModule {
       controllers: [
         // TASK-338 · `PAY-4`: merchant voucher offers, and the platform's review of them.
         AdminRecoveriesController,
+        BusinessEarningsController,
         BusinessVoucherOffersController,
         AdminVoucherOffersController,
         VouchersController,

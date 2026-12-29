@@ -14,7 +14,9 @@ Part: Part K
 - Not built: the same for cost-share settlements (q484), tickets, dues, donations, venue bookings and
   tournament entries, which pay several charges with one transfer and need each module to say which
   payout paid which charge; refunds after payout; admin screens for the finance routes that have none
-  (failures, tax, reconciliation, webhooks, fraud alerts, bank payouts, payout accounts, invoices); the
-  business's one earnings statement.
+  (failures, tax, reconciliation, webhooks, fraud alerts, bank payouts, payout accounts, invoices).
+- Also built: the business's earnings statement — `GET /businesses/:id/earnings` and a panel on the
+  dashboard's Money page listing every payout of the last 90 days with JEIGER's share, what was sent, what
+  was held back, and what is still owed.
 - Production runs Stripe sandbox keys (q1300), so no reversal has been made against a real account.
 - Not yet checked: a signed-in browser walk on the deployed site.

@@ -33,7 +33,7 @@ import { PermissionRequired } from '@/components/section';
 import { DataTable } from '@/components/table';
 import { can } from '@/lib/membership';
 import { membership } from '@/lib/server/memberships';
-import { businessSettlements } from '@/lib/server/settlements';
+import { businessEarnings, businessSettlements } from '@/lib/server/settlements';
 
 const BILLING = 'permission.billing.manage';
 
@@ -57,7 +57,11 @@ export default async function MoneyPage({
   if (mine === undefined) notFound();
   if (!can(mine, BILLING)) return <PermissionRequired permission={BILLING} />;
 
-  const page = await businessSettlements(businessId);
+  const [page, earnings] = await Promise.all([
+    businessSettlements(businessId),
+    // TASK-340 · every payout to this business in the last ninety days, from the one ledger.
+    businessEarnings(businessId),
+  ]);
   const dateOf = (iso: string | null): string =>
     iso === null
       ? '—'
@@ -66,6 +70,79 @@ export default async function MoneyPage({
   return (
     <>
       <PageHeader title={t('title')} description={t('subtitle')} />
+
+      <Panel title={t('earnings.title')} description={t('earnings.hint')}>
+        {!earnings.ok ? (
+          <ReadNotice reason={earnings.reason} />
+        ) : earnings.data.lines.length === 0 ? (
+          <EmptyNotice>{t('earnings.empty')}</EmptyNotice>
+        ) : (
+          <>
+            <dl className="mb-4 grid gap-1 text-sm" data-testid="earnings-totals">
+              {earnings.data.totals.map((total) => (
+                <div key={total.currency}>
+                  <dt className="sr-only">{total.currency}</dt>
+                  <dd>
+                    {t('earnings.total', {
+                      sent: formatMoney(total.sentMinor, total.currency, locale),
+                      gross: formatMoney(total.grossMinor, total.currency, locale),
+                      fee: formatMoney(total.feeMinor, total.currency, locale),
+                    })}
+                    {total.pendingMinor === 0
+                      ? ''
+                      : ` ${t('earnings.pending', {
+                          amount: formatMoney(total.pendingMinor, total.currency, locale),
+                        })}`}
+                    {total.heldBackMinor === 0
+                      ? ''
+                      : ` ${t('earnings.heldBack', {
+                          amount: formatMoney(total.heldBackMinor, total.currency, locale),
+                        })}`}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {earnings.data.owedBack.length === 0 ? null : (
+              <p className="mb-4 text-sm text-danger" data-testid="earnings-owed">
+                {t('earnings.owed', {
+                  amounts: earnings.data.owedBack
+                    .map((line) => formatMoney(line.amountMinor, line.currency, locale))
+                    .join(', '),
+                })}
+              </p>
+            )}
+            <TableScroll>
+              <DataTable
+                caption={t('earnings.title')}
+                empty={t('earnings.empty')}
+                columns={[
+                  { key: 'at', header: t('earnings.columns.at') },
+                  { key: 'kind', header: t('earnings.columns.kind') },
+                  { key: 'status', header: t('earnings.columns.status') },
+                  { key: 'gross', header: t('earnings.columns.gross'), numeric: true },
+                  { key: 'fee', header: t('earnings.columns.fee'), numeric: true },
+                  { key: 'sent', header: t('earnings.columns.sent'), numeric: true },
+                ]}
+                rows={earnings.data.lines.map((line) => ({
+                  key: line.id,
+                  cells: {
+                    at: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
+                      new Date(line.at),
+                    ),
+                    kind: t.has(`earnings.kind.${line.kind}`)
+                      ? t(`earnings.kind.${line.kind}`)
+                      : line.kind,
+                    status: <Badge>{line.status}</Badge>,
+                    gross: formatMoney(line.grossMinor, line.currency, locale),
+                    fee: formatMoney(line.feeMinor, line.currency, locale),
+                    sent: formatMoney(line.sentMinor, line.currency, locale),
+                  },
+                }))}
+              />
+            </TableScroll>
+          </>
+        )}
+      </Panel>
 
       <Panel title={t('listTitle')} description={t('listHint')}>
         {!page.ok ? (

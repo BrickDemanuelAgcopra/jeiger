@@ -12579,6 +12579,24 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/earnings": {
+    "get": {
+      "operationId": "BusinessEarningsController_statement_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:days?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/floor": {
     "get": {
       "operationId": "GuestManagerController_state_v1",

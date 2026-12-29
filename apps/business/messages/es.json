@@ -1903,6 +1903,30 @@
       "dispute": "Un pago con tarjeta está en disputa.",
       "venue_not_payable": "Termina de configurar los pagos en Facturación para cobrar.",
       "venue_booking_not_accepted": "La reserva no se aceptó, así que JEIGER la está revisando."
+    },
+    "earnings": {
+      "title": "Extracto de ingresos",
+      "hint": "Cada pago a este negocio en los últimos 90 días: por qué fue, el importe, la parte de JEIGER y lo que se envió a tu cuenta de cobro.",
+      "empty": "No se ha pagado nada a este negocio en los últimos 90 días.",
+      "total": "{sent} enviados, de {gross} menos {fee} para JEIGER.",
+      "pending": "{amount} están pendientes de envío.",
+      "heldBack": "Se retuvieron {amount} por un cargo perdido anterior.",
+      "owed": "Aún se debe tras un cargo perdido: {amounts}. Se retiene de tus próximos pagos.",
+      "columns": {
+        "at": "Fecha",
+        "kind": "Concepto",
+        "status": "Estado",
+        "gross": "Importe",
+        "fee": "Parte de JEIGER",
+        "sent": "Enviado"
+      },
+      "kind": {
+        "gift": "Un regalo canjeado",
+        "voucher_payout": "Un vale canjeado",
+        "settlement": "El reparto de costes de un evento",
+        "retained_deposit": "Un depósito retenido",
+        "reservation_fee_payout": "Una tarifa de reserva"
+      }
     }
   },
   "reservations": {

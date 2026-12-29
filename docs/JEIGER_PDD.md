@@ -1924,7 +1924,9 @@ Each task below extends this section with what it built; the rules here are the 
   than the payout. Each payout is decided once (`payee_recovery_decisions`), so a retried transfer sends
   the amount its first attempt was going to. Which payout paid a charge is read from the ledger: a gift's
   payout by `gift_id`, a voucher's by `metadata.voucher_id`; gift and voucher payouts call `deductFor`.
-  `GET /admin/finance/recoveries` lists them. **Not covered:** sellers that pay several charges with one
+  `GET /admin/finance/recoveries` lists them, and `GET /businesses/:id/earnings`
+  (`permission.billing.manage`) is the business's one statement: every `payout` row whose payee is the
+  listing, with the platform's share, what was sent, what was held back, and what is still owed. **Not covered:** sellers that pay several charges with one
   transfer (settlements, tickets, dues, donations, venue bookings, tournaments), refunds after payout, and
   the offset on payouts other than gifts and vouchers.
 

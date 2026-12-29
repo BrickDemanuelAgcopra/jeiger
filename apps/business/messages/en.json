@@ -1903,6 +1903,30 @@
       "dispute": "A card payment is being disputed.",
       "venue_not_payable": "Finish setting up payouts on Billing to be paid.",
       "venue_booking_not_accepted": "The booking was not accepted, so JEIGER is reviewing it."
+    },
+    "earnings": {
+      "title": "Earnings statement",
+      "hint": "Every payout to this business in the last 90 days: what it was for, the amount, JEIGER’s share and what was sent to your payout account.",
+      "empty": "Nothing has been paid to this business in the last 90 days.",
+      "total": "{sent} sent, from {gross} less {fee} for JEIGER.",
+      "pending": "{amount} is waiting to be sent.",
+      "heldBack": "{amount} was held back for an earlier lost charge.",
+      "owed": "Still owed back after a lost charge: {amounts}. It is held back from your next payouts.",
+      "columns": {
+        "at": "Date",
+        "kind": "For",
+        "status": "Status",
+        "gross": "Amount",
+        "fee": "JEIGER’s share",
+        "sent": "Sent"
+      },
+      "kind": {
+        "gift": "A gift redeemed",
+        "voucher_payout": "A voucher redeemed",
+        "settlement": "An event’s cost share",
+        "retained_deposit": "A kept deposit",
+        "reservation_fee_payout": "A reservation fee"
+      }
     }
   },
   "reservations": {
