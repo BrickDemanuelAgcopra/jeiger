@@ -18,7 +18,11 @@
  */
 
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { customCtaViolations, type CustomCta } from '@jeiger/contracts';
+import {
+  BRANDING_SLIDESHOW_MAX_VIDEOS,
+  customCtaViolations,
+  type CustomCta,
+} from '@jeiger/contracts';
 
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import { BusinessEvents } from '../business.events.js';
@@ -49,11 +53,11 @@ export class PageBrandingService {
     const row = await this.businesses.findById(businessId);
     if (row === undefined) throw new NotFoundException('No such business.');
 
-    const ids = [
-      ...(write.logoMediaId == null ? [] : [write.logoMediaId]),
-      ...(write.slideshowMediaIds ?? []),
-    ];
-    await this.assertOwnPhotos(businessId, ids);
+    await this.assertOwnMedia(
+      businessId,
+      write.logoMediaId == null ? [] : [write.logoMediaId],
+      write.slideshowMediaIds ?? [],
+    );
 
     if (write.cta != null) {
       const errors = customCtaViolations(write.cta);
@@ -100,18 +104,38 @@ export class PageBrandingService {
   }
 
   /**
-   * Refuses an id that is not a photo of this listing.
+   * Refuses an id that is not this listing's own, and a second video.
    *
    * One lookup for the whole set — `mediaIdsFor` answers with everything the
    * listing owns — rather than one round trip per photo, because a slideshow is
    * thirty ids and the answer is the same shape either way. Ownership, not
    * visibility: a photo still in moderation is the listing's own, and the
    * gallery decides separately what a viewer sees.
+   *
+   * TASK-325 · `PAGE-2`: the slideshow may carry **one video** of the
+   * listing's own. The logo stays a picture. The videos are only read when an
+   * id is not one of the listing's pictures, so a slideshow of photographs
+   * costs what it did. A video still being transcoded or moderated may be
+   * chosen — it is the listing's — and is simply not drawn until the media
+   * pipeline has approved it, which is the reader's rule, not this one's.
    */
-  private async assertOwnPhotos(businessId: string, ids: readonly string[]): Promise<void> {
-    if (ids.length === 0) return;
-    const owned = new Set(await this.media.mediaIdsFor('business', businessId, 'image'));
-    const wrong = ids.filter((id) => !owned.has(id));
+  private async assertOwnMedia(
+    businessId: string,
+    logoIds: readonly string[],
+    slideshowIds: readonly string[],
+  ): Promise<void> {
+    if (logoIds.length === 0 && slideshowIds.length === 0) return;
+    const images = new Set(await this.media.mediaIdsFor('business', businessId, 'image'));
+    const notImages = slideshowIds.filter((id) => !images.has(id));
+    const videos =
+      notImages.length === 0
+        ? new Set<string>()
+        : new Set(await this.media.mediaIdsFor('business', businessId, 'video'));
+
+    const wrong = [
+      ...logoIds.filter((id) => !images.has(id)),
+      ...notImages.filter((id) => !videos.has(id)),
+    ];
     if (wrong.length > 0) {
       throw new BadRequestException({
         message: 'Those photos do not belong to this listing.',
@@ -120,6 +144,18 @@ export class PageBrandingService {
             path: 'mediaIds',
             code: 'media_not_owned',
             message: 'Every photo has to be one of this listing’s own.',
+          },
+        ],
+      });
+    }
+    if (new Set(notImages).size > BRANDING_SLIDESHOW_MAX_VIDEOS) {
+      throw new BadRequestException({
+        message: 'A slideshow takes one video.',
+        fieldErrors: [
+          {
+            path: 'mediaIds',
+            code: 'too_many_videos',
+            message: 'Choose one video for the slideshow.',
           },
         ],
       });

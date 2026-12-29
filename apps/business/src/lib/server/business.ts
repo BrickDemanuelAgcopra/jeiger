@@ -14,6 +14,7 @@ import 'server-only';
  */
 
 import {
+  HighlightOptionsSchema,
   VenueLayoutSchema,
   VenueModeSchema,
   VenueOffersViewSchema,
@@ -22,6 +23,7 @@ import {
   VenueTeeSheetViewSchema,
   type BusinessSchedule,
   type CustomCta,
+  type HighlightOptions,
   type PageUpgrades,
   type ServiceArea,
   type SubmissionStatus,
@@ -95,6 +97,16 @@ export interface BusinessDetail {
 
 export async function businessDetail(businessId: string): Promise<ReadResult<BusinessDetail>> {
   return readApi<BusinessDetail>(`/businesses/${encodeURIComponent(businessId)}`);
+}
+
+/** TASK-325 · the highlights this listing may choose from, and the ones it holds. */
+export async function highlightOptions(businessId: string): Promise<ReadResult<HighlightOptions>> {
+  const read = await readApi<unknown>(
+    `/businesses/${encodeURIComponent(businessId)}/highlights/options`,
+  );
+  if (!read.ok) return read;
+  const parsed = HighlightOptionsSchema.safeParse(read.data);
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
 }
 
 /**

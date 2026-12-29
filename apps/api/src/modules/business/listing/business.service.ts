@@ -44,6 +44,7 @@ import {
   type BusinessWrite,
   type ConfigContext,
   type Coordinates,
+  type HighlightOptions,
 } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
@@ -554,6 +555,21 @@ export class BusinessService {
   /*
    * --------------------------------------------------------------- highlights
    */
+
+  /**
+   * TASK-325 · what a listing may choose its highlights from, and what it
+   * holds. The vocabulary is resolved where the listing is, as the write
+   * resolves it. Not gated by a plan: reading the choices is how somebody
+   * learns what the upgrade would let them say.
+   */
+  async highlightOptions(businessId: string): Promise<HighlightOptions> {
+    const existing = await this.get(businessId);
+    const context = await this.configContext(existing.locationId);
+    return {
+      options: [...(await this.config.get('business.highlight_keys', context))],
+      selected: [...existing.highlights],
+    };
+  }
 
   /**
    * Feature map §7's "Select highlights", gated by `@Requires('highlights')` at

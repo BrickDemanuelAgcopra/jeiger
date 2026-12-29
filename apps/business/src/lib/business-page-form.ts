@@ -190,8 +190,31 @@ export function parseBrandingForm(form: FormData): Record<string, unknown> {
   return {
     logoMediaId: emptyToNull(String(form.get('logoMediaId') ?? '')),
     cta: readCta(form),
-    slideshowMediaIds: uuidList(form, 'slideshowMediaIds'),
+    slideshowMediaIds: slideshowWithVideo(
+      uuidList(form, 'slideshowMediaIds'),
+      String(form.get('slideshowVideoId') ?? '').trim(),
+    ),
   };
+}
+
+/**
+ * TASK-325 · `PAGE-2`. The slideshow's one video is chosen in its own control
+ * and travels **in the same list as the photographs**, first — the API takes
+ * one list and no wire shape gained a field. An empty choice sends no video,
+ * which is how one is taken off.
+ */
+export function slideshowWithVideo(photoIds: readonly string[], videoId: string): string[] {
+  const photos = photoIds.filter((id) => id !== videoId);
+  return videoId.length === 0 ? photos : [videoId, ...photos];
+}
+
+/** The video among a stored slideshow's ids, given the listing's own videos. */
+export function slideshowVideoOf(
+  slideshowMediaIds: readonly string[],
+  videoIds: readonly string[],
+): string | null {
+  const videos = new Set(videoIds);
+  return slideshowMediaIds.find((id) => videos.has(id)) ?? null;
 }
 
 /* ------------------------------------------------------------------- posts */

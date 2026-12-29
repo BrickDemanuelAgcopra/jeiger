@@ -297,9 +297,22 @@ describe('AdminBusinessPostsController', () => {
   });
 });
 
+/** What a refused write answers with, or a failure when it was not refused. */
+async function problem(work: Promise<unknown>): Promise<unknown> {
+  try {
+    await work;
+  } catch (error) {
+    return (error as BadRequestException).getResponse();
+  }
+  throw new Error('expected a refusal');
+}
+
 function brandingHarness(
   row = businessRow({ logoMediaId: null, cta: null, slideshowMediaIds: [] } as never),
+  /** TASK-325 · the listing's own videos; asked for only when an id is not a picture. */
+  videos: readonly string[] | undefined = undefined,
 ) {
+  const mediaAsks: (string | undefined)[] = [];
   const updates: unknown[] = [];
   const events: unknown[] = [];
   let current: typeof row | undefined = row;
@@ -314,10 +327,16 @@ function brandingHarness(
   const service = new PageBrandingService(
     store as never,
     { updated: async (event: unknown) => events.push(event) } as never,
-    { mediaIdsFor: async () => ['logo', 'slide1', 'slide2'] } as never,
+    {
+      mediaIdsFor: async (_type: string, _id: string, kind?: string) => {
+        mediaAsks.push(kind);
+        return kind === 'video' && videos !== undefined ? videos : ['logo', 'slide1', 'slide2'];
+      },
+    } as never,
   );
   return {
     service,
+    mediaAsks,
     updates,
     events,
     drop: () => {
@@ -374,6 +393,47 @@ describe('PageBrandingService', () => {
     await expect(
       h.service.set(BUSINESS, { cta: { action: 'share', label: 'Share' } }, OWNER),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  /* TASK-325 · `PAGE-2`: the slideshow may carry one video of the listing's own. */
+
+  it('takes one of the listing’s own videos among the photographs', async () => {
+    const h = brandingHarness(undefined, ['clip1', 'clip2']);
+    const saved = await h.service.set(
+      BUSINESS,
+      { slideshowMediaIds: ['clip1', 'slide1', 'slide2'] },
+      OWNER,
+    );
+    expect(saved.slideshowMediaIds).toEqual(['clip1', 'slide1', 'slide2']);
+  });
+
+  it('reads the videos only when an id is not a picture', async () => {
+    const photos = brandingHarness(undefined, ['clip1']);
+    await photos.service.set(BUSINESS, { slideshowMediaIds: ['slide1', 'slide2'] }, OWNER);
+    expect(photos.mediaAsks).toEqual(['image']);
+
+    const withVideo = brandingHarness(undefined, ['clip1']);
+    await withVideo.service.set(BUSINESS, { slideshowMediaIds: ['slide1', 'clip1'] }, OWNER);
+    expect(withVideo.mediaAsks).toEqual(['image', 'video']);
+  });
+
+  it('refuses a second video, a video that is somebody else’s, and a video as the logo', async () => {
+    const h = brandingHarness(undefined, ['clip1', 'clip2']);
+
+    expect(
+      await problem(h.service.set(BUSINESS, { slideshowMediaIds: ['clip1', 'clip2'] }, OWNER)),
+    ).toMatchObject({ fieldErrors: [{ code: 'too_many_videos' }] });
+    expect(
+      await problem(h.service.set(BUSINESS, { slideshowMediaIds: ['slide1', 'theirs'] }, OWNER)),
+    ).toMatchObject({ fieldErrors: [{ code: 'media_not_owned' }] });
+    expect(await problem(h.service.set(BUSINESS, { logoMediaId: 'clip1' }, OWNER))).toMatchObject({
+      fieldErrors: [{ code: 'media_not_owned' }],
+    });
+    // The same video named twice is one video, not two.
+    await expect(
+      h.service.set(BUSINESS, { slideshowMediaIds: ['clip1', 'clip1'] }, OWNER),
+    ).resolves.toBeDefined();
+    expect(h.updates).toHaveLength(1);
   });
 
   it('clears all three and announces it', async () => {

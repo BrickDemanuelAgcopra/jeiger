@@ -24,7 +24,7 @@
 import Link from 'next/link';
 
 import { SensitivePhoto } from '@/components/media/sensitive-photo';
-import type { ResolvedImage } from '@/lib/server/media';
+import type { ResolvedImage, ResolvedVideo } from '@/lib/server/media';
 
 const SLIDE = 'h-40 w-64 rounded-md';
 
@@ -32,11 +32,20 @@ export function BusinessSlideshow({
   heading,
   mediaIds,
   images,
+  videos,
+  videoLabel,
   galleryHref,
 }: {
   readonly heading: string;
   readonly mediaIds: readonly string[];
   readonly images: ReadonlyMap<string, ResolvedImage>;
+  /**
+   * TASK-325 · `PAGE-2`: the slideshow's one video, when the media pipeline has
+   * approved and transcoded it. Absent from the map, the id draws nothing.
+   */
+  readonly videos?: ReadonlyMap<string, ResolvedVideo>;
+  /** The video's accessible name; it has no caption of its own. */
+  readonly videoLabel?: string;
   readonly galleryHref: string;
 }): React.JSX.Element | null {
   if (mediaIds.length === 0) return null;
@@ -48,6 +57,29 @@ export function BusinessSlideshow({
       </h2>
       <ul className="flex snap-x gap-2 overflow-x-auto">
         {mediaIds.map((mediaId) => {
+          const video = videos?.get(mediaId);
+          if (video !== undefined) {
+            // Never autoplays and loads nothing until asked: the reader chose a
+            // page, not a film. Controls are the browser's own, which are
+            // keyboard- and screen-reader-operable. It starts muted: an owner's
+            // video has no caption track (there is nowhere to upload one, PRD
+            // §12 q1521), so sound is something the reader turns on.
+            return (
+              <li key={mediaId} className="w-64 shrink-0 snap-start" data-slot="slideshow-video">
+                <video
+                  controls
+                  muted
+                  playsInline
+                  preload="none"
+                  {...(video.posterUrl === undefined ? {} : { poster: video.posterUrl })}
+                  {...(videoLabel === undefined ? {} : { 'aria-label': videoLabel })}
+                  className={`${SLIDE} bg-black object-cover`}
+                >
+                  <source src={video.url} type="video/mp4" />
+                </video>
+              </li>
+            );
+          }
           const image = images.get(mediaId);
           if (image === undefined) return null;
           // Not `next/image`: a photo on a host an operator has not

@@ -29,11 +29,19 @@
 
 import { useActionState } from 'react';
 import { useTranslations } from 'next-intl';
-import type { AttributeGroupWithAttributes, Category } from '@jeiger/contracts';
+import {
+  highlightLabel,
+  type AttributeGroupWithAttributes,
+  type Category,
+} from '@jeiger/contracts';
 import { Button, Checkbox, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
-import { setAttributeAction, setCategoriesAction } from '@/actions/listing.actions';
+import {
+  setAttributeAction,
+  setCategoriesAction,
+  setHighlightsAction,
+} from '@/actions/listing.actions';
 import {
   CategoryChecklist,
   categoryPathOf,
@@ -272,5 +280,61 @@ function AttributeControl({
         className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
       />
     </label>
+  );
+}
+
+/**
+ * The listing's highlights, chosen from `business.highlight_keys` (TASK-325 ·
+ * `PAGE-2`; feature map §7 "Select highlights").
+ *
+ * Every option the vocabulary offers, ticked when held. A key the listing
+ * holds that has since left the vocabulary is still listed and ticked, so
+ * saving the form does not silently drop it — unticking it does. The write is
+ * the plan's to allow (`@Requires('highlights')`); a refusal is shown here in
+ * the API's words rather than guessed in advance, for the reason the branding
+ * panel gives.
+ */
+export function HighlightsForm({
+  businessId,
+  options,
+  selected,
+  csrfField,
+}: {
+  readonly businessId: string;
+  readonly options: readonly string[];
+  readonly selected: readonly string[];
+  readonly csrfField: React.ReactNode;
+}): React.JSX.Element {
+  const t = useTranslations('listing');
+  const [state, action, pending] = useActionState<
+    ActionResult<{ saved: true }> | undefined,
+    FormData
+  >(setHighlightsAction, IDLE);
+  const held = new Set(selected);
+  const offered = [...new Set([...options, ...selected])];
+
+  return (
+    <form action={action} className="space-y-3" data-testid="highlights-form">
+      {csrfField}
+      <input type="hidden" name="businessId" value={businessId} />
+      <fieldset className="space-y-2">
+        <legend className="text-sm text-foreground-muted">{t('highlightsHint')}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {offered.map((key) => (
+            <Checkbox
+              key={key}
+              name="highlights"
+              value={key}
+              defaultChecked={held.has(key)}
+              label={highlightLabel(key)}
+            />
+          ))}
+        </div>
+      </fieldset>
+      <FormMessage state={state} success={t('highlightsSaved')} />
+      <Button type="submit" loading={pending}>
+        {t('highlightsSave')}
+      </Button>
+    </form>
   );
 }

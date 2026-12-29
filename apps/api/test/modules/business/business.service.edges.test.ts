@@ -282,6 +282,20 @@ describe('highlights and context', () => {
     expect(await h.service.setHighlights(BUSINESS, ['wifi', 'wifi'], OWNER)).toEqual(['wifi']);
   });
 
+  it('offers the vocabulary where the listing is, beside what the listing holds (TASK-325)', async () => {
+    const h = build({ 'business.highlight_keys': ['wifi', 'patio'] });
+    // `retired` was chosen when it was still in the vocabulary.
+    h.store.put(businessRow({ highlights: ['patio', 'retired'] } as never));
+    expect(await h.service.highlightOptions(BUSINESS)).toEqual({
+      options: ['wifi', 'patio'],
+      selected: ['patio', 'retired'],
+    });
+
+    const empty = build();
+    empty.store.put(businessRow());
+    expect(await empty.service.highlightOptions(BUSINESS)).toEqual({ options: [], selected: [] });
+  });
+
   it('resolves no region for a location with no country, or one it cannot read', async () => {
     expect(await build(undefined, null).service.configContext(LOCATION)).toEqual({});
     const broken = build();

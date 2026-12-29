@@ -104,6 +104,19 @@ export function thumbnailUrl(item: MediaView): string | undefined {
 }
 
 /**
+ * TASK-325 · a gallery split by what each item is. A picker for a logo or a
+ * slideshow photograph offers pictures only — the API refuses a video there —
+ * and the slideshow's one video is chosen from the videos.
+ */
+export function imagesOf(items: readonly MediaView[]): readonly MediaView[] {
+  return items.filter((item) => item.kind === 'image');
+}
+
+export function videosOf(items: readonly MediaView[]): readonly MediaView[] {
+  return items.filter((item) => item.kind === 'video');
+}
+
+/**
  * Gallery rows as the flat shape a picker takes (P82b).
  *
  * Resolved here rather than in the client component that draws them, because

@@ -923,3 +923,33 @@ export const GroupUpgradesSchema = z
   })
   .strict();
 export type GroupUpgrades = z.infer<typeof GroupUpgradesSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * The Branded profile, completed (TASK-325 · `PAGE-2`)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * How many videos a listing's slideshow may carry. One: a profile video, among
+ * photographs. The ids travel in `slideshowMediaIds` with the pictures, so no
+ * wire shape gained a field.
+ */
+export const BRANDING_SLIDESHOW_MAX_VIDEOS = 1;
+
+/** `GET /businesses/:id/highlights/options` — what the listing may choose from, and holds. */
+export const HighlightOptionsSchema = z
+  .object({
+    /** `business.highlight_keys` where the listing is. Empty until an administrator writes it. */
+    options: z.array(z.string()),
+    /** What the listing holds now. A key since removed from the vocabulary is still listed. */
+    selected: z.array(z.string()),
+  })
+  .strict();
+export type HighlightOptions = z.infer<typeof HighlightOptionsSchema>;
+
+/** A highlight key as words: `family_owned` → "Family owned". The key is the vocabulary. */
+export function highlightLabel(key: string): string {
+  const words = key.replaceAll(/[_-]+/gu, ' ').trim();
+  return words.length === 0 ? key : words.charAt(0).toUpperCase() + words.slice(1);
+}

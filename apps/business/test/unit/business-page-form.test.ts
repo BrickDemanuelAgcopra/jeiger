@@ -18,6 +18,8 @@ import {
   parseGroupBrandingForm,
   parsePostForm,
   parseSponsorForm,
+  slideshowVideoOf,
+  slideshowWithVideo,
 } from '@/lib/business-page-form';
 import { NAV_NODES } from '@/lib/nav';
 import { GROUP_NAV } from '@/lib/group-nav';
@@ -375,5 +377,34 @@ describe('the custom CTA option list', () => {
     // reworded by a business would be a control that lies about what it does.
     expect(CUSTOM_CTA_ACTIONS).not.toContain('save');
     expect(CUSTOM_CTA_ACTIONS).not.toContain('share');
+  });
+});
+
+describe('the slideshow’s one video (TASK-325)', () => {
+  const VIDEO = '9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f';
+  const A = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e';
+  const B = '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f';
+
+  it('sends the chosen video first, in the same list as the photographs', () => {
+    expect(slideshowWithVideo([A, B], VIDEO)).toEqual([VIDEO, A, B]);
+    // No choice sends no video, which is how one is taken off.
+    expect(slideshowWithVideo([A, B], '')).toEqual([A, B]);
+    // Never twice, whatever the form posted.
+    expect(slideshowWithVideo([A, VIDEO, B], VIDEO)).toEqual([VIDEO, A, B]);
+  });
+
+  it('travels through the form and still parses as a branding write', () => {
+    const form = new FormData();
+    form.set('logoMediaId', '');
+    form.append('slideshowMediaIds', A);
+    form.set('slideshowVideoId', VIDEO);
+    const parsed = PageBrandingWriteSchema.safeParse(parseBrandingForm(form));
+    expect(parsed.success && parsed.data.slideshowMediaIds).toEqual([VIDEO, A]);
+  });
+
+  it('finds the video a stored slideshow carries, by the listing’s own videos', () => {
+    expect(slideshowVideoOf([A, VIDEO, B], [VIDEO])).toBe(VIDEO);
+    expect(slideshowVideoOf([A, B], [VIDEO])).toBeNull();
+    expect(slideshowVideoOf([], [])).toBeNull();
   });
 });

@@ -30,11 +30,12 @@ import { BrandingForm } from '@/components/page/branding-form';
 import { ChangeRequestForm } from '@/components/listing/change-request-form';
 import { ListingEditor } from '@/components/listing/listing-editor';
 import { ServiceAreaForm } from '@/components/listing/service-area-form';
-import { AttributeForms, CategoryForm } from '@/components/listing/taxonomy-forms';
+import { AttributeForms, CategoryForm, HighlightsForm } from '@/components/listing/taxonomy-forms';
 import { can } from '@/lib/membership';
-import { businessDetail, serviceArea } from '@/lib/server/business';
+import { businessDetail, highlightOptions, serviceArea } from '@/lib/server/business';
 import { membership } from '@/lib/server/memberships';
-import { gallery, toPhotoOptions } from '@/lib/server/media';
+import { gallery, imagesOf, toPhotoOptions, videosOf } from '@/lib/server/media';
+import { slideshowVideoOf } from '@/lib/business-page-form';
 import { attributeTree, businessCategories, categoryLimit } from '@/lib/server/taxonomy';
 
 const EDIT = 'permission.business.edit';
@@ -59,13 +60,16 @@ export default async function ListingPage({
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
 
-  const [detail, area, categories, photos, maxCategories] = await Promise.all([
+  const [detail, area, categories, photos, maxCategories, highlights] = await Promise.all([
     businessDetail(businessId),
     serviceArea(businessId),
     businessCategories(),
     gallery(businessId),
     categoryLimit(),
+    // TASK-325 · the vocabulary the highlights form offers.
+    highlightOptions(businessId),
   ]);
+  const ownVideos = photos.ok ? videosOf(photos.data) : [];
 
   // The attribute families are narrowed to the listing's primary category
   // (`TAX-3`), so a restaurant is asked about outdoor seating and a dentist is
@@ -132,10 +136,15 @@ export default async function ListingPage({
             <BrandingForm
               businessId={businessId}
               csrfField={<CsrfField />}
-              photos={photos.ok ? toPhotoOptions(photos.data) : []}
+              photos={photos.ok ? toPhotoOptions(imagesOf(photos.data)) : []}
+              videos={toPhotoOptions(ownVideos)}
               logoMediaId={detail.data.logoMediaId ?? null}
               cta={detail.data.cta ?? null}
               slideshowMediaIds={detail.data.slideshowMediaIds ?? []}
+              slideshowVideoId={slideshowVideoOf(
+                detail.data.slideshowMediaIds ?? [],
+                ownVideos.map((video) => video.id),
+              )}
               brandingLive={detail.data.upgrades?.branding ?? false}
               ctaOptions={Object.fromEntries(
                 CUSTOM_CTA_ACTIONS.map((action) => [action, tc(action)]),
@@ -150,16 +159,17 @@ export default async function ListingPage({
              * them. Until an administrator writes the list there is genuinely
              * nothing to choose, and saying so beats an empty control.
              */}
-            {detail.data.highlights.length === 0 ? (
+            {!highlights.ok ? (
+              <ReadNotice reason={highlights.reason} />
+            ) : highlights.data.options.length === 0 && highlights.data.selected.length === 0 ? (
               <EmptyNotice>{t('highlightsEmpty')}</EmptyNotice>
             ) : (
-              <ul className="flex flex-wrap gap-2">
-                {detail.data.highlights.map((key) => (
-                  <li key={key} className="rounded-md bg-surface-muted px-2 py-1 text-sm">
-                    {key}
-                  </li>
-                ))}
-              </ul>
+              <HighlightsForm
+                businessId={businessId}
+                options={highlights.data.options}
+                selected={highlights.data.selected}
+                csrfField={<CsrfField />}
+              />
             )}
           </Panel>
         </>

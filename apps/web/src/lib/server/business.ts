@@ -109,6 +109,20 @@ const ApiBusinessSchema = z.object({
   description: z.string().nullable(),
   specialties: z.array(z.string()),
   history: z.string().nullable(),
+  /**
+   * TASK-325 · `PAGE-2`. "Meet the owner" is part of the Branded profile; the
+   * page draws it only while `upgrades.branding` holds. Tolerant on purpose: a
+   * note this page cannot read is no note, never a page that fails to load.
+   */
+  meetTheOwner: z
+    .object({
+      name: z.string(),
+      role: z.string().nullish(),
+      bio: z.string().nullish(),
+      photoMediaId: z.string().nullish(),
+    })
+    .nullish()
+    .catch(null),
   address: ApiBusinessAddressSchema.nullable(),
   coordinates: z.object({ latitude: z.number(), longitude: z.number() }).nullable(),
   locationId: z.string().nullable(),

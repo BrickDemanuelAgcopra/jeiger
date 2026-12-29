@@ -11,6 +11,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  BRANDING_SLIDESHOW_MAX_VIDEOS,
+  HighlightOptionsSchema,
+  highlightLabel,
   BUSINESS_POST_ACTIONS,
   BusinessPageBrandingSchema,
   BUSINESS_POST_KINDS,
@@ -567,5 +570,25 @@ describe('the wire schemas a surface parses with (P82b)', () => {
         currency: 'GBP',
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('the Branded profile, completed (TASK-325)', () => {
+  it('reads a highlight key as words, and leaves an unreadable one alone', () => {
+    expect(highlightLabel('family_owned')).toBe('Family owned');
+    expect(highlightLabel('open-late')).toBe('Open late');
+    expect(highlightLabel('wifi')).toBe('Wifi');
+    expect(highlightLabel('Women__owned')).toBe('Women owned');
+    expect(highlightLabel('___')).toBe('___');
+  });
+
+  it('takes one slideshow video, and a strict options read', () => {
+    expect(BRANDING_SLIDESHOW_MAX_VIDEOS).toBe(1);
+    expect(HighlightOptionsSchema.safeParse({ options: ['wifi'], selected: [] }).success).toBe(
+      true,
+    );
+    expect(
+      HighlightOptionsSchema.safeParse({ options: [], selected: [], labels: {} }).success,
+    ).toBe(false);
   });
 });

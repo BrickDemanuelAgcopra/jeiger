@@ -48,18 +48,24 @@ export function BrandingForm({
   businessId,
   csrfField,
   photos,
+  videos,
   logoMediaId,
   cta,
   slideshowMediaIds,
+  slideshowVideoId,
   brandingLive,
   ctaOptions,
 }: {
   readonly businessId: string;
   readonly csrfField: React.ReactNode;
   readonly photos: readonly PhotoOption[];
+  /** TASK-325 · the listing's own videos; the slideshow may carry one. */
+  readonly videos: readonly PhotoOption[];
   readonly logoMediaId: string | null;
   readonly cta: CustomCta | null;
   readonly slideshowMediaIds: readonly string[];
+  /** The video the slideshow carries now (`slideshowVideoOf`), or none. */
+  readonly slideshowVideoId: string | null;
   /** `upgrades.branding` from the listing read — what the page is showing today. */
   readonly brandingLive: boolean;
   readonly ctaOptions: Readonly<Record<string, string>>;
@@ -117,6 +123,21 @@ export function BrandingForm({
           emptyMessage={t('photosEmpty')}
           photos={photos}
           selected={slideshowMediaIds}
+        />
+
+        {/*
+         * TASK-325 · one video among the photographs. Chosen here and sent in
+         * the same list; a video still being prepared or checked may be chosen
+         * and shows once it has been approved.
+         */}
+        <PhotoPicker
+          name="slideshowVideoId"
+          label={t('video')}
+          hint={t('videoHint')}
+          noneLabel={t('videoNone')}
+          emptyMessage={t('videosEmpty')}
+          photos={videos}
+          selected={slideshowVideoId}
         />
 
         {/* The API attaches a photo-ownership refusal to `mediaIds`, which is

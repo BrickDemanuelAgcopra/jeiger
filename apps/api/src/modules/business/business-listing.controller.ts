@@ -53,6 +53,7 @@ import {
   VenueOffersWriteSchema,
   VenueLayoutWriteSchema,
   VenueUnitDetailsWriteSchema,
+  type HighlightOptions,
   type VenueLayout,
   type VenueOffersView,
   type VenueUnitDetails,
@@ -233,6 +234,17 @@ export class BusinessListingController {
     await translate(async () =>
       this.businesses.removeAttribute(params.businessId, params.attributeId, principal.id),
     );
+  }
+
+  @Get('highlights/options')
+  @RequiresPermission(EDIT, { scopeParam: 'businessId' })
+  @ApiOperation({
+    summary: 'The highlights this listing may choose from, and the ones it holds.',
+    description:
+      'TASK-325. The vocabulary is `business.highlight_keys` where the listing is. Not gated by a plan; the write is.',
+  })
+  async highlightOptions(@Param() params: BusinessParamDto): Promise<HighlightOptions> {
+    return translate(() => this.businesses.highlightOptions(params.businessId));
   }
 
   /**

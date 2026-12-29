@@ -97,7 +97,7 @@ interface MediaVariantPayload {
   readonly signedUrl?: string;
 }
 
-interface MediaPayload {
+export interface MediaPayload {
   readonly id: string;
   readonly status: string;
   /**
@@ -177,6 +177,61 @@ export async function cachedImages(
 
   return new Map(
     resolved.filter((entry): entry is [string, ResolvedImage] => entry[1] !== undefined),
+  );
+}
+
+/**
+ * A video a page may play (TASK-325 · `PAGE-2`, the Branded profile's video).
+ *
+ * Only what the media pipeline has finished with: `approved` by moderation and
+ * carrying the transcoded `mp4`. A video still being transcoded or reviewed,
+ * or a rejected one, resolves to nothing and is simply not drawn. One that
+ * moderation marked sensitive is not drawn either — a still can sit behind a
+ * cover a reader lifts, and a moving picture gets no such half-measure.
+ */
+export interface ResolvedVideo {
+  readonly url: string;
+  /** The poster frame, when the transcode produced one. */
+  readonly posterUrl: string | undefined;
+  readonly width: number | undefined;
+  readonly height: number | undefined;
+}
+
+export function pickVideo(media: MediaPayload): ResolvedVideo | undefined {
+  if (media.status !== 'approved' || media.sensitive !== false) return undefined;
+  const mp4 = media.variants['mp4'];
+  const url = mp4?.url ?? mp4?.signedUrl;
+  if (mp4 === undefined || url === undefined) return undefined;
+  const poster = media.variants['poster'];
+  return {
+    url,
+    posterUrl: poster?.url ?? poster?.signedUrl,
+    width: mp4.width ?? poster?.width,
+    height: mp4.height ?? poster?.height,
+  };
+}
+
+export async function cachedVideo(mediaId: string): Promise<ResolvedVideo | undefined> {
+  'use cache';
+  cacheLife('minutes');
+  cacheTag(mediaCacheTag(mediaId));
+
+  try {
+    return pickVideo(await apiFetch<MediaPayload>({ path: `/media/${mediaId}` }));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The playable videos among some ids. Asked only for ids that are not pictures. */
+export async function cachedVideos(
+  mediaIds: readonly string[],
+): Promise<Map<string, ResolvedVideo>> {
+  const resolved = await Promise.all(
+    mediaIds.map(async (id) => [id, await cachedVideo(id)] as const),
+  );
+  return new Map(
+    resolved.filter((entry): entry is [string, ResolvedVideo] => entry[1] !== undefined),
   );
 }
 

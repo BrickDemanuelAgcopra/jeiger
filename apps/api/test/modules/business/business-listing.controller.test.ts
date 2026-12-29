@@ -222,6 +222,21 @@ describe('the listing writes', () => {
     expect(calls[1]).toEqual(['b1', 'a1', ACTOR.id]);
   });
 
+  it('answers what the listing may choose from (TASK-325)', async () => {
+    const controller = controllerWith({
+      businesses: {
+        highlightOptions: async (businessId: string) => ({
+          options: ['wifi'],
+          selected: [businessId],
+        }),
+      },
+    });
+    expect(await controller.highlightOptions(PARAMS)).toEqual({
+      options: ['wifi'],
+      selected: ['b1'],
+    });
+  });
+
   it('answers the highlights now held, including the empty set', async () => {
     // `business.highlight_keys` ships empty, so on a fresh platform `[]` is the
     // only legal write — and it has to answer as a success rather than look

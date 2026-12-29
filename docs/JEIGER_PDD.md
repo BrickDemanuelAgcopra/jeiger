@@ -1746,6 +1746,16 @@ Each task below extends this section with what it built; the rules here are the 
   owner's plans can never be answered from a stale merge; a change to the listing's add-ons drops the
   listing's entry (`subscription.changed` carries `businessId`). The dashboard reads its own shapes
   (`ListingPlans`): `BillingSubscription` is parsed strictly by the phone and is not widened.
+- **Branded profile, completed (`PAGE-2`; built by TASK-325).** *Highlights* are edited in the dashboard:
+  `GET /businesses/:id/highlights/options` answers `business.highlight_keys` where the listing is beside what
+  the listing holds (ungated; the write keeps `@Requires('highlights')`), and a key since removed from the
+  vocabulary stays listed so saving does not drop it silently. *Meet the owner* is drawn on the consumer page
+  only while `upgrades.branding` holds, its photograph resolved like any other picture. The slideshow takes
+  **one video** of the listing's own (`BRANDING_SLIDESHOW_MAX_VIDEOS`): its id travels in
+  `slideshowMediaIds` with the photographs, so no wire shape and no column changed; the logo stays a picture.
+  A video may be chosen while it is still being transcoded or moderated, and the page plays it only once the
+  media pipeline has approved it, transcoded it and not marked it sensitive (`pickVideo`) — never autoplayed,
+  nothing loaded until asked.
 - **Verified licence (`PAGE-2`).** A daily job on the `business` queue clears a badge only when no later approval
   is live, and reminds the owner before the expiry date.
 - **Reservation fees (`RST-8`).** A charge is a `transactions` row on its own stream, then a Connect transfer of

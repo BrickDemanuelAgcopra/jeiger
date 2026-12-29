@@ -18,7 +18,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { toResolvedImage } from '@/lib/server/media';
+import { pickVideo, toResolvedImage } from '@/lib/server/media';
 import { reviewEntityHref } from '@/lib/review-links';
 
 const LADDER = {
@@ -98,5 +98,49 @@ describe('reviewEntityHref', () => {
 
   it('escapes the id', () => {
     expect(reviewEntityHref('business', 'a/b')).toBe('/biz/a%2Fb');
+  });
+});
+
+/*
+ * TASK-325 · `PAGE-2`. A video is played only when the media pipeline has
+ * finished with it: approved by moderation, transcoded, and not marked
+ * sensitive. Everything else is "no video", which the slideshow draws as nothing.
+ */
+const mp4 = { url: 'https://cdn.test/v.mp4', width: 1280, height: 720 };
+const poster = { url: 'https://cdn.test/v.webp', width: 1280, height: 720 };
+
+/** An approved, transcoded, unremarkable video, as `GET /media/:id` answers it. */
+function video(over: object = {}) {
+  return {
+    id: 'v',
+    status: 'approved',
+    sensitive: false,
+    variants: { mp4, poster },
+    ...over,
+  };
+}
+
+describe('a video a page may play', () => {
+  it('plays an approved, transcoded video with its poster', () => {
+    expect(pickVideo(video())).toEqual({
+      url: 'https://cdn.test/v.mp4',
+      posterUrl: 'https://cdn.test/v.webp',
+      width: 1280,
+      height: 720,
+    });
+    // A signed link is taken when that is what the server gave.
+    expect(
+      pickVideo(video({ variants: { mp4: { signedUrl: 'https://s3.test/v.mp4?sig=1' } } })),
+    ).toMatchObject({ url: 'https://s3.test/v.mp4?sig=1', posterUrl: undefined });
+  });
+
+  it('plays nothing still in moderation, rejected, untranscoded, or sensitive', () => {
+    expect(pickVideo(video({ status: 'pending' }))).toBeUndefined();
+    expect(pickVideo(video({ status: 'rejected' }))).toBeUndefined();
+    expect(pickVideo(video({ variants: { poster } }))).toBeUndefined();
+    expect(pickVideo(video({ sensitive: true }))).toBeUndefined();
+    // A payload that stopped saying is treated as sensitive.
+    const { sensitive: _dropped, ...unsaid } = video();
+    expect(pickVideo(unsaid)).toBeUndefined();
   });
 });

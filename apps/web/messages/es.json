@@ -993,7 +993,9 @@
       "after": "Después",
       "photo": "Foto"
     },
-    "slideshow": "Fotos de este negocio"
+    "slideshow": "Fotos de este negocio",
+    "slideshowVideo": "Vídeo de {name}",
+    "meetTheOwner": "Conoce al propietario"
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reseñas} one {# reseña} other {# reseñas}}",

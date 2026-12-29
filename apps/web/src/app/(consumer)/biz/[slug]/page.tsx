@@ -28,10 +28,17 @@ import { BusinessAttributeSections } from '@/components/business/attribute-secti
 import { FairPrice } from '@/components/business/fair-price';
 import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
+import { MeetTheOwner } from '@/components/business/meet-the-owner';
 import { BusinessSlideshow } from '@/components/business/slideshow';
 import { business, fairPriceEstimates, gallery, products } from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
-import { cachedImages, drawableUnasked, toResolvedImage } from '@/lib/server/media';
+import {
+  cachedImage,
+  cachedImages,
+  cachedVideos,
+  drawableUnasked,
+  toResolvedImage,
+} from '@/lib/server/media';
 import { absoluteUrl } from '@/lib/server/site';
 import { businessQuotePath } from '@/lib/services-view';
 import { glassPanel } from '@/lib/glass';
@@ -110,7 +117,9 @@ export default async function BusinessOverviewPage({
   const path = `/biz/${listing.slug}`;
 
   const country = listing.region;
-  const [photos, catalogue, slideshow, fairPrices] = await Promise.all([
+  // TASK-325 · the owner's note is the Branded profile's: drawn while the plan holds.
+  const owner = listing.upgrades.branding ? (listing.meetTheOwner ?? null) : null;
+  const [photos, catalogue, slideshow, ownerPhoto, fairPrices] = await Promise.all([
     gallery('business', listing.id, { order: 'popular', limit: 6 }),
     products(listing.id, { limit: 4 }),
     /*
@@ -119,6 +128,7 @@ export default async function BusinessOverviewPage({
      * so a page with no upgrade costs no round trip here.
      */
     cachedImages(listing.slideshowMediaIds),
+    owner?.photoMediaId == null ? Promise.resolve(undefined) : cachedImage(owner.photoMediaId),
     /*
      * TASK-106o · §39's fair-price estimate: each program the listing is
      * certified in, for the country its rules resolve at — where the job is
@@ -134,6 +144,12 @@ export default async function BusinessOverviewPage({
           ),
         ).then(fairPricesShown),
   ]);
+
+  // TASK-325 · the slideshow's one video: whichever of its ids is not a picture.
+  // No such id — every slideshow before this — costs no round trip.
+  const slideshowVideos = await cachedVideos(
+    listing.slideshowMediaIds.filter((id) => !slideshow.has(id)),
+  );
 
   // The same answer the action row's Request Quote has, so the two never disagree.
   const quotePath = businessQuotePath(listing.slug);
@@ -168,6 +184,8 @@ export default async function BusinessOverviewPage({
             heading={t('slideshow')}
             mediaIds={listing.slideshowMediaIds}
             images={slideshow}
+            videos={slideshowVideos}
+            videoLabel={t('slideshowVideo', { name: listing.name })}
             galleryHref={`${path}/photos`}
           />
 
@@ -234,6 +252,10 @@ export default async function BusinessOverviewPage({
               </h2>
               <p className="whitespace-pre-line text-sm">{listing.history}</p>
             </section>
+          )}
+
+          {owner === null ? null : (
+            <MeetTheOwner heading={t('meetTheOwner')} owner={owner} photo={ownerPhoto} />
           )}
 
           {catalogue.items.length === 0 ? null : (
