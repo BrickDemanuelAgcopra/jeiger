@@ -273,6 +273,11 @@ describe('the admin surface', () => {
         'AdminGamesController',
         // P102a · `RPS-8`: the virtual-goods catalogue (`permission.games.*`).
         'AdminVirtualGoodsController',
+        // TASK-338 · `PAY-4`: merchant vouchers — the review of an offer
+        // (`permission.finance.manage`), a refund (`permission.refund.issue`) and a
+        // payout retry (`permission.finance.manage`).
+        'AdminVoucherOffersController',
+        'AdminVouchersController',
         // P66 · `DATE-1`: §40's Dating ▸ People Feed, read-only, on
         // `permission.dating.read`.
         'AdminDatingController',
