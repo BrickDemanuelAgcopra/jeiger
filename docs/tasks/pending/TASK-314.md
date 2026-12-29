@@ -4,5 +4,6 @@
   - Super Admin opens and closes the placement and sets its slots per region.
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
 - **Decided while building:** no flag of its own (the placement's `ads.inventory` entry is the switch, closed by default); no relevance floor (no document states a number; relevance orders the auction).
+- **State (2026-12-28):** code complete (95ae56bc), full CI 52412522467 green; live in v0.7.132 (deploy 52415898076, smoke 29/29). On production `GET /ads/serve?placement=business_page` answers 200 with no units (an unknown placement answers 400) and a listing page renders with no slot, the placement being closed. **Left:** open the placement for one listing's region in Advertising ▸ Placements, run a campaign for a related listing, and look at both pages in a browser; then the phone, which needs an app build.
 
 Part: Part K
