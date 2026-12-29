@@ -10,6 +10,10 @@
  * The write is a beacon: it takes no account, no time and no destination from
  * the client, and answers 204 whatever happened to the token, so a replay
  * learns nothing.
+ *
+ * **No `@Requires()` on the write**: it is a visitor's tap, made signed out as
+ * often as signed in, and feature map §29 sells no tier of following a link.
+ * The throttle bounds it, and a count names nobody.
  */
 
 import {
