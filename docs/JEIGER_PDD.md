@@ -1720,6 +1720,18 @@ Each task below extends this section with what it built; the rules here are the 
   outage charges nothing and never fails the send. The client sends nothing about sponsorship, so nothing it
   sends can be forged. (The plan said "in one transaction": the budget counters are Redis, so it is after
   the commit instead, which keeps the rule that an undelivered request costs nothing.)
+- **Credit for an invalid sponsored lead (`SVC-2`; built by TASK-323).** A lead recorded in
+  `service_sponsored_leads` may have its click asked back by its business, once, with one of four reasons a
+  business can do nothing about (`LEAD_CREDIT_REASONS`; "did not hire me" is not among them and cannot be
+  sent). `leadCreditRefusal` is the one rule, asked for the read (`GET …/leads/:id/sponsorship`, its own read:
+  the lead's shape is not widened, since the phone parses it) and again for the write: not sponsored, nothing
+  charged, no window set, already asked, window closed. `services.lead_credit_rules.windowDays` has **no
+  default** — until the owner sets it nobody can ask. The request fixes the amount (the click's charge rounded
+  down to whole minor units) and the currency of the campaign it was charged to, which must be that business's
+  own (`AD_LEAD_CREDITS.campaignOf`). An administrator decides at Services Marketplace ▸ Leads ▸ Credit
+  requests; an approval calls `AD_LEAD_CREDITS.grant` **with the deciding transaction**, so the request is
+  marked approved and the `ad_credits` grant (source `lead`) is written together or not at all, and a request
+  already decided is refused under its row lock. Never cash.
 - **Per-listing subscriptions (`PLAN-4`).** `business_id` on a subscription is nullable: null keeps today's
   meaning (the account, every listing). The matrix merges the listing's own rows with the owner's account rows.
 - **Verified licence (`PAGE-2`).** A daily job on the `business` queue clears a badge only when no later approval

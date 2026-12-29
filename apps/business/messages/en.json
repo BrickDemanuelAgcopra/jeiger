@@ -3329,12 +3329,50 @@
       "performance": "Performance",
       "settings": "Settings"
     },
+    "credit": {
+      "heading": "Sponsored lead",
+      "description": "This request reached you through a sponsored place, so it was charged to your advertising as a click.",
+      "hint": "If the lead could never have been work, ask for the click back. It comes as ad credit, not money, and a person reviews it.",
+      "hintUntil": "If the lead could never have been work, ask for the click back by {day}. It comes as ad credit, not money, and a person reviews it.",
+      "reason": "What was wrong",
+      "note": "What happened (optional)",
+      "noteHint": "Helps the reviewer. At most 500 characters.",
+      "ask": "Ask for the credit",
+      "status": "Credit request",
+      "amount": "Amount",
+      "decisionNote": "Reviewer’s note",
+      "statuses": {
+        "pending": "Waiting for review",
+        "approved": "Approved",
+        "rejected": "Not approved"
+      },
+      "statusHints": {
+        "pending": "A person reviews each request. Nothing more to do.",
+        "approved": "The amount was added to your ad credits and comes off your next invoice’s auction spend.",
+        "rejected": "This lead stays charged. The decision is final."
+      },
+      "reasons": {
+        "invalid_contact": "The contact details do not work",
+        "duplicate": "The same customer already sent this request",
+        "outside_service_area": "The work is outside the area you serve",
+        "wrong_service": "It is a service you do not offer"
+      },
+      "refusals": {
+        "not_sponsored": "This lead was not a sponsored one, so there is nothing to credit.",
+        "nothing_charged": "Nothing was charged for this lead.",
+        "not_open": "Credits for sponsored leads are not open here yet.",
+        "window_closed": "The time to ask for a credit on this lead has passed.",
+        "already_requested": "A credit has already been asked for this lead.",
+        "other": "A credit cannot be asked for this lead."
+      }
+    },
     "done": {
       "settings": "Settings saved.",
       "paused": "Quote requests and Nearby Jobs are paused.",
       "quoted": "Quote sent.",
       "declined": "Lead declined.",
       "won": "Lead marked won.",
+      "credit": "The credit request was sent for review.",
       "claimed": "The job is yours to quote — it is now one of your leads.",
       "confirm": "Appointment confirmed.",
       "decline": "Appointment declined.",

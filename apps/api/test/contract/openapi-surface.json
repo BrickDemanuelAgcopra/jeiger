@@ -8235,6 +8235,43 @@
       }
     }
   },
+  "/api/v1/admin/services/lead-credit-requests": {
+    "get": {
+      "operationId": "AdminServicesController_leadCreditRequests_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/services/lead-credit-requests/{leadId}/decision": {
+    "post": {
+      "operationId": "AdminServicesController_decideLeadCredit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:leadId!:string"
+      ],
+      "requestBody": "application/json:LeadCreditDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/services/leads": {
     "get": {
       "operationId": "AdminServicesController_listLeads_v1",
@@ -15150,6 +15187,25 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/services/leads/{leadId}/credit-request": {
+    "post": {
+      "operationId": "BusinessServicesController_requestCredit_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:leadId!:string"
+      ],
+      "requestBody": "application/json:LeadCreditRequestDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/services/leads/{leadId}/decline": {
     "post": {
       "operationId": "BusinessServicesController_decline_v1",
@@ -15183,6 +15239,24 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/services/leads/{leadId}/sponsorship": {
+    "get": {
+      "operationId": "BusinessServicesController_sponsorship_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:leadId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

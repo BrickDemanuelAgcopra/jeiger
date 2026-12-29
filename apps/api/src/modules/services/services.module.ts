@@ -34,6 +34,7 @@ import { BusinessServicesController } from './business-services.controller.js';
 import { SERVICES_ENTITIES } from './entities/services.entities.js';
 import { LeadRouter } from './leads/lead-router.service.js';
 import { LeadSummaryService } from './leads/lead-summary.service.js';
+import { LeadCreditService } from './leads/lead-credit.service.js';
 import { LeadService } from './leads/lead.service.js';
 import { MeAppointmentsController, MeServiceProjectsController } from './me-services.controller.js';
 import { ProjectService } from './projects/project.service.js';
@@ -81,6 +82,8 @@ import { ServiceCustomerAudienceRules } from './leads/service-customer-audience-
     LeadSummaryService,
     ProjectService,
     LeadService,
+    // TASK-323 · a credit asked for an invalid sponsored lead.
+    LeadCreditService,
     AppointmentProviderRegistry,
     AppointmentService,
     ServiceSuggestionService,

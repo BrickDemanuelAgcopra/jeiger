@@ -9,6 +9,8 @@
  */
 
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { Badge, Button, Input, Select } from '@jeiger/ui';
 import { SERVICE_LEAD_STATUSES } from '@jeiger/contracts';
 
@@ -18,6 +20,7 @@ import { LeadTable } from '@/components/services/lead-table';
 import { pageSummary } from '@/components/table';
 import { offsetOf } from '@/lib/page-queues';
 import { listLeads, SERVICES_PAGE_SIZE } from '@/lib/server/services';
+import { LEAD_CREDITS_PATH } from '@/lib/services-consoles';
 
 export const metadata: Metadata = { title: 'Leads' };
 
@@ -40,6 +43,16 @@ export default async function LeadsPage({
         title="Leads"
         description="Every project as it reached one business — how it got there, whether it was answered, and how fast. Read-only: a lead is the business's to answer."
       />
+      {/* TASK-323 · the one decision about a lead that is the platform's: a sponsored lead's credit. */}
+      <p className="text-sm">
+        <Link
+          href={LEAD_CREDITS_PATH as Route}
+          className="text-link underline underline-offset-2"
+          data-testid="lead-credits-link"
+        >
+          Credits asked for sponsored leads
+        </Link>
+      </p>
       <Panel
         title="Leads"
         description={

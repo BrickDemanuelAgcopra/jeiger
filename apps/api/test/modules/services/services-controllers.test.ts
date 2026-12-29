@@ -140,6 +140,7 @@ describe('BusinessServicesController', () => {
       settings as never,
       leads as never,
       appointments as never,
+      stub() as never,
     );
     expect(await controller.getSettings(BUSINESS)).toMatchObject({
       businessId: BUSINESS,
@@ -205,6 +206,7 @@ describe('AdminServicesController', () => {
       leads as never,
       store as never,
       stub() as never,
+      stub() as never,
     );
     expect((await controller.listQuestionnaires()).items[0]).toMatchObject({ version: 2 });
     expect(await controller.getQuestionnaire('c')).toEqual({ questionnaire: null });
@@ -256,6 +258,7 @@ describe('AdminServicesController', () => {
       stub() as never,
       stub() as never,
       config as never,
+      stub() as never,
     );
     expect(await controller.rules({} as never)).toMatchObject({
       guaranteeRules: null,

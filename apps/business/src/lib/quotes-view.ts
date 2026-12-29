@@ -173,6 +173,8 @@ export const QUOTES_OUTCOMES = [
   'decline',
   'cancel',
   'complete',
+  // TASK-323 · a credit asked for an invalid sponsored lead.
+  'credit',
 ] as const;
 export type QuotesOutcome = (typeof QUOTES_OUTCOMES)[number];
 

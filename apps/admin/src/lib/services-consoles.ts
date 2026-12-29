@@ -27,6 +27,8 @@ import {
   ServiceQuestionnaireWriteSchema,
   type ConfigKey,
   type FieldError,
+  type LeadCreditReason,
+  type LeadCreditStatus,
   type ServiceGuaranteeStatus,
   type ServiceGuaranteeUnmet,
   type ServiceLeadStatus,
@@ -38,7 +40,10 @@ import type { FormRead } from '@/lib/monetization-consoles';
 
 export const SERVICES_CONSOLES = {
   projects: { keys: ['services.suggest_prompt_key', 'services.suggest_timeout_ms'] },
-  matching: { keys: ['services.lead_rules', 'quote.expiry_days'] },
+  matching: {
+    // TASK-323 · the window a sponsored lead's credit may be asked in; unset, nobody can ask.
+    keys: ['services.lead_rules', 'services.lead_credit_rules', 'quote.expiry_days'],
+  },
   appointments: { keys: ['services.appointment_rules'] },
   guarantees: { keys: ['services.metrics_rules', 'services.guarantee_rules'] },
 } as const satisfies Record<string, { readonly keys: readonly ConfigKey[] }>;
@@ -126,4 +131,39 @@ export function questionnaireInputOf(form: FormData): FormRead<ServiceQuestionna
   return parsed.success
     ? { ok: true, input: parsed.data }
     : { ok: false, fieldErrors: fieldErrorsFromZod(parsed.error) };
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * Credits asked for invalid sponsored leads (TASK-323 · `SVC-2`) — a page
+ * under Leads, which §40 gives no node of its own.
+ * ---------------------------------------------------------------------------
+ */
+
+export const LEAD_CREDITS_PATH = '/services-marketplace/leads/credit-requests';
+
+/** What a business may say was wrong with a lead, in words. */
+export const LEAD_CREDIT_REASON_LABELS: Readonly<Record<LeadCreditReason, string>> = {
+  invalid_contact: 'The contact details do not work',
+  duplicate: 'The same customer already sent this request',
+  outside_service_area: 'The work is outside the area the business serves',
+  wrong_service: 'A service the business does not offer',
+};
+
+export const LEAD_CREDIT_STATUS_LABELS: Readonly<Record<LeadCreditStatus, string>> = {
+  pending: 'Waiting for review',
+  approved: 'Approved — credit granted',
+  rejected: 'Rejected',
+};
+
+/** The landing sentence after a decision, read back through a closed list. */
+export const LEAD_CREDIT_DECIDED = {
+  approved: 'Approved. The amount was granted to the business as ad credit.',
+  rejected: 'Rejected. Nothing was granted, and the business can read the note.',
+} as const;
+
+export function leadCreditDecidedOf(raw: string | undefined): string | undefined {
+  return raw !== undefined && Object.hasOwn(LEAD_CREDIT_DECIDED, raw)
+    ? LEAD_CREDIT_DECIDED[raw as keyof typeof LEAD_CREDIT_DECIDED]
+    : undefined;
 }

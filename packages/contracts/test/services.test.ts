@@ -30,6 +30,8 @@ import {
   computeResponseMetrics,
   guaranteeStanding,
   isOpenServiceLead,
+  leadCreditDeadline,
+  leadCreditRefusal,
   nearbyClaimAllowed,
   parseAiServiceSuggestions,
   planLeadDistribution,
@@ -886,5 +888,48 @@ describe('sponsored matches first (TASK-322)', () => {
         },
       ),
     );
+  });
+});
+
+describe('a credit for an invalid sponsored lead — when it may be asked for (TASK-323)', () => {
+  const DELIVERED = new Date('2026-12-01T10:00:00Z');
+  const RULES = { windowDays: 15 };
+  const DAY_MS = 86_400_000;
+  const ask = (over: Partial<Parameters<typeof leadCreditRefusal>[0]> = {}) =>
+    leadCreditRefusal({
+      sponsoredCostMillis: 1_500_000,
+      deliveredAt: DELIVERED,
+      now: new Date(DELIVERED.getTime() + DAY_MS),
+      rules: RULES,
+      requested: false,
+      ...over,
+    });
+
+  it('names the first rule that refuses, in a fixed order', () => {
+    expect(ask()).toBeNull();
+    expect(ask({ sponsoredCostMillis: null })).toBe('not_sponsored');
+    expect(ask({ sponsoredCostMillis: 999 })).toBe('nothing_charged');
+    expect(ask({ rules: null })).toBe('not_open');
+    expect(ask({ requested: true })).toBe('already_requested');
+    expect(ask({ now: new Date(DELIVERED.getTime() + 15 * DAY_MS + 1) })).toBe('window_closed');
+    // An organic lead is refused as such whatever else is true of it.
+    expect(ask({ sponsoredCostMillis: null, rules: null, requested: true })).toBe('not_sponsored');
+  });
+
+  it('is open exactly from delivery to the deadline it states', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 90 }),
+        fc.integer({ min: 0, max: 200 * DAY_MS }),
+        (windowDays, elapsed) => {
+          const rules = { windowDays };
+          const now = new Date(DELIVERED.getTime() + elapsed);
+          const deadline = leadCreditDeadline(DELIVERED, rules);
+          expect(deadline?.getTime()).toBe(DELIVERED.getTime() + windowDays * DAY_MS);
+          expect(ask({ rules, now }) === null).toBe(now.getTime() <= (deadline?.getTime() ?? 0));
+        },
+      ),
+    );
+    expect(leadCreditDeadline(DELIVERED, null)).toBeNull();
   });
 });

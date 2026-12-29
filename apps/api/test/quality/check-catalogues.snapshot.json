@@ -311,6 +311,8 @@
   "GROUP_MEMBER_STATUSES": ["pending", "active", "left", "removed", "banned"],
   "GROUP_STATUSES": ["pending", "approved", "rejected", "closed", "suspended", "deleted"],
   "GROUP_VISIBILITIES": ["public", "private"],
+  "LEAD_CREDIT_REASONS": ["invalid_contact", "duplicate", "outside_service_area", "wrong_service"],
+  "LEAD_CREDIT_STATUSES": ["pending", "approved", "rejected"],
   "GUEST_SURVEY_STATUSES": ["sent", "answered", "expired"],
   "INTEGRATION_CONNECTION_STATUSES": ["active", "error"],
   "GREETING_CARD_STATUSES": ["draft", "shared", "withdrawn"],

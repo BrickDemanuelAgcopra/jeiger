@@ -33,6 +33,7 @@ import { Badge, formatMoney } from '@jeiger/ui';
 import { CsrfField } from '@/components/csrf-field';
 import { Panel, ReadNotice } from '@/components/panel';
 import { LeadActions } from '@/components/quotes/lead-actions';
+import { LeadCredit } from '@/components/quotes/lead-credit';
 import { QuoteForm } from '@/components/quotes/quote-form';
 import { QuotesHeader } from '@/components/quotes/quotes-header';
 import { PermissionRequired } from '@/components/section';
@@ -41,7 +42,7 @@ import { QUOTES_PERMISSION } from '@/lib/quotes-nav';
 import { answerText, leadActionsFor } from '@/lib/quotes-view';
 import { businessPath } from '@/lib/routes';
 import { membership } from '@/lib/server/memberships';
-import { openServiceLead } from '@/lib/server/quotes';
+import { leadSponsorship, openServiceLead } from '@/lib/server/quotes';
 import { businessCategories } from '@/lib/server/taxonomy';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -92,11 +93,13 @@ async function Lead({
   readonly businessId: string;
   readonly lead: ServiceLead;
 }): Promise<React.JSX.Element> {
-  const [t, format, locale, categories] = await Promise.all([
+  const [t, format, locale, categories, sponsorship] = await Promise.all([
     getTranslations('quotes'),
     getFormatter(),
     getLocale(),
     businessCategories(),
+    // TASK-323 · whether this lead was a sponsored one, and its credit request.
+    leadSponsorship(businessId, lead.id),
   ]);
   const category =
     (categories.ok ? categories.data : []).find((item) => item.id === lead.project.categoryId)
@@ -243,6 +246,22 @@ async function Lead({
           )}
         </div>
       </Panel>
+
+      {/*
+       * TASK-323 · `SVC-2`. Only a lead that came through a sponsored place has
+       * this panel: an organic lead cost nothing and has nothing to credit.
+       */}
+      {sponsorship.ok && sponsorship.data.sponsored ? (
+        <Panel title={t('credit.heading')} description={t('credit.description')}>
+          <LeadCredit
+            businessId={businessId}
+            leadId={lead.id}
+            sponsorship={sponsorship.data}
+            csrfField={csrf}
+            locale={locale}
+          />
+        </Panel>
+      ) : null}
 
       {offered.includes('decline') || offered.includes('won') ? (
         <Panel title={t('lead.movesHeading')}>

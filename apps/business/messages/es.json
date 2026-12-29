@@ -3329,12 +3329,50 @@
       "performance": "Rendimiento",
       "settings": "Ajustes"
     },
+    "credit": {
+      "heading": "Solicitud patrocinada",
+      "description": "Esta solicitud te llegó a través de un espacio patrocinado, así que se cobró a tu publicidad como un clic.",
+      "hint": "Si la solicitud nunca pudo ser un trabajo, pide que se te devuelva el clic. Se devuelve como crédito publicitario, no en dinero, y lo revisa una persona.",
+      "hintUntil": "Si la solicitud nunca pudo ser un trabajo, pide que se te devuelva el clic antes del {day}. Se devuelve como crédito publicitario, no en dinero, y lo revisa una persona.",
+      "reason": "Qué estaba mal",
+      "note": "Qué ocurrió (opcional)",
+      "noteHint": "Ayuda a quien lo revisa. Como máximo 500 caracteres.",
+      "ask": "Pedir el crédito",
+      "status": "Solicitud de crédito",
+      "amount": "Importe",
+      "decisionNote": "Nota de la revisión",
+      "statuses": {
+        "pending": "En revisión",
+        "approved": "Aprobada",
+        "rejected": "No aprobada"
+      },
+      "statusHints": {
+        "pending": "Una persona revisa cada solicitud. No hay nada más que hacer.",
+        "approved": "El importe se añadió a tus créditos publicitarios y se descuenta del gasto de subasta de tu próxima factura.",
+        "rejected": "Esta solicitud sigue cobrada. La decisión es definitiva."
+      },
+      "reasons": {
+        "invalid_contact": "Los datos de contacto no funcionan",
+        "duplicate": "El mismo cliente ya envió esta solicitud",
+        "outside_service_area": "El trabajo está fuera de la zona que atiendes",
+        "wrong_service": "Es un servicio que no ofreces"
+      },
+      "refusals": {
+        "not_sponsored": "Esta solicitud no era patrocinada, así que no hay nada que acreditar.",
+        "nothing_charged": "No se cobró nada por esta solicitud.",
+        "not_open": "Los créditos por solicitudes patrocinadas aún no están disponibles aquí.",
+        "window_closed": "Ha pasado el plazo para pedir un crédito por esta solicitud.",
+        "already_requested": "Ya se ha pedido un crédito por esta solicitud.",
+        "other": "No se puede pedir un crédito por esta solicitud."
+      }
+    },
     "done": {
       "settings": "Ajustes guardados.",
       "paused": "Las solicitudes de presupuesto y los Trabajos cercanos están en pausa.",
       "quoted": "Presupuesto enviado.",
       "declined": "Solicitud rechazada.",
       "won": "Solicitud marcada como ganada.",
+      "credit": "La solicitud de crédito se envió a revisión.",
       "claimed": "El trabajo es tuyo para presupuestar: ahora es una de tus solicitudes.",
       "confirm": "Cita confirmada.",
       "decline": "Cita rechazada.",

@@ -7,6 +7,7 @@ import type { CategoryPathNode } from '../../../../src/modules/taxonomy/categori
 import { AppointmentProviderRegistry } from '../../../../src/modules/services/appointments/appointment-providers.js';
 import { AppointmentService } from '../../../../src/modules/services/appointments/appointment.service.js';
 import { LeadRouter } from '../../../../src/modules/services/leads/lead-router.service.js';
+import { LeadCreditService } from '../../../../src/modules/services/leads/lead-credit.service.js';
 import { LeadService } from '../../../../src/modules/services/leads/lead.service.js';
 import {
   ProjectService,
@@ -181,6 +182,35 @@ export function servicesHarness(options: HarnessOptions = {}) {
   );
   const listener = new ServicesMessageListener(leads);
 
+  /**
+   * TASK-323 · `AD_LEAD_CREDITS` as the credit service sees it: who bought a
+   * campaign, and the grants it was asked to write.
+   */
+  const adCredits = {
+    campaigns: new Map<string, { businessId: string; currency: string }>(),
+    granted: [] as { businessId: string; currency: string; amountMinor: number; reason: string }[],
+    fail: false,
+    async campaignOf(campaignId: string) {
+      return adCredits.campaigns.get(campaignId) ?? null;
+    },
+    async grant(input: {
+      businessId: string;
+      currency: string;
+      amountMinor: number;
+      reason: string;
+    }) {
+      if (adCredits.fail) throw new Error('the ledger refused');
+      adCredits.granted.push(input);
+      return { creditId: uuid() };
+    },
+  };
+  const leadCredits = new LeadCreditService(
+    store as never,
+    targets,
+    config as never,
+    adCredits as never,
+  );
+
   const consumerId = uuid();
   const caller: ServiceCaller = { userId: consumerId, country: 'GB', flags: {} };
 
@@ -210,6 +240,8 @@ export function servicesHarness(options: HarnessOptions = {}) {
 
   return {
     sponsoredAds,
+    adCredits,
+    leadCredits,
     store,
     providers,
     resolver,

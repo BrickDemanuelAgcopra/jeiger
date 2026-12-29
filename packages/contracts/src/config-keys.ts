@@ -125,6 +125,7 @@ import {
   DEFAULT_SERVICE_LEAD_RULES,
   DEFAULT_SERVICE_METRICS_RULES,
   ServiceGuaranteeRulesSchema,
+  ServiceLeadCreditRulesSchema,
   ServiceLeadRulesSchema,
   ServiceMetricsRulesSchema,
 } from './services.js';
@@ -4649,6 +4650,15 @@ const servicesKeys = [
       'Feature map §21 ("Matching & lead-distribution rules", "Nearby Jobs") — ADR-088 working default (PRD §12 q520)',
     description:
       'How many businesses one project may be sent to, how far Nearby Jobs reaches and how many leads it may add, how long a sent project stays open, and how many projects one account may hold and send a day.',
+  }),
+  define({
+    key: 'services.lead_credit_rules',
+    schema: ServiceLeadCreditRulesSchema,
+    scope: 'region',
+    source:
+      'PRD §12 q1516 — no documented value (Yelp’s terms say 15 days, Google re-assesses over 30, Angi allows 45)',
+    description:
+      'How many days after a sponsored lead is delivered its business may ask for the click back as ad credit. Unset: nothing may be asked for.',
   }),
   define({
     key: 'services.metrics_rules',

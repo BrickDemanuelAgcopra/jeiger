@@ -32,6 +32,7 @@ import type {
   ServiceSettingsRow,
 } from '../../../../src/modules/services/entities/services.entities.js';
 import type {
+  LeadCreditRequestRow,
   LeadPatch,
   NewProject,
   ProjectPatch,
@@ -320,6 +321,70 @@ export class FakeServicesStore {
     if (!this.sponsoredLeads.some((known) => known.leadId === entry.leadId)) {
       this.sponsoredLeads.push(entry);
     }
+  }
+  async sponsoredLeadOf(leadId: string) {
+    const found = this.sponsoredLeads.find((entry) => entry.leadId === leadId);
+    return found === undefined
+      ? null
+      : { campaignId: found.campaignId, costMillis: found.costMillis };
+  }
+
+  /* TASK-323 · credit requests, one per lead. */
+  readonly creditRequests = new Map<string, LeadCreditRequestRow>();
+  async findLeadCreditRequest(leadId: string) {
+    return this.creditRequests.get(leadId) ?? null;
+  }
+  async lockLeadCreditRequest(leadId: string) {
+    return this.findLeadCreditRequest(leadId);
+  }
+  async insertLeadCreditRequest(input: {
+    leadId: string;
+    businessId: string;
+    campaignId: string;
+    reason: LeadCreditRequestRow['reason'];
+    note: string | null;
+    amountMinor: number;
+    currency: string;
+  }) {
+    if (this.creditRequests.has(input.leadId)) return null;
+    const row: LeadCreditRequestRow = {
+      leadId: input.leadId,
+      businessId: input.businessId,
+      campaignId: input.campaignId,
+      reason: input.reason,
+      note: input.note,
+      status: 'pending',
+      amountMinor: String(input.amountMinor),
+      currency: input.currency,
+      requestedAt: new Date('2026-12-01T00:00:00Z'),
+      decidedAt: null,
+      decisionNote: null,
+      creditId: null,
+    };
+    this.creditRequests.set(row.leadId, row);
+    return row;
+  }
+  async decideLeadCreditRequest(
+    leadId: string,
+    decision: {
+      status: 'approved' | 'rejected';
+      decidedAt: Date;
+      decisionNote: string | null;
+      creditId: string | null;
+    },
+  ) {
+    const row = { ...this.creditRequests.get(leadId)!, ...decision };
+    this.creditRequests.set(leadId, row);
+    return row;
+  }
+  async listLeadCreditRequests(
+    status: LeadCreditRequestRow['status'] | undefined,
+    page: { limit: number; offset: number },
+  ) {
+    const rows = [...this.creditRequests.values()].filter(
+      (row) => status === undefined || row.status === status,
+    );
+    return { rows: rows.slice(page.offset, page.offset + page.limit), total: rows.length };
   }
 
   /* quotes */

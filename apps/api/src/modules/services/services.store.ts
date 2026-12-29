@@ -15,6 +15,8 @@ import { DataSource, In, type EntityManager } from 'typeorm';
 import type {
   AppointmentStatus,
   Coordinates,
+  LeadCreditReason,
+  LeadCreditStatus,
   ServiceLeadSource,
   ServiceLeadStatus,
   ServiceProjectStatus,
@@ -31,6 +33,27 @@ import {
   ServiceQuoteRow,
   ServiceSettingsRow,
 } from './entities/services.entities.js';
+
+/** One `service_lead_credit_requests` row as the store reads it (TASK-323). */
+export interface LeadCreditRequestRow {
+  readonly leadId: string;
+  readonly businessId: string;
+  readonly campaignId: string;
+  readonly reason: LeadCreditReason;
+  readonly note: string | null;
+  readonly status: LeadCreditStatus;
+  readonly amountMinor: string;
+  readonly currency: string;
+  readonly requestedAt: Date;
+  readonly decidedAt: Date | null;
+  readonly decisionNote: string | null;
+  readonly creditId: string | null;
+}
+
+const LEAD_CREDIT_COLUMNS = `lead_id AS "leadId", business_id AS "businessId",
+  campaign_id AS "campaignId", reason, note, status, amount_minor::text AS "amountMinor",
+  currency, requested_at AS "requestedAt", decided_at AS "decidedAt",
+  decision_note AS "decisionNote", credit_id AS "creditId"`;
 
 export type NewProject = Pick<
   ServiceProjectRow,
@@ -577,6 +600,119 @@ export class ServicesStore {
        VALUES ($1, $2, $3, $4) ON CONFLICT (lead_id) DO NOTHING`,
       [input.leadId, input.campaignId, input.impressionId, String(input.costMillis)],
     );
+  }
+
+  /** What a sponsored lead was charged, or `null` for a lead that was not one. */
+  async sponsoredLeadOf(
+    leadId: string,
+  ): Promise<{ readonly campaignId: string; readonly costMillis: number } | null> {
+    const rows = await this.manager().query<{ campaign_id: string; cost_millis: string }[]>(
+      `SELECT campaign_id, cost_millis::text FROM service_sponsored_leads WHERE lead_id = $1`,
+      [leadId],
+    );
+    const row = rows[0];
+    return row === undefined
+      ? null
+      : { campaignId: row.campaign_id, costMillis: Number(row.cost_millis) };
+  }
+
+  /*
+   * ------------------------------------------- lead credit requests (TASK-323)
+   */
+
+  async findLeadCreditRequest(leadId: string): Promise<LeadCreditRequestRow | null> {
+    const rows = await this.manager().query<LeadCreditRequestRow[]>(
+      `SELECT ${LEAD_CREDIT_COLUMNS} FROM service_lead_credit_requests WHERE lead_id = $1`,
+      [leadId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /** `null` when the lead already has a request — the first one stands. */
+  async insertLeadCreditRequest(input: {
+    readonly leadId: string;
+    readonly businessId: string;
+    readonly campaignId: string;
+    readonly reason: LeadCreditReason;
+    readonly note: string | null;
+    readonly amountMinor: number;
+    readonly currency: string;
+  }): Promise<LeadCreditRequestRow | null> {
+    const rows = await this.manager().query<LeadCreditRequestRow[]>(
+      `INSERT INTO service_lead_credit_requests
+         (lead_id, business_id, campaign_id, reason, note, amount_minor, currency)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (lead_id) DO NOTHING
+       RETURNING ${LEAD_CREDIT_COLUMNS}`,
+      [
+        input.leadId,
+        input.businessId,
+        input.campaignId,
+        input.reason,
+        input.note,
+        String(input.amountMinor),
+        input.currency,
+      ],
+    );
+    return rows[0] ?? null;
+  }
+
+  async lockLeadCreditRequest(
+    leadId: string,
+    manager: EntityManager,
+  ): Promise<LeadCreditRequestRow | null> {
+    const rows = await manager.query<LeadCreditRequestRow[]>(
+      `SELECT ${LEAD_CREDIT_COLUMNS} FROM service_lead_credit_requests
+        WHERE lead_id = $1 FOR UPDATE`,
+      [leadId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /** Written once: the caller holds the row's lock and has seen it pending. */
+  async decideLeadCreditRequest(
+    leadId: string,
+    decision: {
+      readonly status: 'approved' | 'rejected';
+      readonly decidedAt: Date;
+      readonly decisionNote: string | null;
+      readonly creditId: string | null;
+    },
+    manager: EntityManager,
+  ): Promise<LeadCreditRequestRow> {
+    // A CTE, because TypeORM answers a bare `UPDATE … RETURNING` with `[rows, count]`.
+    const rows = await manager.query<LeadCreditRequestRow[]>(
+      `WITH decided AS (
+         UPDATE service_lead_credit_requests
+            SET status = $2, decided_at = $3, decision_note = $4, credit_id = $5
+          WHERE lead_id = $1 AND status = 'pending'
+          RETURNING *
+       )
+       SELECT ${LEAD_CREDIT_COLUMNS} FROM decided`,
+      [leadId, decision.status, decision.decidedAt, decision.decisionNote, decision.creditId],
+    );
+    return rows[0] as LeadCreditRequestRow;
+  }
+
+  async listLeadCreditRequests(
+    status: LeadCreditStatus | undefined,
+    page: Page,
+  ): Promise<{ rows: LeadCreditRequestRow[]; total: number }> {
+    const where = status === undefined ? '' : 'WHERE status = $3';
+    const params: unknown[] = [page.limit, page.offset];
+    if (status !== undefined) params.push(status);
+    const rows = await this.manager().query<LeadCreditRequestRow[]>(
+      `SELECT ${LEAD_CREDIT_COLUMNS} FROM service_lead_credit_requests ${where}
+        ORDER BY requested_at, lead_id LIMIT $1 OFFSET $2`,
+      params,
+    );
+    const counted = await this.manager().query<{ n: string }[]>(
+      `SELECT count(*)::text AS n FROM service_lead_credit_requests ${
+        status === undefined ? '' : 'WHERE status = $1'
+      }`,
+      status === undefined ? [] : [status],
+    );
+    return { rows, total: Number(counted[0]?.n ?? 0) };
   }
 
   async findLead(id: string, manager?: EntityManager): Promise<ServiceLeadRow | null> {

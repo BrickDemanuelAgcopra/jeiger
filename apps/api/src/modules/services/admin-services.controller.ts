@@ -13,10 +13,23 @@
  * decides nothing for either side.
  */
 
-import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   Appointment,
+  LeadCreditRequest,
+  LeadCreditRequestPage,
   ServiceLead,
   ServiceMetrics,
   ServiceProject,
@@ -30,6 +43,7 @@ import { ConfigValueUnavailableError } from '../config/config-store.types.js';
 import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
+import { LeadCreditService } from './leads/lead-credit.service.js';
 import { LeadService } from './leads/lead.service.js';
 import { ProjectService } from './projects/project.service.js';
 import { QuestionnaireService } from './questionnaires/questionnaire.service.js';
@@ -38,6 +52,8 @@ import {
   AdminAppointmentListQueryDto,
   AdminLeadListQueryDto,
   AdminProjectListQueryDto,
+  LeadCreditDecisionDto,
+  LeadCreditListQueryDto,
   RegionQueryDto,
   ServiceQuestionnaireWriteDto,
 } from './services.dto.js';
@@ -66,7 +82,40 @@ export class AdminServicesController {
     private readonly leads: LeadService,
     private readonly store: ServicesStore,
     private readonly config: ConfigStore,
+    private readonly leadCredits: LeadCreditService,
   ) {}
+
+  /* ------------------------------------------- lead credits (TASK-323 · SVC-2) */
+
+  @Get('lead-credit-requests')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'Credits asked for invalid sponsored leads, oldest first.',
+    description: '`status=pending` is the review queue.',
+  })
+  @ApiOkResponse({ description: '`{ items, total }`.' })
+  async leadCreditRequests(@Query() query: LeadCreditListQueryDto): Promise<LeadCreditRequestPage> {
+    return this.leadCredits.list(query.status, pageOf(query));
+  }
+
+  @Post('lead-credit-requests/:leadId/decision')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(MANAGE)
+  @ApiOperation({
+    summary: 'Approve or reject a credit asked for a sponsored lead.',
+    description:
+      'An approval grants the amount to the business as ad credit, in the same transaction. A request already decided is refused.',
+  })
+  @ApiOkResponse({ description: 'The request.' })
+  async decideLeadCredit(
+    @Param('leadId', ParseUUIDPipe) leadId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: LeadCreditDecisionDto,
+  ): Promise<LeadCreditRequest> {
+    return answer(() =>
+      this.leadCredits.decide(leadId, body.approve, body.note?.trim() || null, principal.id),
+    );
+  }
 
   /* --------------------------------------------------------- questionnaires */
 

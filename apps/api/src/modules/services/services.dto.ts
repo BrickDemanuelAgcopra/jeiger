@@ -14,6 +14,8 @@ import {
   APPOINTMENT_DECISIONS,
   APPOINTMENT_MODES,
   APPOINTMENT_STATUSES,
+  LEAD_CREDIT_REASONS,
+  LEAD_CREDIT_STATUSES,
   SERVICE_LEAD_STATUSES,
   SERVICE_PROJECT_STATUSES,
   SERVICE_PROJECT_TIMINGS,
@@ -22,6 +24,8 @@ import {
   type AppointmentDecision,
   type AppointmentMode,
   type AppointmentStatus,
+  type LeadCreditReason,
+  type LeadCreditStatus,
   type ServiceLeadStatus,
   type ServiceProjectStatus,
   type ServiceProjectTiming,
@@ -442,6 +446,42 @@ export class ServiceLeadDeclineDto {
   @IsString()
   @MaxLength(500)
   reason?: string;
+}
+
+/* ------------------------------------------------- lead credits (TASK-323) */
+
+export class LeadCreditRequestDto {
+  @ApiProperty({ enum: LEAD_CREDIT_REASONS })
+  @IsIn(LEAD_CREDIT_REASONS)
+  reason!: LeadCreditReason;
+
+  @ApiPropertyOptional({ maxLength: 500, description: 'What happened, for the reviewer.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+export class LeadCreditListQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ enum: LEAD_CREDIT_STATUSES })
+  @IsOptional()
+  @IsIn(LEAD_CREDIT_STATUSES)
+  status?: LeadCreditStatus;
+}
+
+export class LeadCreditDecisionDto {
+  @ApiProperty()
+  @IsBoolean()
+  approve!: boolean;
+
+  @ApiPropertyOptional({
+    maxLength: 500,
+    description: 'Kept on the request; the business reads it.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }
 
 /* ------------------------------------------------------------------ settings */

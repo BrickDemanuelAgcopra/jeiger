@@ -19,6 +19,7 @@ import 'server-only';
 
 import {
   AppointmentListSchema,
+  LeadSponsorshipSchema,
   NearbyJobListSchema,
   ServiceLeadListSchema,
   ServiceLeadSchema,
@@ -26,6 +27,7 @@ import {
   ServiceSettingsSchema,
   type AppointmentList,
   type AppointmentStatus,
+  type LeadSponsorship,
   type NearbyJob,
   type ServiceLead,
   type ServiceLeadList,
@@ -64,6 +66,21 @@ export async function openServiceLead(
   leadId: string,
 ): Promise<ReadResult<ServiceLead>> {
   return readApi(`${base(businessId)}/leads/${encodeURIComponent(leadId)}`, ServiceLeadSchema);
+}
+
+/**
+ * TASK-323 · whether a lead came through a sponsored place, and its credit
+ * request. Its own read (the lead's shape is not widened), and it marks
+ * nothing viewed.
+ */
+export async function leadSponsorship(
+  businessId: string,
+  leadId: string,
+): Promise<ReadResult<LeadSponsorship>> {
+  return readApi(
+    `${base(businessId)}/leads/${encodeURIComponent(leadId)}/sponsorship`,
+    LeadSponsorshipSchema,
+  );
 }
 
 export async function nearbyJobs(businessId: string): Promise<ReadResult<readonly NearbyJob[]>> {

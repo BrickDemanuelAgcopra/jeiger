@@ -557,6 +557,136 @@ export function rankServiceMatches<
   );
 }
 
+/*
+ * ---------------------------------------------------------------------------
+ * Credit for an invalid sponsored lead (TASK-323 · `SVC-2`, PRD §12 q1516)
+ * ---------------------------------------------------------------------------
+ *
+ * A business charged for a lead that could never have been work may ask for
+ * its click back — as ad credit, never cash — inside a window, once. The
+ * reasons are the ones a business cannot do anything about; "they hired
+ * somebody else" and "they never answered" are not among them: a lead is a
+ * chance at work, and that chance is what was bought.
+ */
+
+export const LEAD_CREDIT_REASONS = [
+  'invalid_contact',
+  'duplicate',
+  'outside_service_area',
+  'wrong_service',
+] as const;
+export const LeadCreditReasonSchema = z.enum(LEAD_CREDIT_REASONS);
+export type LeadCreditReason = z.infer<typeof LeadCreditReasonSchema>;
+
+export const LEAD_CREDIT_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export const LeadCreditStatusSchema = z.enum(LEAD_CREDIT_STATUSES);
+export type LeadCreditStatus = z.infer<typeof LeadCreditStatusSchema>;
+
+/**
+ * `services.lead_credit_rules` — how many days after a sponsored lead is
+ * delivered its business may ask for the credit. No document states the
+ * number (Yelp's terms say 15 days, Google re-assesses over 30, Angi allows
+ * 45), so the key has **no default**: until the owner sets it, nothing may be
+ * asked for.
+ */
+export const ServiceLeadCreditRulesSchema = z
+  .object({ windowDays: z.int().min(1).max(90) })
+  .strict();
+export type ServiceLeadCreditRules = z.infer<typeof ServiceLeadCreditRulesSchema>;
+
+/** `POST /businesses/:id/services/leads/:leadId/credit-request`. */
+export const LeadCreditRequestWriteSchema = z
+  .object({
+    reason: LeadCreditReasonSchema,
+    note: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
+export type LeadCreditRequestWrite = z.infer<typeof LeadCreditRequestWriteSchema>;
+
+export const LeadCreditRequestSchema = z
+  .object({
+    leadId: IdSchema,
+    businessId: IdSchema,
+    reason: LeadCreditReasonSchema,
+    note: z.string().nullable(),
+    status: LeadCreditStatusSchema,
+    /** What the credit is for: the click's charge, rounded down to whole minor units. */
+    amountMinor: z.int().positive(),
+    currency: CurrencyCodeSchema,
+    requestedAt: IsoDateTimeSchema,
+    decidedAt: IsoDateTimeSchema.nullable(),
+    decisionNote: z.string().nullable(),
+  })
+  .strict();
+export type LeadCreditRequest = z.infer<typeof LeadCreditRequestSchema>;
+
+/** `GET /admin/services/lead-credit-requests`. */
+export const LeadCreditRequestPageSchema = z
+  .object({ items: z.array(LeadCreditRequestSchema), total: z.int().nonnegative() })
+  .strict();
+export type LeadCreditRequestPage = z.infer<typeof LeadCreditRequestPageSchema>;
+
+/** Why a credit may not be asked for right now. */
+export const LEAD_CREDIT_REFUSALS = [
+  'not_sponsored',
+  'nothing_charged',
+  'not_open',
+  'window_closed',
+  'already_requested',
+] as const;
+export type LeadCreditRefusal = (typeof LEAD_CREDIT_REFUSALS)[number];
+
+/**
+ * `GET /businesses/:id/services/leads/:leadId/sponsorship` — whether this lead
+ * came through a sponsored place, and what its business may do about it. Its
+ * own read, never a field of the lead: the phone app on devices parses the
+ * lead's shape strictly.
+ */
+export const LeadSponsorshipSchema = z
+  .object({
+    sponsored: z.boolean(),
+    /** `null` when a credit may be asked for; otherwise the rule that refuses it. */
+    refusal: z.enum(LEAD_CREDIT_REFUSALS).nullable(),
+    /** The last instant a credit may be asked for; `null` when no window is set or it does not apply. */
+    requestBy: IsoDateTimeSchema.nullable(),
+    request: LeadCreditRequestSchema.nullable(),
+  })
+  .strict();
+export type LeadSponsorship = z.infer<typeof LeadSponsorshipSchema>;
+
+const MS_PER_CREDIT_DAY = 86_400_000;
+
+/**
+ * May this lead's business ask for the credit now? `null` is yes. In this
+ * order: it was not a sponsored lead; nothing was charged for it (a click
+ * worth less than one minor unit cannot be credited); no window is set; a
+ * request already exists; the window has closed.
+ */
+export function leadCreditRefusal(input: {
+  readonly sponsoredCostMillis: number | null;
+  readonly deliveredAt: Date;
+  readonly now: Date;
+  readonly rules: ServiceLeadCreditRules | null;
+  readonly requested: boolean;
+}): LeadCreditRefusal | null {
+  if (input.sponsoredCostMillis === null) return 'not_sponsored';
+  if (Math.floor(input.sponsoredCostMillis / 1000) < 1) return 'nothing_charged';
+  if (input.rules === null) return 'not_open';
+  if (input.requested) return 'already_requested';
+  const closes = input.deliveredAt.getTime() + input.rules.windowDays * MS_PER_CREDIT_DAY;
+  return input.now.getTime() > closes ? 'window_closed' : null;
+}
+
+/** When the window closes for a lead; `null` with no window set. */
+export function leadCreditDeadline(
+  deliveredAt: Date,
+  rules: ServiceLeadCreditRules | null,
+): Date | null {
+  return rules === null
+    ? null
+    : new Date(deliveredAt.getTime() + rules.windowDays * MS_PER_CREDIT_DAY);
+}
+
 /** "Broadcast updates" — one line to every business still quoting. */
 export const ServiceProjectBroadcastSchema = z
   .object({ message: z.string().trim().min(1).max(2000) })

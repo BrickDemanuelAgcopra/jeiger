@@ -14,11 +14,14 @@
 
 import { Injectable } from '@nestjs/common';
 import {
+  AdCreditGrantSchema,
   adCreditVoidable,
   type AdCreditEntry,
   type AdCreditGrant,
   type AdCredits,
 } from '@jeiger/contracts';
+
+import type { EntityManager } from 'typeorm';
 
 import { AuditService } from '../../config/audit.service.js';
 import { AdsRejectedError } from '../ads.errors.js';
@@ -69,35 +72,78 @@ export class AdCreditService {
     grant: AdCreditGrant,
     actorId: string | null,
   ): Promise<AdCreditEntry> {
-    const row = await this.store.transaction(async (manager) => {
-      await this.store.lockCredits(manager, businessId);
-      const written = await this.store.insertCreditGrant(manager, {
-        businessId,
-        currency: grant.currency,
-        amountMinor: grant.amountMinor,
-        source: grant.source,
-        reason: grant.reason,
-      });
-      await this.audit.record(
-        {
-          actorId,
-          action: 'ads.credit.grant',
-          entityType: 'ad_credit',
-          entityId: written.id,
-          before: null,
-          after: {
-            businessId,
-            amountMinor: grant.amountMinor,
-            currency: grant.currency,
-            source: grant.source,
-            reason: grant.reason,
-          },
-        },
-        manager,
-      );
-      return written;
-    });
+    const row = await this.store.transaction((manager) =>
+      this.grantWithin(manager, businessId, grant, actorId),
+    );
     return toCreditEntry(row);
+  }
+
+  /**
+   * TASK-323 · `AD_LEAD_CREDITS`: the campaign a sponsored lead was charged to,
+   * for the services module, which may not read it.
+   */
+  async campaignOf(
+    campaignId: string,
+  ): Promise<{ readonly businessId: string; readonly currency: string } | null> {
+    const campaign = await this.store.findCampaign(campaignId);
+    if (campaign === null || campaign.businessId === null) return null;
+    return { businessId: campaign.businessId, currency: campaign.currency.trim() };
+  }
+
+  /** TASK-323 · `AD_LEAD_CREDITS.grant`: a lead credit, written with the caller's transaction. */
+  async grantForLead(
+    input: {
+      readonly businessId: string;
+      readonly currency: string;
+      readonly amountMinor: number;
+      readonly reason: string;
+      readonly actorId: string;
+    },
+    manager: EntityManager,
+  ): Promise<{ readonly creditId: string }> {
+    const grant = AdCreditGrantSchema.parse({
+      amountMinor: input.amountMinor,
+      currency: input.currency,
+      source: 'lead',
+      reason: input.reason,
+    });
+    const row = await this.grantWithin(manager, input.businessId, grant, input.actorId);
+    return { creditId: row.id };
+  }
+
+  /** One grant and its audit row, inside a transaction somebody else may own. */
+  private async grantWithin(
+    manager: EntityManager,
+    businessId: string,
+    grant: AdCreditGrant,
+    actorId: string | null,
+  ): Promise<AdCreditEntryRow> {
+    await this.store.lockCredits(manager, businessId);
+    const written = await this.store.insertCreditGrant(manager, {
+      businessId,
+      currency: grant.currency,
+      amountMinor: grant.amountMinor,
+      source: grant.source,
+      reason: grant.reason,
+    });
+    await this.audit.record(
+      {
+        actorId,
+        action: 'ads.credit.grant',
+        entityType: 'ad_credit',
+        entityId: written.id,
+        before: null,
+        after: {
+          businessId,
+          amountMinor: grant.amountMinor,
+          currency: grant.currency,
+          source: grant.source,
+          reason: grant.reason,
+        },
+      },
+      manager,
+    );
+    return written;
   }
 
   /**

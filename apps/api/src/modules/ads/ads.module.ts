@@ -62,6 +62,7 @@ import { AdsProcessor, AdsScheduler } from './ads.jobs.js';
 import { AdsEventListener } from './ads.listener.js';
 import { AdsStore } from './ads.store.js';
 import { AdCreditService } from './billing/ad-credit.service.js';
+import { AD_LEAD_CREDITS, type AdLeadCreditsPort } from './billing/ad-lead-credits.port.js';
 import { AdInvoiceService } from './billing/ad-invoice.service.js';
 import { BusinessAdsController } from './business-ads.controller.js';
 import { AdPricingService } from './campaigns/ad-pricing.service.js';
@@ -120,6 +121,14 @@ export interface AdsModuleOptions {
   readonly processors: boolean;
 }
 
+/** `AD_LEAD_CREDITS` as the two methods of the credit service the port names. */
+function leadCreditsPortOf(credits: AdCreditService): AdLeadCreditsPort {
+  return {
+    campaignOf: (campaignId) => credits.campaignOf(campaignId),
+    grant: (input, manager) => credits.grantForLead(input, manager),
+  };
+}
+
 @Global()
 @Module({})
 export class AdsModule {
@@ -172,6 +181,8 @@ export class AdsModule {
         AdInvoiceService,
         // TASK-318 · ad credits: granted, applied by the invoice run, voided.
         AdCreditService,
+        // TASK-323 · the lead credit the services module asks for.
+        { provide: AD_LEAD_CREDITS, useFactory: leadCreditsPortOf, inject: [AdCreditService] },
         AdStatsService,
         AdCountersService,
         ViewerKeysService,
@@ -226,6 +237,7 @@ export class AdsModule {
       exports: [
         SPONSORED_UNITS,
         SPONSORED_CLICKS,
+        AD_LEAD_CREDITS,
         SPONSORED_SUBJECTS,
         AD_UPGRADE_PROMPTS,
         AudienceRuleRegistry,

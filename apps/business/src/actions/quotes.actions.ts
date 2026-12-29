@@ -34,6 +34,8 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import {
   APPOINTMENT_DECISIONS,
+  LEAD_CREDIT_REASONS,
+  LeadCreditRequestSchema,
   ServiceLeadSchema,
   type AppointmentDecision,
   type FieldError,
@@ -239,6 +241,59 @@ export async function moveLead(
   }
   revalidateQuotes(businessId, leadId);
   landed(quotesLeadPath(businessId, leadId), LEAD_ACTION_OUTCOME[action]);
+}
+
+/**
+ * TASK-323 · ask for an invalid sponsored lead's click back as ad credit. The
+ * API decides whether it may be asked for; its refusal names the rule
+ * (`details.refusal`), which the form words.
+ */
+export async function requestLeadCredit(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const businessId = field(form, 'businessId');
+  const allowed = await authorise(form, businessId, QUOTES_PERMISSION);
+  if (!allowed.ok) return allowed;
+
+  const leadId = field(form, 'leadId');
+  if (!IdSchema.safeParse(leadId).success) {
+    return failure('That lead could not be found.', { code: 'not_found' });
+  }
+  const reason = LEAD_CREDIT_REASONS.find((value) => value === field(form, 'reason'));
+  if (reason === undefined) {
+    return failure('Choose what was wrong with the lead.', {
+      code: 'validation_failed',
+      fieldErrors: [{ path: 'reason', code: 'required', message: 'Choose a reason.' }],
+    });
+  }
+  const note = field(form, 'note');
+  if (note.length > 500) {
+    return failure('Check the note.', {
+      code: 'validation_failed',
+      fieldErrors: [{ path: 'note', code: 'too_big', message: 'At most 500 characters.' }],
+    });
+  }
+
+  try {
+    LeadCreditRequestSchema.parse(
+      await post(
+        allowed.auth.token,
+        `${base(businessId)}/leads/${encodeURIComponent(leadId)}/credit-request`,
+        { reason, ...(note.length > 0 ? { note } : {}) },
+      ),
+    );
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const refusal = error.envelope.details?.['refusal'];
+      if (typeof refusal === 'string') {
+        return failure(error.envelope.message, { code: `credit_${refusal}` });
+      }
+    }
+    return refused(error);
+  }
+  revalidateQuotes(businessId, leadId);
+  landed(quotesLeadPath(businessId, leadId), 'credit');
 }
 
 /* -------------------------------------------------------------- Nearby Jobs */

@@ -9,6 +9,7 @@ import 'server-only';
 
 import {
   AppointmentListSchema,
+  LeadCreditRequestPageSchema,
   ServiceLeadListSchema,
   ServiceMetricsSchema,
   ServiceProjectLeadSchema,
@@ -16,6 +17,8 @@ import {
   ServiceQuestionnaireSchema,
   ServiceRulesViewSchema,
   type AppointmentStatus,
+  type LeadCreditRequestPage,
+  type LeadCreditStatus,
   type ServiceLeadStatus,
   type ServiceProjectStatus,
 } from '@jeiger/contracts';
@@ -72,6 +75,19 @@ export async function listLeads(filter: {
       `/admin/services/leads${queryString({ ...filter, limit: SERVICES_PAGE_SIZE })}`,
     ),
     ServiceLeadListSchema,
+  );
+}
+
+/** `GET /admin/services/lead-credit-requests` — TASK-323, oldest first within a status. */
+export async function listLeadCreditRequests(filter: {
+  readonly status?: LeadCreditStatus | undefined;
+  readonly offset: number;
+}): Promise<ReadResult<LeadCreditRequestPage>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/services/lead-credit-requests${queryString({ ...filter, limit: SERVICES_PAGE_SIZE })}`,
+    ),
+    LeadCreditRequestPageSchema,
   );
 }
 

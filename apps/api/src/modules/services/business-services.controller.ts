@@ -30,6 +30,8 @@ import {
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   Appointment,
+  LeadCreditRequest,
+  LeadSponsorship,
   NearbyJob,
   ServiceLead,
   ServiceMetrics,
@@ -42,11 +44,13 @@ import { Requires } from '../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
 import { AppointmentService } from './appointments/appointment.service.js';
+import { LeadCreditService } from './leads/lead-credit.service.js';
 import { LeadService } from './leads/lead.service.js';
 import { LEAD_PERMISSION, SERVICES_DEFAULT_PAGE } from './services.constants.js';
 import {
   AppointmentDecisionDto,
   AppointmentListQueryDto,
+  LeadCreditRequestDto,
   LeadListQueryDto,
   PageQueryDto,
   ServiceLeadDeclineDto,
@@ -75,7 +79,47 @@ export class BusinessServicesController {
     private readonly settings: ServiceSettingsService,
     private readonly leads: LeadService,
     private readonly appointments: AppointmentService,
+    private readonly leadCredits: LeadCreditService,
   ) {}
+
+  /* ------------------------------------------- lead credits (TASK-323 · SVC-2) */
+
+  @Get('leads/:leadId/sponsorship')
+  @RequiresPermission(LEAD_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'Whether this lead came through a sponsored place, and its credit request.',
+    description:
+      '`refusal` is null when a credit may be asked for now; otherwise the rule that refuses it. Reading marks nothing viewed.',
+  })
+  @ApiOkResponse({ description: '`{ sponsored, refusal, requestBy, request }`.' })
+  async sponsorship(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('leadId', ParseUUIDPipe) leadId: string,
+  ): Promise<LeadSponsorship> {
+    return answer(() => this.leadCredits.sponsorship(businessId, leadId));
+  }
+
+  @Post('leads/:leadId/credit-request')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(LEAD_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'Ask for an invalid sponsored lead’s click back as ad credit.',
+    description:
+      'Once per lead, inside the window, for a reason a business can do nothing about. An administrator decides; nothing is paid in cash.',
+  })
+  @ApiOkResponse({ description: 'The request.' })
+  async requestCredit(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('leadId', ParseUUIDPipe) leadId: string,
+    @Body() body: LeadCreditRequestDto,
+  ): Promise<LeadCreditRequest> {
+    return answer(() =>
+      this.leadCredits.request(businessId, leadId, {
+        reason: body.reason,
+        ...(body.note === undefined || body.note.trim() === '' ? {} : { note: body.note }),
+      }),
+    );
+  }
 
   /* --------------------------------------------------------------- settings */
 
