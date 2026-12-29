@@ -36,12 +36,15 @@ import type {
 
 import { holdEventVenue, releaseEventVenueHold } from '@/actions/event.actions';
 import { EventFields } from '@/components/events/event-fields';
+import { OutboundLink } from '@/components/business/outbound-link';
 import { EventFormError } from '@/components/events/event-form-error';
 import { VenueSlotPrice } from '@/components/events/venue-slot-price';
 import { useKeptForm } from '@/components/forms/kept-form';
 
 export interface VenueHoldPanelProps {
   readonly csrf: string;
+  /** TASK-339: the venue's listing, so a tap on its own booking site is counted there. */
+  readonly venueBusinessId?: string | undefined;
   readonly eventId: string;
   readonly options: VenueHoldOptions;
   /** The event's zone, for the tee times (TASK-243c). */
@@ -175,15 +178,29 @@ export function VenueHoldPanel(props: VenueHoldPanelProps): React.JSX.Element | 
           </p>
           {reason === 'external' && options.externalBookingUrl !== undefined ? (
             // TASK-243g: the venue books this on its own site; nothing is held or charged here.
-            <a
-              href={options.externalBookingUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(buttonVariants({ variant: 'secondary' }), 'self-start')}
-              data-testid="venue-hold-external"
-            >
-              {t('external')}
-            </a>
+            props.venueBusinessId === undefined ? (
+              <a
+                href={options.externalBookingUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={cn(buttonVariants({ variant: 'secondary' }), 'self-start')}
+                data-testid="venue-hold-external"
+              >
+                {t('external')}
+              </a>
+            ) : (
+              // TASK-339: counted when followed — which venue and when, never who.
+              <OutboundLink
+                href={options.externalBookingUrl}
+                csrf={csrf}
+                businessId={props.venueBusinessId}
+                kind="venue_booking"
+                className={cn(buttonVariants({ variant: 'secondary' }), 'self-start')}
+                data-testid="venue-hold-external"
+              >
+                {t('external')}
+              </OutboundLink>
+            )
           ) : null}
           {tee === undefined || tee.teeTimes.length === 0 ? null : (
             <TeeTimesOfDay tee={tee} timeOf={timeOf} />

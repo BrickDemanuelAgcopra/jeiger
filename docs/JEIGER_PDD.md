@@ -1900,10 +1900,21 @@ Each task below extends this section with what it built; the rules here are the 
   bought with Stripe Elements and confirmed, and `/vouchers` lists a person's vouchers with their balance
   and a "Show the code" button. **Not built:** the buyer's screens on the phone, disputes on a voucher's
   charge, and a buyer's own refund request.
-- **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
-  `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
-- **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A
-  conversion is `pending` until its validation period ends, then `approved`, or `reversed` by a refund.
+- **Vouchers (`PAY-4`).** As built by TASK-338 (above): `voucher_offers` are a merchant's offers, `vouchers`
+  what was bought, and `voucher_redemptions` an append-only list of the parts spent. Paid value is drawn
+  first.
+- **Click-outs (`MON-6`; built by TASK-339).** An Order tap was already a logged referral
+  (`restaurant_order_referrals`, ADR-132), and a partner's reported order is a `pending` ledger row that the
+  partner's statement settles or rejects (ADR-167) — that statement is the approval; no time-based
+  "approved" state was added, because the money is real only when the partner says it owes it. TASK-339
+  adds the **booking** links: `POST /businesses/:id/click-outs` (public, throttled, 204 always) writes
+  `outbound_clicks` — listing, kind (`appointment_booking`, `venue_booking`), surface, and a page-made token
+  that is unique, so a click is recorded once. No account, no address and **no destination**: the link the
+  visitor follows is the one the listing's own read gave the page, the API never redirects (so there is no
+  `/out/<id>` route and no open redirect), and the link opens whether or not the count is written.
+  `GET /businesses/:id/click-outs/summary` and `GET /admin/click-outs/summary` count them by kind and by
+  day. No link is marked as a paid link: no booking partner exists, and the only ordering provider that
+  ships (`direct`) cannot earn, so the mark would be untrue today (PRD §12 q1519).
 - **Transfer reversal (`MON-6`).** A refund or lost dispute after payout reverses the transfer; what cannot be
   reversed is carried as a negative balance against the payee's next payout.
 

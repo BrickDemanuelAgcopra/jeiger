@@ -3047,6 +3047,15 @@
       "quota": "Has usado las exportaciones de este periodo.",
       "cta": "Ver planes",
       "groupPlan": "Exportar analíticas no está incluido en tu plan actual. Los planes se eligen en los ajustes de tu cuenta en JEIGER."
+    },
+    "clickOuts": {
+      "title": "Clics en enlaces de reserva",
+      "hint": "Cuántas veces un visitante siguió tu enlace de reserva hasta tu propio sitio. Se cuenta cada toque; no se identifica a nadie.",
+      "none": "Nadie siguió un enlace de reserva en este periodo.",
+      "kind": {
+        "appointment_booking": "Enlace de reserva de citas",
+        "venue_booking": "Enlace de reserva del local"
+      }
     }
   },
   "ads": {

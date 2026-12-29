@@ -25,6 +25,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { groupAppointmentSlotsByDay } from '@jeiger/contracts';
 
 import { AppointmentPicker } from '@/components/services/appointment-panels';
+import { OutboundLink } from '@/components/business/outbound-link';
 import { csrfToken } from '@/lib/server/csrf';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import { appointmentOptions, isRefused } from '@/lib/server/services';
@@ -89,15 +90,20 @@ export default async function BookAppointmentPage({
         {header}
         <p className="text-sm">{t('external', { name: target.name })}</p>
         {options.bookingUrl === null || !options.bookingUrl.startsWith('https://') ? null : (
-          <a
-            href={options.bookingUrl}
-            rel="noopener noreferrer nofollow"
-            target="_blank"
-            className="self-start text-sm font-medium text-link underline underline-offset-2"
-            data-testid="book-external"
-          >
-            {t('externalLink')}
-          </a>
+          <>
+            {/* TASK-339: counted when followed — which listing and when, never who. */}
+            <OutboundLink
+              href={options.bookingUrl}
+              csrf={await csrfToken()}
+              businessId={target.id}
+              kind="appointment_booking"
+              className="self-start text-sm font-medium text-link underline underline-offset-2"
+              data-testid="book-external"
+            >
+              {t('externalLink')}
+            </OutboundLink>
+            <p className="text-sm text-foreground-subtle">{t('externalLeaves')}</p>
+          </>
         )}
       </section>
     );

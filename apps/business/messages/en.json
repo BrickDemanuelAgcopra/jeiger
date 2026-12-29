@@ -3047,6 +3047,15 @@
       "quota": "You have used this period’s exports.",
       "cta": "See plans",
       "groupPlan": "Exporting analytics is not part of your current plan. Plans are chosen in your account settings on JEIGER."
+    },
+    "clickOuts": {
+      "title": "Booking link click-outs",
+      "hint": "How often a visitor followed your booking link to your own site. Counted per tap; nobody is named.",
+      "none": "No one followed a booking link in this range.",
+      "kind": {
+        "appointment_booking": "Appointment booking link",
+        "venue_booking": "Venue booking link"
+      }
     }
   },
   "ads": {

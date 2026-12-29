@@ -52,12 +52,21 @@ import { FEE_ENGINE } from './fees/fee.port.js';
 import { FeeService } from './fees/fee.service.js';
 import { FeeStore } from './fees/fee.store.js';
 import { MonetizationStagingSeedContributor } from './staging-seed.contributor.js';
+import { ClickOutService } from './click-outs/click-out.service.js';
+import { ClickOutStore } from './click-outs/click-out.store.js';
+import {
+  AdminClickOutsController,
+  ClickOutsController,
+} from './click-outs/click-outs.controller.js';
 
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([FeeScheduleRowEntity])],
-  controllers: [AdminFeesController],
+  // TASK-339 · `MON-6`: tracked click-outs beside the fee schedule.
+  controllers: [AdminFeesController, ClickOutsController, AdminClickOutsController],
   providers: [
+    ClickOutStore,
+    ClickOutService,
     FeeStore,
     FeeResolverService,
     FeeService,

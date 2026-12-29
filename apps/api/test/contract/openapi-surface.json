@@ -3108,6 +3108,23 @@
       }
     }
   },
+  "/api/v1/admin/click-outs/summary": {
+    "get": {
+      "operationId": "AdminClickOutsController_summary_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:days?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/cms/documents": {
     "get": {
       "operationId": "AdminCmsController_list_v1",
@@ -11708,6 +11725,38 @@
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/click-outs": {
+    "post": {
+      "operationId": "ClickOutsController_record_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ClickOutDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/click-outs/summary": {
+    "get": {
+      "operationId": "ClickOutsController_summary_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:days?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },

@@ -5763,7 +5763,8 @@
       "note": "Anything they should know? (optional)",
       "zone": "Times are in the business’s time zone ({zone}).",
       "requesting": "Asking…",
-      "request": "Ask for this time"
+      "request": "Ask for this time",
+      "externalLeaves": "This opens the business’s own booking page. JEIGER records that a booking started here, never who you are."
     },
     "appointments": {
       "title": "Your appointments",

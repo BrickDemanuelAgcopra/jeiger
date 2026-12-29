@@ -15,8 +15,10 @@ import 'server-only';
 
 import {
   AnalyticsDashboardResponseSchema,
+  ClickOutSummarySchema,
   OrganizationLocationResultsSchema,
   type AnalyticsDashboardResponse,
+  type ClickOutSummary,
   type OrganizationLocationResults,
 } from '@jeiger/contracts';
 
@@ -76,5 +78,16 @@ export async function organizationResultsByLocation(
   return readApi(
     `/organizations/${encodeURIComponent(organizationId)}/analytics/locations${queryString({ ...range })}`,
     OrganizationLocationResultsSchema,
+  );
+}
+
+/** TASK-339 · how often visitors followed this listing's booking links to another site. */
+export async function clickOutSummary(
+  businessId: string,
+  days: number,
+): Promise<ReadResult<ClickOutSummary>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/click-outs/summary${queryString({ days })}`,
+    ClickOutSummarySchema.loose(),
   );
 }

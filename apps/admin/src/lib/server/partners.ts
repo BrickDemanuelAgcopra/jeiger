@@ -18,6 +18,7 @@ import 'server-only';
 import {
   AffiliatePayoutListSchema,
   AffiliatePayoutSchema,
+  ClickOutSummarySchema,
   OrderingStatementListSchema,
   OrderingStatementSchema,
   AdminAffiliateConversionListSchema,
@@ -32,6 +33,7 @@ import {
   type AffiliatePayout,
   type AffiliatePayoutList,
   type AffiliatePayoutStatus,
+  type ClickOutSummary,
   type OrderingStatement,
   type OrderingStatementList,
   type AffiliateLinkList,
@@ -196,4 +198,12 @@ export function listOrderingStatements(filter: {
 /** One statement, every line with what it did. */
 export function getOrderingStatement(id: string): Promise<ReadResult<OrderingStatement>> {
   return parsed(`/admin/ordering-statements/${encodeURIComponent(id)}`, OrderingStatementSchema);
+}
+
+/** TASK-339 · click-outs across every listing over the last thirty days. */
+export async function clickOutSummary(): Promise<ReadResult<ClickOutSummary>> {
+  const result = await readApi<unknown>('/admin/click-outs/summary?days=30');
+  if (!result.ok) return result;
+  const summary = ClickOutSummarySchema.loose().safeParse(result.data);
+  return summary.success ? { ok: true, data: summary.data } : { ok: false, reason: 'unavailable' };
 }

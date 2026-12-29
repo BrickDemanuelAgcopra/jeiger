@@ -399,6 +399,8 @@
     "new",
     "marketing"
   ],
+  "OUTBOUND_CLICK_KINDS": ["appointment_booking", "venue_booking"],
+  "OUTBOUND_CLICK_SURFACES": ["web", "phone"],
   "PAYMENT_PROVIDERS": ["stripe", "apple", "google", "internal"],
   "PAYOUT_ACCOUNT_OWNERS": ["business", "user"],
   "PAYOUT_STATUSES": ["pending", "in_transit", "paid", "failed", "canceled"],

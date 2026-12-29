@@ -5763,7 +5763,8 @@
       "note": "¿Algo que deban saber? (opcional)",
       "zone": "Las horas están en la zona horaria del negocio ({zone}).",
       "requesting": "Pidiendo…",
-      "request": "Pedir esta hora"
+      "request": "Pedir esta hora",
+      "externalLeaves": "Esto abre la página de reservas del propio negocio. JEIGER registra que una reserva empezó aquí, nunca quién eres."
     },
     "appointments": {
       "title": "Tus citas",

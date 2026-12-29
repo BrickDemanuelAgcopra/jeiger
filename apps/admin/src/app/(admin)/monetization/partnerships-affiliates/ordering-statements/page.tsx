@@ -33,7 +33,7 @@ import {
   partnerPath,
   statementFilterOf,
 } from '@/lib/partner-consoles';
-import { listOrderingStatements } from '@/lib/server/partners';
+import { clickOutSummary, listOrderingStatements } from '@/lib/server/partners';
 import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'Ordering statements' };
@@ -46,7 +46,12 @@ export default async function OrderingStatementsPage({
   const params = await searchParams;
   const filter = statementFilterOf(params);
   const typed = typeof params['provider'] === 'string' ? params['provider'].trim() : '';
-  const [session, page] = await Promise.all([currentSession(), listOrderingStatements(filter)]);
+  const [session, page, clickOuts] = await Promise.all([
+    currentSession(),
+    listOrderingStatements(filter),
+    // TASK-339 · booking links followed to other sites, counted beside the ordering statements.
+    clickOutSummary(),
+  ]);
   const canManage = can(session, 'permission.finance.manage');
 
   return (
@@ -154,6 +159,31 @@ export default async function OrderingStatementsPage({
           </>
         ) : (
           <ReadNotice reason={page.reason} />
+        )}
+      </Panel>
+
+      <Panel
+        title="Booking link click-outs"
+        description="The last thirty days across every listing: taps on a listing’s own booking link. They name nobody and earn nothing; an Order tap is a referral and is settled by the statements above."
+      >
+        {clickOuts.ok ? (
+          clickOuts.data.total === 0 ? (
+            <p className="text-sm text-foreground-muted">No booking link was followed.</p>
+          ) : (
+            <dl
+              className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm"
+              data-testid="click-outs"
+            >
+              {clickOuts.data.kinds.map((row) => (
+                <div key={row.kind} className="contents">
+                  <dt className="font-mono">{row.kind}</dt>
+                  <dd className="tabular-nums">{row.clicks}</dd>
+                </div>
+              ))}
+            </dl>
+          )
+        ) : (
+          <ReadNotice reason={clickOuts.reason} />
         )}
       </Panel>
 

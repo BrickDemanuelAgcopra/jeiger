@@ -16,7 +16,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
-import { analyticsRangeOf, analyticsRangePresetOf } from '@jeiger/contracts';
+import { analyticsDaysBetween, analyticsRangeOf, analyticsRangePresetOf } from '@jeiger/contracts';
 
 import { AnalyticsDashboard, AnalyticsRangeNav } from '@/components/analytics/analytics-dashboard';
 import { AnalyticsExportPanel } from '@/components/analytics/analytics-export';
@@ -25,7 +25,7 @@ import { PermissionRequired } from '@/components/section';
 import { analyticsExportHref } from '@/lib/analytics-view';
 import { can } from '@/lib/membership';
 import { businessPath } from '@/lib/routes';
-import { businessAnalytics } from '@/lib/server/analytics';
+import { businessAnalytics, clickOutSummary } from '@/lib/server/analytics';
 import { membership } from '@/lib/server/memberships';
 
 const ANALYTICS = 'permission.business.analytics';
@@ -54,7 +54,11 @@ export default async function BusinessAnalyticsPage({
 
   const preset = analyticsRangePresetOf(query.days);
   const range = analyticsRangeOf(preset, new Date());
-  const dashboard = await businessAnalytics(businessId, range);
+  const [dashboard, clickOuts] = await Promise.all([
+    businessAnalytics(businessId, range),
+    // TASK-339 · the same range, counted in days.
+    clickOutSummary(businessId, analyticsDaysBetween(range.from, range.to).length),
+  ]);
   const path = businessPath(businessId, 'analytics');
 
   return (
@@ -68,6 +72,25 @@ export default async function BusinessAnalyticsPage({
           <ReadNotice reason={dashboard.reason} />
         </Panel>
       )}
+      <Panel title={t('clickOuts.title')} description={t('clickOuts.hint')}>
+        {!clickOuts.ok ? (
+          <ReadNotice reason={clickOuts.reason} />
+        ) : clickOuts.data.total === 0 ? (
+          <p className="text-sm text-foreground-muted">{t('clickOuts.none')}</p>
+        ) : (
+          <dl
+            className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm"
+            data-testid="click-outs"
+          >
+            {clickOuts.data.kinds.map((row) => (
+              <div key={row.kind} className="contents">
+                <dt>{t(`clickOuts.kind.${row.kind}`)}</dt>
+                <dd className="tabular-nums">{row.clicks}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </Panel>
       <AnalyticsExportPanel
         href={analyticsExportHref('business', businessId, range)}
         upgradeHref={businessPath(businessId, 'billing')}

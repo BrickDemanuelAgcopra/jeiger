@@ -498,6 +498,7 @@ export default async function EditEventPage({
           <VenueHoldPanel
             csrf={csrf}
             eventId={event.id}
+            venueBusinessId={event.venueBusinessId ?? undefined}
             options={venueHold}
             timezone={event.timezone ?? defaultTimeZone}
             now={new Date().toISOString()}

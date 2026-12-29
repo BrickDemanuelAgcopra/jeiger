@@ -276,6 +276,8 @@ describe('the admin surface', () => {
         // TASK-338 · `PAY-4`: merchant vouchers — the review of an offer
         // (`permission.finance.manage`), a refund (`permission.refund.issue`) and a
         // payout retry (`permission.finance.manage`).
+        // TASK-339 · `MON-6`: click-out counts across listings (`permission.analytics.view`).
+        'AdminClickOutsController',
         'AdminVoucherOffersController',
         'AdminVouchersController',
         // P66 · `DATE-1`: §40's Dating ▸ People Feed, read-only, on
