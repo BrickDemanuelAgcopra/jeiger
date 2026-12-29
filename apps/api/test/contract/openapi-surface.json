@@ -27089,6 +27089,36 @@
       }
     }
   },
+  "/api/v1/organization-pages/{organizationId}": {
+    "get": {
+      "operationId": "OrganizationPageController_page_v1",
+      "security": [],
+      "parameters": [
+        "path:organizationId!:string",
+        "query:lat?:string",
+        "query:lng?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/organization-pages/by-listing/{businessId}": {
+    "get": {
+      "operationId": "OrganizationPageController_ofListing_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations": {
     "post": {
       "operationId": "OrganizationsController_create_v1",

@@ -1004,7 +1004,8 @@
       "number": "Licence number",
       "expires": "Expires",
       "note": "JEIGER checked this licence against the document the business supplied. You can confirm it with the issuer."
-    }
+    },
+    "brandLocations": "See all {count} {name} locations"
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reviews} one {# review} other {# reviews}}",
@@ -1141,6 +1142,18 @@
     },
     "gift": "Gift this",
     "giftThis": "Gift {name}"
+  },
+  "brandPage": {
+    "count": "{count, plural, =0 {No locations yet} one {# location} other {# locations}}",
+    "locations": "Locations",
+    "nearest": "Nearest to you",
+    "locate": "Find the nearest",
+    "locateAgain": "Use my location again",
+    "byName": "List by name",
+    "refused": "Your location was not shared, so the list is in name order.",
+    "none": "This brand has no location open here yet.",
+    "away": "{distance} away",
+    "more": "Showing {shown} of {count} locations."
   },
   "events": {
     "denied": {

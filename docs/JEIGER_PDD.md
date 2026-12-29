@@ -1854,6 +1854,14 @@ Each task below extends this section with what it built; the rules here are the 
   under `loc:<campaign>:<location>`: a CPM impression when it is taken from the line, a CPC click when it
   is charged. The contract line's cap is unchanged and still applies to all of them together. A counter
   that cannot be read draws every location.
+- **A brand's public page and store locator (`ADS-5`; built by TASK-336, PRD §12 q973).**
+  `GET /organization-pages/:organizationId` is public and on its own path, apart from the console's
+  `/organizations`. It answers an **active** organization's name and description and its active locations
+  whose listing is published; anything else is a 404. With `?lat=&lng=` the locations are nearest first
+  with a distance each (`orderOrganizationLocations`, pure), otherwise by name; at most 200 are listed, the
+  nearest ones. `GET /organization-pages/by-listing/:businessId` tells a listing's page which brand to link
+  to, only when that brand lists more than one shop. The web page is `/brands/<id>`, open signed out; the
+  visitor's point is asked for by a button, rounded to three decimals and kept only in the address.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

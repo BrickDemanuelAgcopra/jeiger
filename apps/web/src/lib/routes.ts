@@ -204,6 +204,11 @@ const PUBLIC_PATTERNS: readonly RegExp[] = [
    * the page asks them to sign in, and the claim itself needs a session.
    * `/tournaments/new` and `/manage` stay an account's own.
    */
+  /*
+   * TASK-336 · a brand's public page and store locator: an organization's
+   * live locations, each a link to a listing that is itself public.
+   */
+  /^\/brands\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu,
   /^\/tournaments(\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\/join)?)?$/iu,
 ];
 

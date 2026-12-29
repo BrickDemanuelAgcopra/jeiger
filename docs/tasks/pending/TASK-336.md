@@ -4,3 +4,11 @@
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
 
 Part: Part K
+
+**State (2026-12-29):** built and pushed, not closed.
+
+- Built: the public API read, the page at `/brands/<organization id>` on the consumer site with a "Find
+  the nearest" button, and a link to it from each of the brand's listings.
+- An organization has no short name of its own, so the address carries its id.
+- Not built: the page on the phone, and a link to it from the organization console.
+- Not yet checked: a browser walk on the deployed site with a real organization of two or more locations.

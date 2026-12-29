@@ -18,6 +18,7 @@
 
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { fairPricesShown } from '@jeiger/contracts';
@@ -30,6 +31,7 @@ import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
 import { LicenceDetails } from '@/components/business/licence-details';
 import { MeetTheOwner } from '@/components/business/meet-the-owner';
+import { listingOrganization } from '@/lib/server/organization-page';
 import { BusinessSlideshow } from '@/components/business/slideshow';
 import {
   business,
@@ -127,7 +129,7 @@ export default async function BusinessOverviewPage({
   const country = listing.region;
   // TASK-325 · the owner's note is the Branded profile's: drawn while the plan holds.
   const owner = listing.upgrades.branding ? (listing.meetTheOwner ?? null) : null;
-  const [photos, catalogue, slideshow, ownerPhoto, licence, fairPrices] = await Promise.all([
+  const [photos, catalogue, slideshow, ownerPhoto, licence, brand, fairPrices] = await Promise.all([
     gallery('business', listing.id, { order: 'popular', limit: 6 }),
     products(listing.id, { limit: 4 }),
     /*
@@ -139,6 +141,8 @@ export default async function BusinessOverviewPage({
     owner?.photoMediaId == null ? Promise.resolve(undefined) : cachedImage(owner.photoMediaId),
     // TASK-327 · asked only for a listing that shows the badge.
     listing.badges.includes('verified_license') ? publicLicence(listing.id) : Promise.resolve(null),
+    // TASK-336 · the brand this listing is one location of, when it has others.
+    listingOrganization(listing.id),
     /*
      * TASK-106o · §39's fair-price estimate: each program the listing is
      * certified in, for the country its rules resolve at — where the job is
@@ -262,6 +266,17 @@ export default async function BusinessOverviewPage({
               </h2>
               <p className="whitespace-pre-line text-sm">{listing.history}</p>
             </section>
+          )}
+
+          {brand === null ? null : (
+            <p className={glassPanel('p-4 text-sm')} data-testid="brand-link">
+              <Link
+                href={`/brands/${brand.id}` as Route}
+                className="text-link underline underline-offset-2"
+              >
+                {t('brandLocations', { name: brand.name, count: brand.locationCount })}
+              </Link>
+            </p>
           )}
 
           {licence === null ? null : (

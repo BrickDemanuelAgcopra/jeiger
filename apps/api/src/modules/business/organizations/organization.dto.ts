@@ -11,6 +11,8 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsLatitude,
+  IsLongitude,
   IsOptional,
   IsString,
   IsUUID,
@@ -208,4 +210,29 @@ export class AdminOrganizationListQueryDto {
   @Min(1)
   @Max(100)
   limit?: number;
+}
+
+/** TASK-336 · the public page's parameters. */
+export class OrganizationPageParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  organizationId!: string;
+}
+
+export class OrganizationPageListingParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  businessId!: string;
+}
+
+export class OrganizationPageQueryDto {
+  @ApiPropertyOptional({ minimum: -90, maximum: 90 })
+  @IsOptional()
+  @IsLatitude()
+  lat?: string;
+
+  @ApiPropertyOptional({ minimum: -180, maximum: 180 })
+  @IsOptional()
+  @IsLongitude()
+  lng?: string;
 }

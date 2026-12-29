@@ -1004,7 +1004,8 @@
       "number": "Número de licencia",
       "expires": "Caduca",
       "note": "JEIGER comprobó esta licencia con el documento que aportó el negocio. Puedes confirmarla con quien la emitió."
-    }
+    },
+    "brandLocations": "Ver las {count} ubicaciones de {name}"
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reseñas} one {# reseña} other {# reseñas}}",
@@ -1141,6 +1142,18 @@
     },
     "gift": "Regalar",
     "giftThis": "Regalar {name}"
+  },
+  "brandPage": {
+    "count": "{count, plural, =0 {Aún no hay ubicaciones} one {# ubicación} other {# ubicaciones}}",
+    "locations": "Ubicaciones",
+    "nearest": "Las más cercanas a ti",
+    "locate": "Buscar la más cercana",
+    "locateAgain": "Usar mi ubicación otra vez",
+    "byName": "Ordenar por nombre",
+    "refused": "No se compartió tu ubicación, así que la lista está en orden alfabético.",
+    "none": "Esta marca aún no tiene ninguna ubicación abierta aquí.",
+    "away": "a {distance}",
+    "more": "Se muestran {shown} de {count} ubicaciones."
   },
   "events": {
     "denied": {

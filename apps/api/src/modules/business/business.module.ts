@@ -234,6 +234,8 @@ import {
   OrganizationRow,
 } from './organizations/organization.entity.js';
 import { OrganizationImportService } from './organizations/organization-import.service.js';
+import { OrganizationPageController } from './organizations/organization-page.controller.js';
+import { OrganizationPageService } from './organizations/organization-page.service.js';
 import { OrganizationService } from './organizations/organization.service.js';
 import { OrganizationStore } from './organizations/organization.store.js';
 import {
@@ -364,6 +366,8 @@ export class BusinessModule {
          * (`test/route-shadowing.e2e.test.ts`).
          */
         OrganizationsController,
+        // TASK-336 · the public page, on its own path.
+        OrganizationPageController,
         MyOrganizationsController,
         AdminOrganizationsController,
         // P101b: `/organizations/:id/lead-routing` and `…/lead-routes`, literals no route shadows.
@@ -554,6 +558,7 @@ export class BusinessModule {
          */
         OrganizationStore,
         OrganizationService,
+        OrganizationPageService,
         OrganizationImportService,
         OrganizationScopeParents,
         OrganizationDataRightsContributor,
