@@ -16,8 +16,12 @@ import 'server-only';
  */
 
 import {
+  FloorRotationViewSchema,
+  FloorServerOptionListSchema,
   FloorStateSchema,
   TableAssignmentSchema,
+  type FloorRotationView,
+  type FloorServerOption,
   type FloorState,
   type TableAssignment,
 } from '@jeiger/contracts';
@@ -45,4 +49,17 @@ export async function floorAssignments(
     `${base(businessId)}/assignments${queryString({ from: window.from, to: window.to })}`,
     z.array(TableAssignmentSchema),
   );
+}
+
+/** TASK-331 · whose turn it is: every section in turn order, by the venue's rule. */
+export async function floorRotation(businessId: string): Promise<ReadResult<FloorRotationView>> {
+  return readApi(`${base(businessId)}/rotation`, FloorRotationViewSchema);
+}
+
+/** TASK-331 · the people who may work this floor, for choosing a section's server. */
+export async function floorServers(
+  businessId: string,
+): Promise<ReadResult<readonly FloorServerOption[]>> {
+  const read = await readApi(`${base(businessId)}/servers`, FloorServerOptionListSchema);
+  return read.ok ? { ok: true, data: read.data.items } : read;
 }

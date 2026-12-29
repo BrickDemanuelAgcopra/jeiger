@@ -291,6 +291,7 @@
     "tournament_entry_fee"
   ],
   "FEE_TYPES": ["pct", "fixed", "tiered"],
+  "FLOOR_ROTATION_RULES": ["last_seated", "current_covers", "total_covers"],
   "FLAG_PLATFORMS": ["web", "ios", "android"],
   "FOLLOW_TARGET_TYPES": ["user", "collection", "business"],
   "FREE_GRANTS": ["first_time_organizer"],

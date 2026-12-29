@@ -22,15 +22,22 @@
  * write answers with the API's own sentence (P81b) — the page says which is
  * which above them.
  *
- * ## A section's server is carried, never chosen
+ * ## A section's server is chosen from the people who may work the floor
  *
- * `staffUserId` is submitted back as it was stored: the one read that names a
- * business's team asks `permission.team.manage`, which a host does not hold,
- * and answers ids with no names — so this screen cannot offer a choice, and
- * must not clear one somebody made elsewhere (PRD §12 q877).
+ * TASK-331 answered PRD §12 q877 with a narrow read on the floor itself
+ * (`GET …/floor/servers`): the people holding the reservation permission here,
+ * by name. When that list is on hand the form offers it; a server the section
+ * already names who is no longer on the list stays selectable, so saving the
+ * name or the colour never clears them. When the list could not be read, the
+ * stored id is carried back unchanged, as before.
  */
 
-import type { FloorPlan, RestaurantTable, TableSection } from '@jeiger/contracts';
+import type {
+  FloorPlan,
+  FloorServerOption,
+  RestaurantTable,
+  TableSection,
+} from '@jeiger/contracts';
 import { Input, Select } from '@jeiger/ui';
 
 import {
@@ -60,6 +67,11 @@ export interface FloorSetupCopy {
   readonly addSection: string;
   readonly saveSection: string;
   readonly archiveSection: string;
+  /** TASK-331 · the section's server. */
+  readonly server: string;
+  readonly serverNone: string;
+  readonly serverUnnamed: string;
+  readonly serverGone: string;
   readonly label: string;
   readonly minCovers: string;
   readonly maxCovers: string;
@@ -145,15 +157,33 @@ export function PlanForm({
 export function SectionForm({
   businessId,
   section,
+  servers,
   csrfField,
   copy,
 }: {
   readonly businessId: string;
   readonly section?: TableSection;
+  /** The people who may work this floor; `undefined` when the list could not be read. */
+  readonly servers?: readonly FloorServerOption[] | undefined;
   readonly csrfField: React.ReactNode;
   readonly copy: FloorSetupCopy;
 }): React.JSX.Element {
   const prefix = section === undefined ? 'section-new' : 'section';
+  const stored = section?.staffUserId ?? '';
+  const options =
+    servers === undefined
+      ? undefined
+      : [
+          { value: '', label: copy.serverNone },
+          ...servers.map((server) => ({
+            value: server.userId,
+            label: server.name ?? copy.serverUnnamed,
+          })),
+          // Still named by the section, no longer on the list: kept, and said.
+          ...(stored.length > 0 && !servers.some((server) => server.userId === stored)
+            ? [{ value: stored, label: copy.serverGone }]
+            : []),
+        ];
   return (
     <ActionForm
       action={saveSection}
@@ -161,13 +191,13 @@ export function SectionForm({
       hidden={{
         businessId,
         sectionId: section?.id ?? '',
-        // Carried back unchanged — see the header.
-        staffUserId: section?.staffUserId ?? '',
+        // Carried back unchanged when there is no list to choose from — see the header.
+        ...(options === undefined ? { staffUserId: stored } : {}),
       }}
       success={copy.saved}
       label={section === undefined ? copy.addSection : `${copy.saveSection}: ${section.name}`}
     >
-      <div className="grid items-end gap-3 sm:grid-cols-3">
+      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Input
           name="name"
           label={copy.sectionName}
@@ -184,6 +214,15 @@ export function SectionForm({
           {...(section === undefined ? {} : { defaultValue: section.colour.toLowerCase() })}
           data-testid={`${prefix}-colour`}
         />
+        {options === undefined ? null : (
+          <Select
+            name="staffUserId"
+            label={copy.server}
+            defaultValue={stored}
+            options={options}
+            data-testid={`${prefix}-server`}
+          />
+        )}
         <Submit
           variant={section === undefined ? 'primary' : 'secondary'}
           data-testid={`${prefix}-save`}

@@ -2178,6 +2178,30 @@
       "rulesWhere": "These questions are set for the whole platform and cannot be changed here."
     },
     "floor": {
+      "rotation": {
+        "title": "Whose turn",
+        "subtitle": "The next section to seat, by your rule. A suggestion: seat any table you choose.",
+        "next": "Next: {name} — {section}",
+        "nobody": "No server is on in any section.",
+        "unnamed": "A server",
+        "noServer": "No server chosen",
+        "off": "Off",
+        "now": "{count, plural, =0 {no guests now} one {# guest now} other {# guests now}}",
+        "today": "{count, plural, =0 {none today} one {# today} other {# today}}",
+        "lastSeated": "last sat {time}",
+        "notSeated": "not sat yet today",
+        "sendOff": "Send {name} off",
+        "bringBack": "Bring {name} back",
+        "rule": "Rotate by",
+        "rules": {
+          "last_seated": "Who was sat longest ago",
+          "current_covers": "Fewest guests at their tables now",
+          "total_covers": "Fewest guests served today"
+        },
+        "saveRule": "Save",
+        "saved": "Saved.",
+        "hint": "Seating a party updates this on its own. A server who is off is never suggested."
+      },
       "subtitle": "Your tables as they are right now: who is sitting where, what is being cleared, and what is set aside for later.",
       "noPlans": "You have not drawn a floor plan yet.",
       "noPlansBody": "Draw your rooms and place your tables under Floor plans. Seating guests at tables needs the Guest Manager add-on to set up; once set up, working the floor never does.",
@@ -2295,6 +2319,11 @@
       "saveSection": "Save section",
       "archiveSection": "Archive section",
       "serverNote": "Choosing which server works a section is not offered here yet.",
+      "server": "Server",
+      "serverNone": "No server",
+      "serverUnnamed": "A team member",
+      "serverGone": "Current server (no longer on the team)",
+      "serverHint": "A section’s server is anyone who can manage reservations here.",
       "tablesTitle": "Tables in {room}",
       "tablesHint": "Where each table stands, measured from the room's top-left corner in the room's units.",
       "previewLabel": "Preview of {room}",

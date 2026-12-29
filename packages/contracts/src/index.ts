@@ -221,6 +221,7 @@ export * from './ads-invoicing.js';
 export * from './services.js';
 export * from './reservations.js';
 export * from './reservation-fees.js';
+export * from './floor-rotation.js';
 export * from './waitlist.js';
 export * from './guest-manager.js';
 export * from './guest-operations.js';

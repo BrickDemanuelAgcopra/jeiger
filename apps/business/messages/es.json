@@ -2178,6 +2178,30 @@
       "rulesWhere": "Estas preguntas se definen para toda la plataforma y no se pueden cambiar aquí."
     },
     "floor": {
+      "rotation": {
+        "title": "A quién le toca",
+        "subtitle": "La siguiente sección a sentar, según tu regla. Es una sugerencia: sienta en la mesa que elijas.",
+        "next": "Siguiente: {name} — {section}",
+        "nobody": "No hay ningún camarero activo en ninguna sección.",
+        "unnamed": "Un camarero",
+        "noServer": "Sin camarero elegido",
+        "off": "Fuera",
+        "now": "{count, plural, =0 {sin clientes ahora} one {# cliente ahora} other {# clientes ahora}}",
+        "today": "{count, plural, =0 {ninguno hoy} one {# hoy} other {# hoy}}",
+        "lastSeated": "última mesa a las {time}",
+        "notSeated": "aún sin mesas hoy",
+        "sendOff": "Dar salida a {name}",
+        "bringBack": "Reincorporar a {name}",
+        "rule": "Rotar por",
+        "rules": {
+          "last_seated": "Quien lleva más tiempo sin recibir mesa",
+          "current_covers": "Menos clientes en sus mesas ahora",
+          "total_covers": "Menos clientes atendidos hoy"
+        },
+        "saveRule": "Guardar",
+        "saved": "Guardado.",
+        "hint": "Sentar a un grupo actualiza esto solo. A un camarero que está fuera nunca se le sugiere."
+      },
       "subtitle": "Tus mesas tal como están ahora: quién está sentado dónde, qué se está recogiendo y qué está reservado para más tarde.",
       "noPlans": "Todavía no has dibujado ningún plano.",
       "noPlansBody": "Dibuja tus salas y coloca las mesas en Planos. Configurarlo requiere el complemento Guest Manager; una vez configurado, atender la sala nunca lo requiere.",
@@ -2295,6 +2319,11 @@
       "saveSection": "Guardar sección",
       "archiveSection": "Archivar sección",
       "serverNote": "Todavía no se puede elegir aquí qué camarero atiende una sección.",
+      "server": "Camarero",
+      "serverNone": "Sin camarero",
+      "serverUnnamed": "Un miembro del equipo",
+      "serverGone": "Camarero actual (ya no está en el equipo)",
+      "serverHint": "El camarero de una sección puede ser cualquiera que gestione reservas aquí.",
       "tablesTitle": "Mesas de {room}",
       "tablesHint": "Dónde está cada mesa, medido desde la esquina superior izquierda de la sala, en las unidades de la sala.",
       "previewLabel": "Vista previa de {room}",

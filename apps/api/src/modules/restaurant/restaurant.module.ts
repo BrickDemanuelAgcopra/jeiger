@@ -167,6 +167,9 @@ import { VenueLeagueFactsProvider } from './venue-league-facts.provider.js';
 import { VenueBookingFactsProvider } from './venue-booking-facts.provider.js';
 import { RestaurantAnalyticsSource } from './analytics/restaurant-analytics.source.js';
 import { FloorService } from './guest-manager/floor.service.js';
+import { FloorRotationController } from './guest-manager/floor-rotation.controller.js';
+import { FloorRotationService } from './guest-manager/floor-rotation.service.js';
+import { FloorRotationStore } from './guest-manager/floor-rotation.store.js';
 import { GuestManagerController } from './guest-manager/guest-manager.controller.js';
 import { GuestManagerStore } from './guest-manager/guest-manager.store.js';
 import { SeatingService } from './guest-manager/seating.service.js';
@@ -255,6 +258,8 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     AdminRestaurantController,
     // P97a · `RST-2`: the Guest Manager's floor.
     GuestManagerController,
+    // TASK-331 · `RST-8`: whose turn it is, and who may be a section's server.
+    FloorRotationController,
     // P97b · `RST-2`: guestbook, texting, to-go, settings, calendar, daily report.
     GuestOperationsController,
     // P98a · `RST-3`: the menu manager and Menu Vision, ordering links, the guest's menu and
@@ -297,6 +302,9 @@ import { DinerAudienceRules } from './diner-audience-rules.js';
     GuestManagerStore,
     TableCommitments,
     FloorService,
+    // TASK-331 · `RST-8`: the rotation, a read over today's seatings.
+    FloorRotationStore,
+    FloorRotationService,
     SeatingService,
     // P97b · `RST-2`: everything around the floor, and the POS port.
     GuestOperationsStore,

@@ -1803,6 +1803,17 @@ Each task below extends this section with what it built; the rules here are the 
   fee open; a charge the bank has not answered, and a share that could not be sent, are settled on the next
   read. Nothing charges a guest on its own. The guest-facing sentences on web and phone now say the venue
   may charge the fee to the held card, before a card is entered and on the booking.
+- **Server sections and rotation (`RST-8`; built by TASK-331, answering q877).** Whose turn it is is a
+  **read over what already happened**: each live section's seatings in the venue's own day
+  (`FloorRotationStore.standings`: last seated, guests at its tables now, guests today; a party counts once
+  per section it touches), ordered by `rotationOrder` under the venue's rule (`last_seated` by default,
+  `current_covers`, `total_covers`; every rule falls back to who was sat longest ago, then a fixed order).
+  Nothing stores a queue, so seating a party anywhere is the whole update. A server marked off
+  (`table_section_duty`: a row is off, none is on) and a section with no server are never suggested.
+  `GET /businesses/:id/floor/rotation` is ungated; choosing the rule carries `@Requires('guest_manager')`;
+  sending a server off or back carries nothing. `GET …/floor/servers` lists the people holding the
+  reservation permission at the business by display name, which is what lets the floor set-up choose a
+  section's server.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

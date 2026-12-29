@@ -34,7 +34,7 @@ import { ReservationTabs } from '@/components/reservations/reservation-tabs';
 import { activePlans, floorTableViews, planFromParam } from '@/lib/floor';
 import { can } from '@/lib/membership';
 import { reservationTabPath } from '@/lib/reservation-nav';
-import { floorState } from '@/lib/server/floor';
+import { floorServers, floorState } from '@/lib/server/floor';
 import { membership } from '@/lib/server/memberships';
 import { reservationAreas } from '@/lib/server/restaurant';
 
@@ -62,7 +62,13 @@ export default async function FloorPlansPage({
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
 
-  const [state, areas] = await Promise.all([floorState(businessId), reservationAreas(businessId)]);
+  const [state, areas, servers] = await Promise.all([
+    floorState(businessId),
+    reservationAreas(businessId),
+    // TASK-331 · the people who may work this floor, for a section's server.
+    floorServers(businessId),
+  ]);
+  const serverOptions = servers.ok ? servers.data : undefined;
 
   const header = (
     <>
@@ -112,6 +118,10 @@ export default async function FloorPlansPage({
     addSection: t('floorPlans.addSection'),
     saveSection: t('floorPlans.saveSection'),
     archiveSection: t('floorPlans.archiveSection'),
+    server: t('floorPlans.server'),
+    serverNone: t('floorPlans.serverNone'),
+    serverUnnamed: t('floorPlans.serverUnnamed'),
+    serverGone: t('floorPlans.serverGone'),
     label: t('floorPlans.label'),
     minCovers: t('floorPlans.minCovers'),
     maxCovers: t('floorPlans.maxCovers'),
@@ -191,13 +201,14 @@ export default async function FloorPlansPage({
           <ul className="divide-y divide-border">
             {sections.map((section) => (
               <li
-                key={`${section.id}:${section.name}:${section.colour}`}
+                key={`${section.id}:${section.name}:${section.colour}:${section.staffUserId ?? ''}`}
                 className="space-y-2 py-3"
                 data-testid="section-row"
               >
                 <SectionForm
                   businessId={businessId}
                   section={section}
+                  servers={serverOptions}
                   csrfField={<CsrfField />}
                   copy={copy}
                 />
@@ -212,8 +223,15 @@ export default async function FloorPlansPage({
               </li>
             ))}
           </ul>
-          <SectionForm businessId={businessId} csrfField={<CsrfField />} copy={copy} />
-          <p className="text-sm text-foreground-muted">{t('floorPlans.serverNote')}</p>
+          <SectionForm
+            businessId={businessId}
+            servers={serverOptions}
+            csrfField={<CsrfField />}
+            copy={copy}
+          />
+          <p className="text-sm text-foreground-muted">
+            {t(serverOptions === undefined ? 'floorPlans.serverNote' : 'floorPlans.serverHint')}
+          </p>
         </div>
       </Panel>
 

@@ -31,6 +31,8 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
+
+import { RotationPanel } from '@/components/floor/rotation-panel';
 import { GUEST_NOTE_MAX } from '@jeiger/contracts';
 import { Badge } from '@jeiger/ui';
 
@@ -66,7 +68,7 @@ import { can } from '@/lib/membership';
 import { bookingsOnDay, todayAt, windowOfDay } from '@/lib/reservation-day';
 import { reservationTabPath } from '@/lib/reservation-nav';
 import { businessDetail } from '@/lib/server/business';
-import { floorAssignments, floorState } from '@/lib/server/floor';
+import { floorAssignments, floorRotation, floorState } from '@/lib/server/floor';
 import { membership } from '@/lib/server/memberships';
 import { reservations, waitlistLine } from '@/lib/server/restaurant';
 import { venueBookings } from '@/lib/server/venue-bookings';
@@ -108,7 +110,12 @@ export default async function FloorPage({
   const floorPath = reservationTabPath(businessId, 'floor');
   const plansPath = reservationTabPath(businessId, 'floor-plans');
 
-  const [state, detail] = await Promise.all([floorState(businessId), businessDetail(businessId)]);
+  const [state, detail, rotation] = await Promise.all([
+    floorState(businessId),
+    businessDetail(businessId),
+    // TASK-331 · whose turn it is. Its own read: the floor's shape is not widened.
+    floorRotation(businessId),
+  ]);
   const zone = (detail.ok ? detail.data.timezone : null) ?? 'UTC';
 
   const header = (
@@ -455,6 +462,43 @@ export default async function FloorPage({
           </div>
         )}
       </Panel>
+
+      {/*
+        TASK-331 · `RST-8`. Drawn where sections exist; a floor with none has
+        nobody to rotate, and the set-up page is where that starts.
+      */}
+      {rotation.ok && rotation.data.sections.length > 0 ? (
+        <Panel title={t('floor.rotation.title')} description={t('floor.rotation.subtitle')}>
+          <RotationPanel
+            businessId={businessId}
+            rotation={rotation.data}
+            csrfField={<CsrfField />}
+            time={time}
+            copy={{
+              next: (name, section) => t('floor.rotation.next', { name, section }),
+              nobody: t('floor.rotation.nobody'),
+              unnamed: t('floor.rotation.unnamed'),
+              noServer: t('floor.rotation.noServer'),
+              off: t('floor.rotation.off'),
+              now: (count) => t('floor.rotation.now', { count }),
+              today: (count) => t('floor.rotation.today', { count }),
+              lastSeated: (at) => t('floor.rotation.lastSeated', { time: at }),
+              notSeated: t('floor.rotation.notSeated'),
+              sendOff: (name) => t('floor.rotation.sendOff', { name }),
+              bringBack: (name) => t('floor.rotation.bringBack', { name }),
+              rule: t('floor.rotation.rule'),
+              rules: {
+                last_seated: t('floor.rotation.rules.last_seated'),
+                current_covers: t('floor.rotation.rules.current_covers'),
+                total_covers: t('floor.rotation.rules.total_covers'),
+              },
+              saveRule: t('floor.rotation.saveRule'),
+              saved: t('floor.rotation.saved'),
+              hint: t('floor.rotation.hint'),
+            }}
+          />
+        </Panel>
+      ) : null}
 
       <Panel title={t('floor.seatTitle')} description={t('floor.seatHint')}>
         {book.ok ? null : <ReadNotice reason={book.reason} />}

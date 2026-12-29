@@ -36,16 +36,18 @@
  */
 
 import { refresh, revalidatePath } from 'next/cache';
-import type {
-  FloorPlan,
-  RestaurantTable,
-  TableAssignment,
-  TableHostActionName,
-  TableSeating,
-  TableSection,
+import {
+  FLOOR_ROTATION_RULES,
+  type FloorPlan,
+  type FloorRotationView,
+  type RestaurantTable,
+  type TableAssignment,
+  type TableHostActionName,
+  type TableSeating,
+  type TableSection,
 } from '@jeiger/contracts';
 
-import { success, type ActionResult } from '@/actions/action-result';
+import { failure, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import {
   parseAssignForm,
@@ -306,4 +308,49 @@ export async function archiveTable(
     body: {},
   }));
   return result.ok ? success(null) : result;
+}
+
+/* ------------------------------------------- TASK-331 · the rotation */
+
+/**
+ * Send a section's server off. Its own action, like every floor decision: a
+ * button cannot be re-pointed at the opposite one by editing the page.
+ */
+export async function sendServerOff(
+  _previous: Write<FloorRotationView> | undefined,
+  form: FormData,
+): Promise<Write<FloorRotationView>> {
+  return setDuty(form, false);
+}
+
+export async function bringServerBack(
+  _previous: Write<FloorRotationView> | undefined,
+  form: FormData,
+): Promise<Write<FloorRotationView>> {
+  return setDuty(form, true);
+}
+
+function setDuty(form: FormData, onDuty: boolean): Promise<Write<FloorRotationView>> {
+  const { sectionId } = ids(form, 'sectionId');
+  return write<FloorRotationView>(form, (businessId) => ({
+    method: 'PUT',
+    path: `${base(businessId)}/rotation/sections/${encodeURIComponent(sectionId ?? '')}/duty`,
+    body: { onDuty },
+  }));
+}
+
+/** Choose the rule the rotation follows. A setting of the Guest Manager add-on. */
+export async function setRotationRule(
+  _previous: Write<FloorRotationView> | undefined,
+  form: FormData,
+): Promise<Write<FloorRotationView>> {
+  const rule = FLOOR_ROTATION_RULES.find((value) => value === form.get('rule'));
+  if (rule === undefined) {
+    return failure('Choose how the rotation should run.', { code: 'validation_failed' });
+  }
+  return write<FloorRotationView>(form, (businessId) => ({
+    method: 'PUT',
+    path: `${base(businessId)}/rotation`,
+    body: { rule },
+  }));
 }

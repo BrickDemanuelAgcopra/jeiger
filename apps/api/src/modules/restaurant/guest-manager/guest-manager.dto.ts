@@ -9,12 +9,14 @@
 
 import {
   FLOOR_PLAN_MAX_EXTENT,
+  FLOOR_ROTATION_RULES,
   SEATING_TABLES_MAX,
   TABLE_ASSIGNMENT_SUBJECTS,
   TABLE_CLEAR_TARGETS,
   TABLE_COVERS_CEILING,
   TABLE_HOST_ACTIONS,
   TABLE_SHAPES,
+  type FloorRotationRule,
   type TableAssignmentSubject,
   type TableClearTarget,
   type TableHostActionName,
@@ -25,9 +27,10 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
+  IsISO8601,
   IsIn,
   IsInt,
-  IsISO8601,
   IsObject,
   IsOptional,
   IsString,
@@ -248,4 +251,18 @@ export class TableAssignmentQueryDto {
   @IsOptional()
   @IsISO8601({ strict: true })
   to?: string;
+}
+
+/** TASK-331 · `PUT /businesses/:id/floor/rotation`. */
+export class FloorRotationRuleDto {
+  @ApiProperty({ enum: FLOOR_ROTATION_RULES })
+  @IsIn(FLOOR_ROTATION_RULES)
+  rule!: FloorRotationRule;
+}
+
+/** TASK-331 · `PUT /businesses/:id/floor/rotation/sections/:sectionId/duty`. */
+export class FloorServerDutyDto {
+  @ApiProperty({ description: 'False sends the server off; true brings them back.' })
+  @IsBoolean()
+  onDuty!: boolean;
 }
