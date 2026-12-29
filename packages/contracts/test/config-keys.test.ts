@@ -315,6 +315,11 @@ describe('CONFIG_KEYS', () => {
       // and states no threshold; nobody is Guaranteed until they are written
       // (PRD §12 q524).
       'services.guarantee_rules',
+      // TASK-323. How long a business has to ask for an invalid sponsored
+      // lead's click back. No document states the days, and the number decides
+      // whether somebody is credited, so nobody can ask until it is written
+      // (PRD §12 q1516).
+      'services.lead_credit_rules',
       'tax.default_rate_bps',
       // P86b. Feature map §14 row 5 names "Pricing min/max" as a Super Admin
       // control and states no bound. A number here refuses an organizer a price
