@@ -24,3 +24,5 @@ admin's review, and the buyer's pages. The phone has no voucher screens.
 - A card that fails leaves the voucher cancelled and the buyer starts again; a second card on the same
   payment is not supported.
 - Not yet checked: a signed-in browser walk on the deployed site, and a payment in Stripe test mode.
+
+**Released (2026-12-30):** v0.7.142 (commit b053dc10; full CI run 52470356091 green; deploy run 52473977128, smoke 29 of 29). On production `GET /businesses/<id>/vouchers-on-sale` answers 200 with an empty list (vouchers are closed), the offer, purchase, redeem and refund routes answer 401 signed out, and `/vouchers` on the site sends a signed-out visitor to sign in.
