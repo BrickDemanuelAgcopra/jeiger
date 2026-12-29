@@ -1237,3 +1237,41 @@ export const ReceptionistAnalyticsSchema = z.strictObject({
   byOutcome: z.record(ReceptionistOutcomeSchema, z.int().min(0)),
 });
 export type ReceptionistAnalytics = z.infer<typeof ReceptionistAnalyticsSchema>;
+
+/* ------------------------------------------------------ minutes (TASK-334) */
+
+/**
+ * A business's receptionist minutes for the current period (`AIP-1`, `PLAN-2`).
+ *
+ * `metered` is false when the owner's plan has no `receptionist.minutes` cell:
+ * the receptionist then answers without a count, as it did before the quota
+ * existed. `over` is the one fact that stops calls being answered.
+ */
+export const ReceptionistMinutesSchema = z
+  .object({
+    metered: z.boolean(),
+    limit: z.int().min(0).nullable(),
+    remaining: z.int().min(0).nullable(),
+    resetsAt: IsoDateTimeSchema.nullable(),
+    over: z.boolean(),
+  })
+  .strict();
+export type ReceptionistMinutes = z.infer<typeof ReceptionistMinutesSchema>;
+
+export const UNMETERED_RECEPTIONIST_MINUTES: ReceptionistMinutes = {
+  metered: false,
+  limit: null,
+  remaining: null,
+  resetsAt: null,
+  over: false,
+};
+
+/** The most minutes one call can spend, whatever a provider reports. */
+export const RECEPTIONIST_CALL_MINUTES_MAX = 240;
+
+/** Minutes a call of this length spends: every started minute, none for no time at all. */
+export function receptionistMinutesOf(durationSeconds: number | null | undefined): number {
+  if (durationSeconds === null || durationSeconds === undefined) return 0;
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) return 0;
+  return Math.min(Math.ceil(durationSeconds / 60), RECEPTIONIST_CALL_MINUTES_MAX);
+}

@@ -18,6 +18,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import {
+  UNMETERED_RECEPTIONIST_MINUTES,
+  receptionistMinutesOf,
+  type ReceptionistMinutes,
+} from '@jeiger/contracts';
+
+import {
   SERVICE_PROVIDERS,
   type ServiceProviderFacts,
   type ServiceProvidersPort,
@@ -26,6 +32,8 @@ import { RbacService } from '../../config/rbac/rbac.service.js';
 import { EntitlementResolver } from '../../entitlement/can/entitlement-resolver.service.js';
 import type { AiCallContext } from '../ai.port.js';
 import { ReceptionistRejectedError } from './receptionist.errors.js';
+
+const MINUTES_KEY = 'receptionist.minutes';
 
 @Injectable()
 export class ReceptionistAccess {
@@ -88,5 +96,84 @@ export class ReceptionistAccess {
       categoryIds: facts.categoryIds,
       ...(facts.country === null ? {} : { country: facts.country }),
     };
+  }
+
+  /**
+   * TASK-334 · the owner's `receptionist.minutes` for this period.
+   *
+   * Three answers, and only one stops a call: a plan with **no cell** does not
+   * meter (the receptionist was sold before the quota existed, and a missing
+   * cell must not silence it); a cell with minutes left is a count; a cell at
+   * its limit is `over`. A quota that **could not be read** is not `over` — a
+   * counter outage must not stop a business's phone being answered.
+   */
+  async minutes(facts: ServiceProviderFacts | undefined): Promise<ReceptionistMinutes> {
+    if (facts === undefined) return UNMETERED_RECEPTIONIST_MINUTES;
+    try {
+      const context = await this.ownerContext(facts);
+      if (context === null) return UNMETERED_RECEPTIONIST_MINUTES;
+      const decision = await this.resolver.can(context, MINUTES_KEY, { consume: false });
+      if (decision.allowed) {
+        const cell = decision.entitlement;
+        if (cell === undefined || cell.limit === null) return UNMETERED_RECEPTIONIST_MINUTES;
+        return {
+          metered: true,
+          limit: cell.limit,
+          remaining: cell.remaining,
+          resetsAt: cell.resetsAt,
+          over: false,
+        };
+      }
+      // The resolver also says `quota`, with no reset, when the counter cannot be read.
+      if (decision.reason === 'quota' && decision.resetsAt !== undefined) {
+        return {
+          metered: true,
+          limit: null,
+          remaining: 0,
+          resetsAt: decision.resetsAt,
+          over: true,
+        };
+      }
+      return UNMETERED_RECEPTIONIST_MINUTES;
+    } catch (error) {
+      this.logger.error(
+        `could not read ${MINUTES_KEY} for ${facts.businessId}; treated as not metered: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return UNMETERED_RECEPTIONIST_MINUTES;
+    }
+  }
+
+  /**
+   * Count a finished call's minutes against the period. One unit per started
+   * minute, stopping at the first that is not counted (no cell, or the limit
+   * reached mid-call — the call was already answered, so the rest is not owed).
+   * Answers how many were counted; never throws.
+   */
+  async spendMinutes(
+    facts: ServiceProviderFacts | undefined,
+    durationSeconds: number | null,
+  ): Promise<number> {
+    const minutes = receptionistMinutesOf(durationSeconds);
+    if (facts === undefined || minutes === 0) return 0;
+    try {
+      const context = await this.ownerContext(facts);
+      if (context === null) return 0;
+      let counted = 0;
+      while (counted < minutes) {
+        // Sequential on purpose: whether the next minute is counted depends on this one's answer.
+        // eslint-disable-next-line no-await-in-loop
+        const decision = await this.resolver.can(context, MINUTES_KEY, { consume: true });
+        if (!decision.allowed || decision.entitlement?.limit == null) break;
+        counted += 1;
+      }
+      return counted;
+    } catch (error) {
+      this.logger.error(
+        `could not count a call's minutes for ${facts.businessId}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return 0;
+    }
   }
 }

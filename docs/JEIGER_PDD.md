@@ -1837,6 +1837,14 @@ Each task below extends this section with what it built; the rules here are the 
   and the words of its latest messages; a review's is the rating and the words. Any refusal by the engine
   (the kill switch, no such prompt, a quota, a timeout) is "no draft". No prompt is seeded, so no draft is
   offered until an administrator writes one.
+- **Receptionist call minutes as a plan quota (`AIP-1`, `PLAN-2`; built by TASK-334).** A new quota key,
+  `receptionist.minutes`, sold to the business audience. On an inbound call the receptionist asks
+  `can()` as the owner without spending: at the limit the call is not answered (recorded `refused`) until
+  the period resets, and `GET /businesses/:id/receptionist/minutes` tells the dashboard why. When a call the
+  receptionist worked ends, one unit is spent per started minute, capped per call, and counting stops at
+  the limit. A plan with no cell for the key is not metered, so existing receptionists keep answering. A
+  count that cannot be read never stops a call. Guest texts have no quota: nothing sends a guest a text
+  yet (PRD §12 q1340).
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

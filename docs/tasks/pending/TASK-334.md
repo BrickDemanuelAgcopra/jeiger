@@ -4,3 +4,19 @@
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
 
 Part: Part K
+
+**State (2026-12-29):** the call-minutes half is built and pushed; not closed.
+
+- Built: the `receptionist.minutes` quota, checked when a call arrives and spent when it ends, and the
+  standing shown on the dashboard's receptionist page.
+- A plan meters only once the plan builder gives it a `receptionist.minutes` limit and period. Until
+  then nothing changes for any business.
+- Not built: a quota for guest texts. Nothing in guest management sends a text today, and there is no
+  registered sender (q1340), so there is nothing to count.
+- Settings for TASK-330 to TASK-333 are config keys (`reservation.fee_charge_rules`,
+  `inbox.automation_rules`, `inbox.automation_sweep_cron`, the two reply-draft prompt keys,
+  `ai.reply_draft_timeout_ms`), edited in the admin config console like every other key. No screen of
+  their own was added.
+- The quota is counted against the listing owner's account, as every quota is, so an owner with several
+  listings shares one count across them.
+- Not yet checked: a signed-in browser walk on the deployed site, and a real call.

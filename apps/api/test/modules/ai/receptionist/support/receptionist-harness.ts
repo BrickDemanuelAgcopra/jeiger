@@ -115,6 +115,15 @@ export function receptionistHarness(options: ReceptionistHarnessOptions = {}) {
     facts: vi.fn(async (id: string) => (id === businessId ? facts : undefined)),
     allows: vi.fn(async (f: unknown) => f !== undefined && options.allowed !== false),
     assertAllowed: vi.fn(async () => facts),
+    // TASK-334: not metered unless a test says otherwise.
+    minutes: vi.fn(async () => ({
+      metered: false,
+      limit: null,
+      remaining: null,
+      resetsAt: null,
+      over: false,
+    })),
+    spendMinutes: vi.fn(async (_facts: unknown, _seconds: number | null) => 0),
     ownerContext: vi.fn(async () => ({
       userId: ownerId,
       audience: 'business' as const,

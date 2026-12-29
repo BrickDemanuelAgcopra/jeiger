@@ -26,6 +26,7 @@ import {
 
 import type { AnalyticsRange, CallQuery } from '@/lib/receptionist';
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
+import { ReceptionistMinutesSchema, type ReceptionistMinutes } from '@jeiger/contracts';
 
 const base = (businessId: string): string =>
   `/businesses/${encodeURIComponent(businessId)}/receptionist`;
@@ -70,4 +71,11 @@ export async function receptionistAnalytics(
     `${base(businessId)}/analytics${queryString({ days })}`,
     ReceptionistAnalyticsSchema,
   );
+}
+
+/** TASK-334: the plan's call minutes this period. `.loose()`: a reader, as elsewhere here. */
+export async function receptionistMinutes(
+  businessId: string,
+): Promise<ReadResult<ReceptionistMinutes>> {
+  return readApi(`${base(businessId)}/minutes`, ReceptionistMinutesSchema.loose());
 }

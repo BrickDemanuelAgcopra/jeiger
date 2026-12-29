@@ -29,7 +29,11 @@ import { PermissionRequired } from '@/components/section';
 import { can } from '@/lib/membership';
 import { RECEPTIONIST_PERMISSION } from '@/lib/receptionist';
 import { membership } from '@/lib/server/memberships';
-import { receptionistCatalogue, receptionistSettings } from '@/lib/server/receptionist';
+import {
+  receptionistCatalogue,
+  receptionistMinutes,
+  receptionistSettings,
+} from '@/lib/server/receptionist';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('receptionist');
@@ -52,15 +56,38 @@ export default async function ReceptionistSettingsPage({
     return <PermissionRequired permission={RECEPTIONIST_PERMISSION} />;
   }
 
-  const [current, catalogue] = await Promise.all([
+  const [current, catalogue, minutes] = await Promise.all([
     receptionistSettings(businessId),
     receptionistCatalogue(businessId),
+    // TASK-334: an unreadable count draws nothing; it never hides the settings.
+    receptionistMinutes(businessId),
   ]);
 
   return (
     <>
       <PageHeader title={t('title')} description={t('subtitle')} />
       <ReceptionistTabs businessId={businessId} active="" />
+
+      {!minutes.ok || !minutes.data.metered ? null : minutes.data.over ? (
+        <p
+          role="alert"
+          data-testid="receptionist-minutes-over"
+          className="mb-4 rounded-md border border-danger px-3 py-2 text-sm text-danger"
+        >
+          {minutes.data.resetsAt === null
+            ? t('minutes.over')
+            : t('minutes.overUntil', {
+                date: format.dateTime(new Date(minutes.data.resetsAt), 'stamp'),
+              })}
+        </p>
+      ) : (
+        <p data-testid="receptionist-minutes" className="mb-4 text-sm text-foreground-muted">
+          {t('minutes.left', {
+            remaining: minutes.data.remaining ?? 0,
+            limit: minutes.data.limit ?? 0,
+          })}
+        </p>
+      )}
 
       {!current.ok ? (
         <Panel title={t('status.title')}>

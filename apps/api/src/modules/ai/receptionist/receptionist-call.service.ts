@@ -192,6 +192,16 @@ export class ReceptionistCallService {
       );
     }
 
+    // TASK-334: a plan that meters minutes and has none left does not answer
+    // until the period turns. The dashboard says why (`GET …/receptionist/minutes`).
+    if ((await this.access.minutes(facts)).over) {
+      return open(
+        { actions: notInService(phrases, settings.locale), state: null },
+        'completed',
+        'refused',
+      );
+    }
+
     const rules = await this.config.get('receptionist.spam');
     const verdict = receptionistSpamVerdict({
       withheld: sealed === null,
@@ -481,6 +491,14 @@ export class ReceptionistCallService {
     // one the AI worked is summarised from its turns now.
     const { settings } = await this.settings.effective(row.businessId);
     const worked = (row.state?.turns ?? 0) > 0;
+    // TASK-334: only a call the receptionist worked spends minutes; a refused or
+    // screened one does not. `endCall` answered a row, so this runs once per call.
+    if (worked) {
+      await this.access.spendMinutes(
+        await this.access.facts(row.businessId),
+        event.durationSeconds,
+      );
+    }
     if (worked && !settings.recording) await this.enqueueSummary(row.id);
   }
 

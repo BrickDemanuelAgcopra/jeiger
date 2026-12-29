@@ -117,6 +117,9 @@ export const FEATURE_KEYS = [
   'portfolio',
   'licenses',
   'receptionist',
+  // TASK-334 · `AIP-1`: minutes the receptionist spends on calls in a period. A plan with no cell
+  // for it does not meter; the receptionist itself is still the boolean above.
+  'receptionist.minutes',
   'kiosk',
   'guest_manager',
   'highlights',
@@ -337,6 +340,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   portfolio: { kind: 'boolean', audience: ['business'] },
   licenses: { kind: 'boolean', audience: ['business'] },
   receptionist: { kind: 'boolean', audience: ['business'] },
+  'receptionist.minutes': { kind: 'quota', audience: ['business'] },
   kiosk: { kind: 'boolean', audience: ['business'] },
   guest_manager: { kind: 'boolean', audience: ['business'] },
   highlights: { kind: 'boolean', audience: ['business'] },

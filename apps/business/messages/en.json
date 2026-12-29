@@ -4399,6 +4399,11 @@
       "share": "Share",
       "empty": "No outcomes.",
       "noCalls": "No calls in this period, so there are no shares to show."
+    },
+    "minutes": {
+      "left": "{remaining} of {limit} call minutes left this period.",
+      "over": "Your plan’s call minutes for this period are used up. Calls are not answered until the period resets.",
+      "overUntil": "Your plan’s call minutes for this period are used up. Calls are not answered until {date}."
     }
   },
   "networks": {

@@ -35,7 +35,7 @@ describe('FEATURE_KEYS', () => {
     // TASK-176 · `EVT-17` added `greeting_card.create`.
     // TASK-244b · `TRN-1` added the five tournament keys (PDD §8.14, ADR-182).
     // TASK-326 · `PAGE-2` added `page.no_competitor_ads` (the Enhanced profile).
-    expect(FEATURE_KEYS).toHaveLength(81);
+    expect(FEATURE_KEYS).toHaveLength(82);
     expect(FEATURE_KEY_META['tournaments.per_month']).toEqual({
       kind: 'quota',
       audience: ['organizer'],

@@ -23,6 +23,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
   ParseUUIDPipe,
   Post,
@@ -37,13 +38,15 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import type {
-  ReceptionistAnalytics,
-  ReceptionistCallDetail,
-  ReceptionistCatalogue,
-  ReceptionistCallList,
-  ReceptionistNumber,
-  ReceptionistSettings,
+import {
+  UNMETERED_RECEPTIONIST_MINUTES,
+  type ReceptionistAnalytics,
+  type ReceptionistCallDetail,
+  type ReceptionistCatalogue,
+  type ReceptionistCallList,
+  type ReceptionistMinutes,
+  type ReceptionistNumber,
+  type ReceptionistSettings,
 } from '@jeiger/contracts';
 
 import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
@@ -52,6 +55,7 @@ import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';
 import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
+import { ReceptionistAccess } from './receptionist-access.service.js';
 import { ReceptionistCallLogService } from './receptionist-call-log.service.js';
 import { ReceptionistSettingsService } from './receptionist-settings.service.js';
 import {
@@ -76,7 +80,26 @@ export class ReceptionistController {
   constructor(
     private readonly settings: ReceptionistSettingsService,
     private readonly calls: ReceptionistCallLogService,
+    /** TASK-334. Absent in a hand-built controller, which reads no minutes. */
+    @Optional() private readonly access?: ReceptionistAccess,
   ) {}
+
+  /** TASK-334. Never gated: a business over its minutes must be able to see that it is. */
+  @Get('minutes')
+  @RequiresPermission(RECEPTIONIST_PERMISSION, SCOPE)
+  @ApiOperation({
+    summary: 'The call minutes this period: the plan’s limit, what is left, and when it resets.',
+    description:
+      '`metered` is false when the plan sets no limit. `over` means calls are not answered until `resetsAt`.',
+  })
+  @ApiOkResponse({ description: '`ReceptionistMinutes`.' })
+  async minutes(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<ReceptionistMinutes> {
+    const access = this.access;
+    if (access === undefined) return UNMETERED_RECEPTIONIST_MINUTES;
+    return access.minutes(await access.facts(businessId));
+  }
 
   @Get()
   @RequiresPermission(RECEPTIONIST_PERMISSION, SCOPE)
