@@ -14,3 +14,12 @@ Part: Part K
 - Not yet checked: a browser walk on the deployed site with a real organization of two or more locations.
 
 **Released (2026-12-29):** v0.7.141 (commit 251ca473; full CI run 52465514907 green; deploy run 52470812704, smoke 29 of 29). On production `GET /organization-pages/<unknown id>` answers 404, half a point (`?lat=10`) 400, and `/brands/<unknown id>` on the site draws the not-found page.
+
+**State (2026-12-29, later):** the page is on the phone (commit 8184909e), at `/brands/<organization id>`,
+with a link from each of the brand's listings. Locations are in name order until "Find the nearest" is
+pressed; only that press asks for the phone's position, which is rounded to about a hundred metres and
+sent to the public read alone. The location permission sentence in the app's configuration now names
+this use, so **the next app build shows people a changed permission sentence**. Still not built: a link
+from the organization console. Not yet checked: on a phone.
+
+- Evidence for the phone screens: commits 8184909e and 77d4db10; full CI run 52562375399 green on 77d4db10 (50 jobs; the phone's Jest suite is "Unit tests (native)"). Run 52550969324 on 8184909e was red on one test only, the solid-fill list, which 77d4db10 corrected.

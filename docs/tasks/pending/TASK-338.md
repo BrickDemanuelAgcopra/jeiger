@@ -26,3 +26,14 @@ admin's review, and the buyer's pages. The phone has no voucher screens.
 - Not yet checked: a signed-in browser walk on the deployed site, and a payment in Stripe test mode.
 
 **Released (2026-12-30):** v0.7.142 (commit b053dc10; full CI run 52470356091 green; deploy run 52473977128, smoke 29 of 29). On production `GET /businesses/<id>/vouchers-on-sale` answers 200 with an empty list (vouchers are closed), the offer, purchase, redeem and refund routes answer 401 signed out, and `/vouchers` on the site sends a signed-out visitor to sign in.
+
+**State (2026-12-29, later):** the buyer's screens are on the phone (commit 8184909e).
+
+- Built: what a listing sells at `/biz/<slug>/vouchers`, linked from the listing while something is on
+  sale; a person's own vouchers at `/vouchers`, linked from "Gifts sent to you", with what is left on
+  each and a button that shows a code for the counter.
+- The card stays in the browser, as it does for gifts: Buy opens the site's page for the listing, and
+  the wallet reads again when the person comes back.
+- Not built on the phone: redeeming a voucher from the business side (the dashboard's panel is web only).
+- Not yet checked: on a phone. Needs the next app build.
+- Evidence for the phone screens: commits 8184909e and 77d4db10; full CI run 52562375399 green on 77d4db10 (50 jobs; the phone's Jest suite is "Unit tests (native)"). Run 52550969324 on 8184909e was red on one test only, the solid-fill list, which 77d4db10 corrected.

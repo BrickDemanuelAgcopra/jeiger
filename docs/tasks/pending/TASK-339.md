@@ -22,3 +22,10 @@ Part: Part K
 - Not yet checked: a browser walk on the deployed site.
 
 **Released (2026-12-30):** v0.7.143 (commit 54c623b3; full CI run 52473913694 green; deploy run 52477375235, smoke 29 of 29). On production `POST /businesses/<id>/click-outs` with an invalid body answers 400 (nothing was written), and the two summaries answer 401 signed out.
+
+**State (2026-12-29, later):** the phone now counts its two booking links too (commit 8184909e): "Book on
+their site" on a listing's Book screen and a venue's own booking site on an event. One count per link
+per visit to the screen, no session sent, and the link opens whether or not the count is written. Not
+yet checked: on a phone. Needs the next app build.
+
+- Evidence for the phone screens: commits 8184909e and 77d4db10; full CI run 52562375399 green on 77d4db10 (50 jobs; the phone's Jest suite is "Unit tests (native)"). Run 52550969324 on 8184909e was red on one test only, the solid-fill list, which 77d4db10 corrected.
