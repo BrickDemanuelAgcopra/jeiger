@@ -184,6 +184,50 @@ function controllerWith(upgrades: Record<string, boolean>, listing = row()): Bus
   );
 }
 
+/*
+ * TASK-326 · `PAGE-2`. The Enhanced profile: the listing's own page carries no
+ * other business's advertising. Asked like every upgrade — on the owner's
+ * plans **and the add-ons bought for this listing** (TASK-324).
+ */
+describe('PageUpgradesService — the Enhanced profile', () => {
+  it('answers the right, asked as the owner about this listing', async () => {
+    const resolver = resolverAllowing('page.no_competitor_ads');
+    expect(await service(resolver).keepsCompetitorsOut(row())).toBe(true);
+
+    const [context, key, options] = resolver.can.mock.calls[0] ?? [];
+    expect(key).toBe('page.no_competitor_ads');
+    expect(options).toEqual({ consume: false });
+    expect(context).toMatchObject({ userId: OWNER, audience: 'business', listingId: row().id });
+
+    expect(await service(resolverAllowing('branding')).keepsCompetitorsOut(row())).toBe(false);
+  });
+
+  it('names the listing on every upgrade question, so its own add-ons count on its page', async () => {
+    const resolver = resolverAllowing('branding');
+    await service(resolver).upgradesFor(row());
+    for (const [context] of resolver.can.mock.calls) {
+      expect(context.listingId).toBe(row().id);
+    }
+  });
+
+  it('gives an unclaimed listing nothing, and asks nobody', async () => {
+    const resolver = resolverAllowing('page.no_competitor_ads');
+    expect(await service(resolver).keepsCompetitorsOut(row({ ownerUserId: null }))).toBe(false);
+    expect(resolver.can).not.toHaveBeenCalled();
+  });
+
+  it('throws when it cannot be answered — the ad server then serves nothing', async () => {
+    const angry = {
+      can: vi.fn(async () => {
+        throw new Error('redis is down');
+      }),
+    };
+    await expect(service(angry as never).keepsCompetitorsOut(row())).rejects.toThrow(
+      'redis is down',
+    );
+  });
+});
+
 describe('the public projection — what `branding` actually toggles', () => {
   const GRANTED = {
     branding: true,

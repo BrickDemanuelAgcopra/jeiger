@@ -528,3 +528,13 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   borrowed table goes in **one migration per owning table** and into every suite that hand-lists that
   table's migrations (twelve for `user_subscriptions`, seven for `billing_subscriptions`; five of them run
   migrations one `.up()` at a time rather than from a list).
+- **A right that removes somebody else's sale, and a question a server asks about its own listing
+  (`modules/ads` × `business/page`, TASK-326).** A paid right to _not_ be advertised against is one feature
+  key asked of the module that owns the page (a method on the port the seller already injects), **after**
+  the refusals that cost nothing and **not caught**: `AdServer.unitsFor` turns a throw into "serve nothing",
+  which is the right failure for a page somebody paid to keep clear. A hand-built fake of a service the
+  server calls must gain the new method, or every existing test of that path serves nothing for the wrong
+  reason. When server code asks `can()` _as the owner about one listing_ (a public page, a serve), it names
+  the listing on the context (`listingId`) — the plan holder is for a caller acting for a subject and waits
+  on its switch, while a page asking about itself acts for nobody. Forgetting it means a per-listing add-on
+  is honoured on the dashboard's routes and ignored on the page it was bought for.

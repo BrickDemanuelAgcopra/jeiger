@@ -1756,6 +1756,15 @@ Each task below extends this section with what it built; the rules here are the 
   A video may be chosen while it is still being transcoded or moderated, and the page plays it only once the
   media pipeline has approved it, transcoded it and not marked it sensitive (`pickVideo`) — never autoplayed,
   nothing loaded until asked.
+- **Enhanced profile (`PAGE-2`, `ADS-4`; built by TASK-326).** One feature key,
+  `page.no_competitor_ads` (business audience), that no plan grants until the builder ticks it; "bundled with
+  the Branded rights" is that plan's other cells (`branding`, `highlights`), not code. On the `business_page`
+  placement the ad server asks the listing's module (`BUSINESS_BRANDING.keepsCompetitorsOut` →
+  `PageUpgradesService`) after the cheap refusals and serves nothing when the answer is yes — or when it
+  cannot be read, so a page somebody paid to keep clear is never sold on a failed lookup. When the add-on
+  ends the page is sold again within the entitlement cache's lifetime. A page asking about its own listing
+  names it (`EntitlementContext.listingId`), so add-ons bought for that listing (TASK-324) count on its own
+  page whatever the plan-holder switch says; before this the public page read only the owner's account plans.
 - **Verified licence (`PAGE-2`).** A daily job on the `business` queue clears a badge only when no later approval
   is live, and reminds the owner before the expiry date.
 - **Reservation fees (`RST-8`).** A charge is a `transactions` row on its own stream, then a Connect transfer of

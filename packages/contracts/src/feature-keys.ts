@@ -120,6 +120,9 @@ export const FEATURE_KEYS = [
   'kiosk',
   'guest_manager',
   'highlights',
+  // TASK-326 · `PAGE-2`: the Enhanced profile — no other business's advertising on this
+  // listing's own page. Sold to one listing (TASK-324); no plan grants it until the builder does.
+  'page.no_competitor_ads',
   'ads.campaigns',
   'ai.assistant',
   'menu_vision',
@@ -337,6 +340,7 @@ export const FEATURE_KEY_META: Readonly<Record<FeatureKey, FeatureKeyMeta>> = {
   kiosk: { kind: 'boolean', audience: ['business'] },
   guest_manager: { kind: 'boolean', audience: ['business'] },
   highlights: { kind: 'boolean', audience: ['business'] },
+  'page.no_competitor_ads': { kind: 'boolean', audience: ['business'] },
   'ads.campaigns': { kind: 'boolean', audience: ['business'] },
   'ai.assistant': { kind: 'boolean', audience: ['business', 'organizer'] },
   menu_vision: { kind: 'boolean', audience: ['business'] },

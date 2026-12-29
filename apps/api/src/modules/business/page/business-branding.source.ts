@@ -23,4 +23,9 @@ export class BusinessBrandingSource implements BusinessBrandingPort {
     const upgrades = await this.upgrades.upgradesFor(row);
     return upgrades.branding ? row.logoMediaId : null;
   }
+
+  async keepsCompetitorsOut(businessId: string): Promise<boolean> {
+    const row = await this.store.findById(businessId);
+    return row === undefined ? false : this.upgrades.keepsCompetitorsOut(row);
+  }
 }

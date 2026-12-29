@@ -125,13 +125,28 @@ export class PageUpgradesService {
       audience: 'business',
       roles,
       categoryIds,
+      // TASK-326 · the add-ons bought for this listing count on its own page.
+      listingId: row.id,
       ...(config.region === undefined ? {} : { country: config.region }),
     };
   }
 
+  /**
+   * TASK-326 · `PAGE-2`, the Enhanced profile: whether this listing's own page
+   * carries no other business's advertising. Asked on the owner's plans and
+   * the listing's add-ons, like every upgrade. An unclaimed listing bought
+   * nothing. **Throws** when it cannot be answered: the ad server treats a
+   * throw as "serve nothing", so a page somebody paid to keep clear is not
+   * sold to a competitor because a read failed.
+   */
+  async keepsCompetitorsOut(row: BusinessRow): Promise<boolean> {
+    if (row.ownerUserId === null) return false;
+    return this.allows(await this.contextFor(row), 'page.no_competitor_ads');
+  }
+
   private async allows(
     context: EntitlementContext,
-    key: 'branding' | 'highlights' | 'portfolio',
+    key: 'branding' | 'highlights' | 'portfolio' | 'page.no_competitor_ads',
   ): Promise<boolean> {
     const decision = await this.resolver.can(context, key, { consume: false });
     return decision.allowed;

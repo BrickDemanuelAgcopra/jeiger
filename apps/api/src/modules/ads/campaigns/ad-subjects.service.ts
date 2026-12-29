@@ -337,6 +337,16 @@ export class AdSubjectsService {
   }
 
   /**
+   * TASK-326 · whether a listing's own page is kept clear of other businesses'
+   * advertising (the Enhanced profile, asked of the listing's module). A
+   * service built without that port sells every page, as before. Not caught
+   * here: a failed read throws, and the server serves nothing.
+   */
+  async keepsCompetitorsOut(businessId: string): Promise<boolean> {
+    return (await this.branding?.keepsCompetitorsOut(businessId)) ?? false;
+  }
+
+  /**
    * TASK-314 · a listing's categories with every ancestor of each — what
    * `relatedByCategory` compares on a listing's page. Never throws: a listing
    * whose categories cannot be read has none, and is related to nothing.

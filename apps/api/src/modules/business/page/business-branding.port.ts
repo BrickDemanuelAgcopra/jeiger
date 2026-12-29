@@ -15,4 +15,12 @@ export const BUSINESS_BRANDING = Symbol.for('jeiger:business:branding');
 export interface BusinessBrandingPort {
   /** The logo's media id, by the listing page's own rule; `null` for none. */
   logoOf(businessId: string): Promise<string | null>;
+
+  /**
+   * TASK-326 · whether the listing's own page is kept clear of other
+   * businesses' advertising (the Enhanced profile). `false` for a listing that
+   * does not exist. Throws when it cannot be answered — see
+   * `PageUpgradesService.keepsCompetitorsOut`.
+   */
+  keepsCompetitorsOut(businessId: string): Promise<boolean>;
 }

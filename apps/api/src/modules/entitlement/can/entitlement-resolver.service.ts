@@ -238,7 +238,8 @@ export class EntitlementResolver {
     let audience: FeatureAudience = context.audience;
     let userId = context.userId;
     // TASK-324 · the listing whose own add-ons are read beside the holder's plans.
-    let listingId: string | undefined;
+    // TASK-326 · or the listing a server-side question about its owner named.
+    let listingId: string | undefined = context.listingId;
     const holder = context.planHolder;
     if (holder !== undefined && (await this.usesPlanHolder(context, featureKey))) {
       if (holder.userId === null) return { decision: deny('plan') };

@@ -229,6 +229,10 @@ export class AdServer implements SponsoredUnitsPort {
       if (request.pageSubjectId === undefined || this.subjects === undefined) return NONE;
       pageLineage = await this.subjects.categoryLineageOf(request.pageSubjectId);
       if (pageLineage.length === 0) return NONE;
+      // TASK-326 · `PAGE-2`: a listing that bought the Enhanced profile has no
+      // competitor on its page. Asked after the cheap refusals, so a page that
+      // was never going to be sold costs no entitlement read.
+      if (await this.subjects.keepsCompetitorsOut(request.pageSubjectId)) return NONE;
       excluded.add(request.pageSubjectId);
     }
     const page = { id: request.pageSubjectId, lineage: pageLineage };

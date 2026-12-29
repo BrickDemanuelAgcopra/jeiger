@@ -19,6 +19,11 @@ function source(row: Record<string, unknown> | undefined, branding: boolean) {
       asked.push(seen);
       return { branding };
     },
+    // TASK-326 · the Enhanced profile, answered by the same service.
+    keepsCompetitorsOut: async (seen: unknown) => {
+      asked.push(seen);
+      return branding;
+    },
   };
   return { port: new BusinessBrandingSource(store as never, upgrades as never), asked };
 }
@@ -45,5 +50,19 @@ describe('BusinessBrandingSource', () => {
       await source({ id: LISTING, status: 'draft', logoMediaId: LOGO }, true).port.logoOf(LISTING),
     ).toBeNull();
     expect(await source(undefined, true).port.logoOf(LISTING)).toBeNull();
+  });
+});
+
+describe('BusinessBrandingSource — a page kept clear of competitors (TASK-326)', () => {
+  it('asks the page’s own rule about the row, and answers no for a listing that does not exist', async () => {
+    const row = { id: LISTING, status: 'published', logoMediaId: null };
+    const held = source(row, true);
+    expect(await held.port.keepsCompetitorsOut(LISTING)).toBe(true);
+    expect(held.asked).toEqual([row]);
+
+    expect(await source(row, false).port.keepsCompetitorsOut(LISTING)).toBe(false);
+    const missing = source(undefined, true);
+    expect(await missing.port.keepsCompetitorsOut(LISTING)).toBe(false);
+    expect(missing.asked).toEqual([]);
   });
 });

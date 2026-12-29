@@ -90,6 +90,17 @@ describe('the plan holder (ADR-176)', () => {
     expect(matrix.listingsAsked).toEqual([SHOP, undefined]);
   });
 
+  it('reads a listing a server-side question about its owner named, switch or no switch (TASK-326)', async () => {
+    flags.planHolderOn = false;
+    const { planHolder: _unused, ...plain } = ON_THE_FLOOR;
+    await resolver.can(
+      { ...plain, userId: OWNER, audience: 'business', listingId: 'shop' },
+      'reservations',
+    );
+    expect(matrix.resolvedFor).toEqual([{ userId: OWNER, audience: 'business' }]);
+    expect(matrix.listingsAsked).toEqual(['shop']);
+  });
+
   it('names no listing while the plan-holder switch is off', async () => {
     flags.planHolderOn = false;
     await resolver.can(

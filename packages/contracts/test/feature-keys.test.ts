@@ -34,7 +34,8 @@ describe('FEATURE_KEYS', () => {
     // TASK-174 · `NOT-3`, `NOT-4` added `event.guest_import` and `event.blast`.
     // TASK-176 · `EVT-17` added `greeting_card.create`.
     // TASK-244b · `TRN-1` added the five tournament keys (PDD §8.14, ADR-182).
-    expect(FEATURE_KEYS).toHaveLength(80);
+    // TASK-326 · `PAGE-2` added `page.no_competitor_ads` (the Enhanced profile).
+    expect(FEATURE_KEYS).toHaveLength(81);
     expect(FEATURE_KEY_META['tournaments.per_month']).toEqual({
       kind: 'quota',
       audience: ['organizer'],
@@ -126,6 +127,9 @@ describe('featureKeysFor', () => {
     expect(consumer).toContain('dating.superswipe');
     expect(consumer).not.toContain('menu_vision');
     expect(business).toContain('menu_vision');
+    // TASK-326 · the Enhanced profile is a business's to buy, and nobody else's.
+    expect(business).toContain('page.no_competitor_ads');
+    expect(consumer).not.toContain('page.no_competitor_ads');
     expect(organizer).toContain('groups.max');
   });
 

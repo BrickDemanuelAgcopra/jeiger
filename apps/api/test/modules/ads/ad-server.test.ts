@@ -98,13 +98,15 @@ function harness(
     /** TASK-316 · category id → its ancestors, and the place a viewer's point resolves to. */
     ancestors?: Record<string, string[]>;
     placeAt?: string[];
+    /** TASK-326 · the listings whose own page is kept clear; `'unreadable'` makes the read throw. */
+    clearPages?: readonly string[] | 'unreadable';
   } = {},
 ) {
   const redis = new FakeAdsRedis();
   const counters = new AdCountersService(redis);
   const flags = new FakeFlags();
   /** TASK-316 · how often the server asked for ancestors or for the viewer's place. */
-  const lookups = { categories: 0, places: 0 };
+  const lookups = { categories: 0, places: 0, clearPages: 0 };
   const config = fakeConfig({
     'ads.weights': WEIGHTS,
     'ads.inventory': openInventory(
@@ -139,6 +141,11 @@ function harness(
       ? undefined
       : ({
           categoryLineageOf: async (businessId: string) => options.lineages?.[businessId] ?? [],
+          keepsCompetitorsOut: async (businessId: string) => {
+            lookups.clearPages += 1;
+            if (options.clearPages === 'unreadable') throw new Error('entitlements are down');
+            return options.clearPages?.includes(businessId) ?? false;
+          },
           withCategoryAncestors: async (ids: readonly string[]) => {
             lookups.categories += 1;
             return [...ids, ...ids.flatMap((category) => options.ancestors?.[category] ?? [])];
@@ -543,6 +550,38 @@ describe('a sponsored listing on another listing’s page (TASK-314)', () => {
     const { units } = await server.unitsFor(onPage());
     expect(units.map((unit) => unit.campaignId).toSorted()).toEqual([id(1), id(2), id(3)]);
     expect(units.every((unit) => unit.placement === 'business_page')).toBe(true);
+  });
+
+  /* TASK-326 · `PAGE-2`: the Enhanced profile keeps a listing's own page clear. */
+
+  it('shows no competitor on a page whose listing bought the Enhanced profile', async () => {
+    const sold = [listing(1, [FOOD, PIZZA]), listing(2, [FOOD])];
+    const clear = harness(sold, { ...pageOf([FOOD, PIZZA]), clearPages: [PAGE] });
+    expect((await clear.server.unitsFor(onPage())).units).toEqual([]);
+
+    // Another listing's add-on does not clear this page, and when this one
+    // lapses the same request is sold again.
+    const lapsed = harness(sold, { ...pageOf([FOOD, PIZZA]), clearPages: [id(999)] });
+    expect((await lapsed.server.unitsFor(onPage())).units).toHaveLength(2);
+  });
+
+  it('keeps the page clear when it cannot tell, rather than sell a page somebody paid for', async () => {
+    const { server } = harness([listing(1, [FOOD])], {
+      ...pageOf([FOOD]),
+      clearPages: 'unreadable',
+    });
+    expect((await server.unitsFor(onPage())).units).toEqual([]);
+  });
+
+  it('asks only for a listing’s page that could have been sold', async () => {
+    // A page in no category is refused before the entitlement read…
+    const uncategorised = harness([listing(1, [FOOD])], { ...pageOf([]), clearPages: [PAGE] });
+    await uncategorised.server.unitsFor(onPage());
+    expect(uncategorised.lookups.clearPages).toBe(0);
+    // …and every other placement never asks at all.
+    const feed = harness([candidate(1)], { lineages: {}, clearPages: [PAGE] });
+    await feed.server.unitsFor(request({ pageSubjectId: PAGE }));
+    expect(feed.lookups.clearPages).toBe(0);
   });
 
   it('never shows the page its own business, whatever it advertises', async () => {

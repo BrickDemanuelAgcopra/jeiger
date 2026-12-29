@@ -43,6 +43,15 @@ export interface EntitlementContext {
    */
   readonly categoryIds?: readonly string[] | undefined;
   /**
+   * TASK-326 · the listing a **server-side** question is about, when the
+   * context already *is* its owner's (a page asking what its listing may
+   * show). The add-ons bought for that listing are read beside the owner's
+   * plans, whatever the plan-holder switch says: nobody is acting for anybody
+   * here. Never read from a request — a caller's own request names its listing
+   * through the subject guard's `planHolder`.
+   */
+  readonly listingId?: string | undefined;
+  /**
    * Whose plans steps 4 and 6 read for a key of the holder's audience (ADR-176,
    * TASK-198b; ADR-177, TASK-217). Written by the business, organization, group
    * and network subject guards from the subject's owner; absent when the
