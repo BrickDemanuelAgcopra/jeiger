@@ -1144,6 +1144,33 @@ export const AdDailyStatSchema = z
   .strict();
 export type AdDailyStat = z.infer<typeof AdDailyStatSchema>;
 
+/**
+ * TASK-317 · click-through rate: charged clicks ÷ impressions, or `null` when
+ * nothing was shown — unmeasured is drawn as a dash, never as 0%. Capped at 1:
+ * a click can be flushed a moment before the impression it belongs to.
+ */
+export function adClickThroughRate(stat: {
+  readonly impressions: number;
+  readonly clicks: number;
+}): number | null {
+  if (!(stat.impressions > 0)) return null;
+  return Math.min(1, Math.max(0, stat.clicks) / stat.impressions);
+}
+
+/**
+ * TASK-317 · average cost per click in minor units: spend ÷ charged clicks,
+ * rounded to the nearest minor unit, or `null` when no click was charged. A
+ * per-thousand campaign's spend is its impressions', so this is what each
+ * click cost it all the same — the figure advertisers compare campaigns by.
+ */
+export function adAverageCostPerClickMinor(stat: {
+  readonly spendMinor: number;
+  readonly clicks: number;
+}): number | null {
+  if (!(stat.clicks > 0)) return null;
+  return Math.round(Math.max(0, stat.spendMinor) / stat.clicks);
+}
+
 export const AdReportSchema = z
   .object({
     campaignId: IdSchema,

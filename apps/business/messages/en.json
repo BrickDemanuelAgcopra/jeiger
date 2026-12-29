@@ -2930,6 +2930,8 @@
       "leads": "Leads",
       "conversions": "Conversions",
       "totals": "Totals",
+      "ctr": "Click-through rate",
+      "avgCpc": "Average cost per click",
       "invalidNote": "Invalid clicks are counted and never charged."
     },
     "suggestions": {

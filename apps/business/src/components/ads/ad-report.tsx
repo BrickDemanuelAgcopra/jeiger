@@ -10,7 +10,7 @@
 
 import { getTranslations } from 'next-intl/server';
 import { formatMoney } from '@jeiger/ui';
-import type { AdReport } from '@jeiger/contracts';
+import { adAverageCostPerClickMinor, adClickThroughRate, type AdReport } from '@jeiger/contracts';
 
 import { DataTable, type Column } from '@/components/table';
 
@@ -19,8 +19,10 @@ type Key =
   | 'placement'
   | 'impressions'
   | 'clicks'
+  | 'ctr'
   | 'invalidClicks'
   | 'spend'
+  | 'avgCpc'
   | 'leads'
   | 'conversions';
 
@@ -34,14 +36,26 @@ export async function AdReportTable({
   const t = await getTranslations('ads');
   const number = new Intl.NumberFormat(locale);
   const money = (minor: number): string => formatMoney(minor, report.currency, locale);
+  // TASK-317 · a ratio with nothing under it is a dash, never 0% or a free click.
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 });
+  const rate = (stat: { impressions: number; clicks: number }): string => {
+    const value = adClickThroughRate(stat);
+    return value === null ? '—' : percent.format(value);
+  };
+  const perClick = (stat: { spendMinor: number; clicks: number }): string => {
+    const value = adAverageCostPerClickMinor(stat);
+    return value === null ? '—' : money(value);
+  };
 
   const columns: readonly Column<Key>[] = [
     { key: 'day', header: t('report.day'), mono: true },
     { key: 'placement', header: t('report.placement') },
     { key: 'impressions', header: t('report.impressions'), numeric: true },
     { key: 'clicks', header: t('report.clicks'), numeric: true },
+    { key: 'ctr', header: t('report.ctr'), numeric: true },
     { key: 'invalidClicks', header: t('report.invalidClicks'), numeric: true },
     { key: 'spend', header: t('report.spend'), numeric: true },
+    { key: 'avgCpc', header: t('report.avgCpc'), numeric: true },
     { key: 'leads', header: t('report.leads'), numeric: true },
     { key: 'conversions', header: t('report.conversions'), numeric: true },
   ];
@@ -55,8 +69,10 @@ export async function AdReportTable({
           [
             ['impressions', number.format(totals.impressions)],
             ['clicks', number.format(totals.clicks)],
+            ['ctr', rate(totals)],
             ['invalidClicks', number.format(totals.invalidClicks)],
             ['spend', money(totals.spendMinor)],
+            ['avgCpc', perClick(totals)],
             ['leads', number.format(totals.leads)],
             ['conversions', number.format(totals.conversions)],
           ] as const
@@ -78,8 +94,10 @@ export async function AdReportTable({
             placement: t(`placements.${day.placement}`),
             impressions: number.format(day.impressions),
             clicks: number.format(day.clicks),
+            ctr: rate(day),
             invalidClicks: number.format(day.invalidClicks),
             spend: money(day.spendMinor),
+            avgCpc: perClick(day),
             leads: number.format(day.leads),
             conversions: number.format(day.conversions),
           },

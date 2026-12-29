@@ -29,6 +29,8 @@ import {
   AdTargetingSchema,
   AdWeightsSchema,
   CLOSED_AD_INVENTORY,
+  adAverageCostPerClickMinor,
+  adClickThroughRate,
   MILLIS_PER_MINOR,
   PERSONAL_PROMOTION_KINDS,
   PROMOTION_RULES,
@@ -311,6 +313,35 @@ describe('clearingPrice — the fee_schedule floor and ceiling', () => {
     expect(clearingPrice(40, 50, null)).toEqual({ eligible: false, priceMinor: 0 });
     expect(clearingPrice(900, 50, 500)).toEqual({ eligible: true, priceMinor: 500 });
     expect(clearingPrice(120, null, null)).toEqual({ eligible: true, priceMinor: 120 });
+  });
+});
+
+describe('report ratios — unmeasured is null, never zero (TASK-317)', () => {
+  it('divides clicks by impressions and spend by clicks', () => {
+    expect(adClickThroughRate({ impressions: 200, clicks: 5 })).toBe(0.025);
+    expect(adAverageCostPerClickMinor({ spendMinor: 1000, clicks: 3 })).toBe(333);
+    expect(adAverageCostPerClickMinor({ spendMinor: 1001, clicks: 2 })).toBe(501);
+  });
+
+  it('answers null where there is nothing to divide by', () => {
+    expect(adClickThroughRate({ impressions: 0, clicks: 0 })).toBeNull();
+    expect(adAverageCostPerClickMinor({ spendMinor: 500, clicks: 0 })).toBeNull();
+  });
+
+  it('never reports a rate above one, and is exact for whole ratios', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 1e9 }),
+        fc.integer({ min: 0, max: 1e9 }),
+        (shown, n) => {
+          const rate = adClickThroughRate({ impressions: shown, clicks: n });
+          expect(rate).not.toBeNull();
+          expect(rate).toBeGreaterThanOrEqual(0);
+          expect(rate).toBeLessThanOrEqual(1);
+          expect(adAverageCostPerClickMinor({ spendMinor: n * shown, clicks: shown })).toBe(n);
+        },
+      ),
+    );
   });
 });
 

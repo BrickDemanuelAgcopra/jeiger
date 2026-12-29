@@ -2930,6 +2930,8 @@
       "leads": "Contactos",
       "conversions": "Conversiones",
       "totals": "Totales",
+      "ctr": "Porcentaje de clics",
+      "avgCpc": "Coste medio por clic",
       "invalidNote": "Los clics no válidos se cuentan y nunca se cobran."
     },
     "suggestions": {
