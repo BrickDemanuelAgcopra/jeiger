@@ -9,6 +9,10 @@
  * - the merchant is paid the redeemed amount less the platform fee, and a
  *   refund returns only what is unredeemed.
  *
+ * And the three later parts (TASK-338, 2026-12-29): a voucher whose charge is
+ * disputed is held, a buyer may ask for a refund an administrator answers,
+ * and the console's list of sold vouchers.
+ *
  * The statements themselves run against PostgreSQL in
  * `vouchers.integration.test.ts`.
  */
@@ -20,7 +24,10 @@ import { hashRedeemCode } from '../../../src/modules/commerce/gifts/gift.service
 import { VoucherBillingError } from '../../../src/modules/commerce/vouchers/voucher-billing.service.js';
 import type { VoucherOfferRow } from '../../../src/modules/commerce/vouchers/voucher-offer.store.js';
 import { VoucherService } from '../../../src/modules/commerce/vouchers/voucher.service.js';
-import type { VoucherRow } from '../../../src/modules/commerce/vouchers/voucher.store.js';
+import type {
+  RefundRequestRow,
+  VoucherRow,
+} from '../../../src/modules/commerce/vouchers/voucher.store.js';
 
 const BUSINESS = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -36,6 +43,8 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 interface Options {
   rules?: boolean;
+  /** `voucher.rules.refundRequestDays`; absent, buyers cannot ask for a refund. */
+  refundRequestDays?: number;
   payable?: boolean;
   /** Fee in percent of the paid amount; `null` is "no fee row". */
   feePercent?: number | null;
@@ -78,6 +87,7 @@ function harness(options: Options = {}) {
   const payouts: { redemptionId: string; amount: number; feeAmount: number }[] = [];
   const refunds: { voucherId: string; amount: number }[] = [];
   const audits: Record<string, unknown>[] = [];
+  const requests: Mutable<RefundRequestRow>[] = [];
 
   const store = {
     transaction: async <T>(work: (manager: unknown) => Promise<T>) => work({}),
@@ -118,6 +128,7 @@ function harness(options: Options = {}) {
         refundTransactionId: null,
         region: input.region,
         createdAt: NOW,
+        hold: null,
         codeHash: null,
       });
       return id;
@@ -199,6 +210,76 @@ function harness(options: Options = {}) {
       const row = vouchers.get(id);
       if (row !== undefined) row.refundTransactionId = refundId;
     },
+    findByTransactionForUpdate: async (_m: unknown, transactionId: string) =>
+      [...vouchers.values()].find((row) => row.transactionId === transactionId) ?? null,
+    setHold: async (_m: unknown, id: string, hold: VoucherRow['hold']) => {
+      const row = vouchers.get(id);
+      if (row === undefined) return;
+      row.hold = hold;
+      // A held voucher's code stops working at once.
+      if (hold !== null) row.codeHash = null;
+    },
+    openRefundRequest: async (_m: unknown, voucherId: string) =>
+      requests.find((entry) => entry.voucherId === voucherId && entry.status === 'open') ?? null,
+    insertRefundRequest: async (_m: unknown, voucherId: string, amountMinor: number) => {
+      requests.push({
+        id: `request-${String(requests.length + 1)}`,
+        voucherId,
+        status: 'open',
+        amountMinor: String(amountMinor),
+        decisionNote: null,
+        createdAt: NOW,
+        decidedAt: null,
+      });
+    },
+    findRefundRequest: async (id: string) => requests.find((entry) => entry.id === id) ?? null,
+    findRefundRequestForUpdate: async (_m: unknown, id: string) =>
+      requests.find((entry) => entry.id === id) ?? null,
+    decideRefundRequests: async (
+      _m: unknown,
+      voucherId: string,
+      status: 'approved' | 'declined',
+      _adminId: string,
+      note: string | null,
+    ) => {
+      for (const entry of requests) {
+        if (entry.voucherId !== voucherId || entry.status !== 'open') continue;
+        entry.status = status;
+        entry.decisionNote = note;
+        entry.decidedAt = NOW;
+      }
+    },
+    // The newest ask on each voucher: the last one pushed.
+    latestRefundRequests: async (voucherIds: readonly string[]) =>
+      voucherIds.flatMap((voucherId) => {
+        const newest = requests.findLast((entry) => entry.voucherId === voucherId);
+        return newest === undefined ? [] : [newest];
+      }),
+    adminList: async (view: string) =>
+      [...vouchers.values()]
+        .map((row) =>
+          // A copy, so the count never lands on the stored row.
+          Object.assign({}, row, {
+            unpaidRedemptions: redemptions.filter(
+              (entry) => entry.voucherId === row.id && !entry.paidOut,
+            ).length,
+          }),
+        )
+        .filter((row) => {
+          if (view === 'refund_requests') {
+            return requests.some((entry) => entry.voucherId === row.id && entry.status === 'open');
+          }
+          if (view === 'money_owed') {
+            return (
+              row.unpaidRedemptions > 0 ||
+              (row.status === 'refunded' && row.refundTransactionId === null)
+            );
+          }
+          if (view === 'held') return row.hold !== null;
+          return row.status !== 'pending' && row.status !== 'cancelled';
+        }),
+    countUnpaidRedemptions: async (voucherId: string) =>
+      redemptions.filter((entry) => entry.voucherId === voucherId && !entry.paidOut).length,
   };
   const offers = {
     find: async (id: string) => (id === OFFER ? offer : null),
@@ -239,7 +320,14 @@ function harness(options: Options = {}) {
   const service = new VoucherService(
     store as never,
     offers as never,
-    { rules: async () => (options.rules === false ? null : {}) } as never,
+    {
+      rules: async () =>
+        options.rules === false
+          ? null
+          : options.refundRequestDays === undefined
+            ? {}
+            : { refundRequestDays: options.refundRequestDays },
+    } as never,
     billing as never,
     { record: async (entry: Record<string, unknown>) => void audits.push(entry) } as never,
     {
@@ -260,7 +348,18 @@ function harness(options: Options = {}) {
     const code = await service.revealCode(purchase.voucherId, BUYER, NOW);
     return { voucherId: purchase.voucherId, code };
   };
-  return { service, offer, vouchers, redemptions, payouts, refunds, audits, state, bought };
+  return {
+    service,
+    offer,
+    vouchers,
+    redemptions,
+    payouts,
+    refunds,
+    audits,
+    requests,
+    state,
+    bought,
+  };
 }
 
 describe('buying a voucher', () => {
@@ -515,5 +614,270 @@ describe('a refund', () => {
     await expect(h.service.refund(voucherId, ADMIN, NOW)).rejects.toMatchObject({
       reason: 'nothing_to_refund',
     });
+  });
+});
+
+describe('a dispute on a voucher’s charge', () => {
+  it('holds the voucher: no code, no redemption, no refund and no payout retry', async () => {
+    const h = harness({ transfers: false });
+    const { voucherId, code } = await h.bought();
+    await h.service.redeem(BUSINESS, code, 1000, STAFF, NOW);
+
+    await h.service.disputeOpened(`tx-${voucherId}`, 'dp_1');
+    // The status the phone reads is untouched; the hold is beside it.
+    expect(h.vouchers.get(voucherId)).toMatchObject({ status: 'active', hold: 'dispute' });
+    expect((await h.service.mine(BUYER, NOW))[0]?.status).toBe('active');
+
+    // The code the buyer held opens nothing, and no new one is made.
+    await expect(h.service.check(BUSINESS, code, NOW)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    await expect(h.service.revealCode(voucherId, BUYER, NOW)).rejects.toMatchObject({
+      reason: 'not_active',
+    });
+    await expect(h.service.refund(voucherId, ADMIN, NOW)).rejects.toMatchObject({
+      reason: 'nothing_to_refund',
+    });
+    // The transfer that had not gone out waits for the bank's answer.
+    h.state.transfers = true;
+    expect(await h.service.retryPayouts(voucherId)).toBe(0);
+    expect(h.payouts).toEqual([]);
+    expect(h.refunds).toEqual([]);
+    expect(await h.service.standing(BUYER, NOW)).toEqual([
+      expect.objectContaining({ voucherId, hold: 'dispute', mayAskRefund: false }),
+    ]);
+  });
+
+  it('refuses a redemption with a code that survived the hold', async () => {
+    const h = harness();
+    const { voucherId, code } = await h.bought();
+    const row = h.vouchers.get(voucherId);
+    if (row === undefined) throw new Error('voucher vanished');
+    // A hold that left the code in place (a row written by hand): the service still refuses.
+    row.hold = 'dispute';
+    await expect(h.service.check(BUSINESS, code, NOW)).rejects.toMatchObject({
+      reason: 'not_active',
+    });
+    await expect(h.service.redeem(BUSINESS, code, 100, STAFF, NOW)).rejects.toMatchObject({
+      reason: 'not_active',
+    });
+    expect(h.redemptions).toEqual([]);
+  });
+
+  it('that is won lifts the hold, and the buyer shows a new code', async () => {
+    const h = harness();
+    const { voucherId } = await h.bought();
+    await h.service.disputeOpened(`tx-${voucherId}`, 'dp_1');
+    await h.service.disputeClosed(`tx-${voucherId}`, true);
+    expect(h.vouchers.get(voucherId)?.hold).toBeNull();
+
+    const code = await h.service.revealCode(voucherId, BUYER, NOW);
+    const redeemed = await h.service.redeem(BUSINESS, code, 1000, STAFF, NOW);
+    expect(redeemed.voucher.balance.redeemableMinor).toBe(4000);
+  });
+
+  it('that is lost keeps it held for good, whatever order the events came in', async () => {
+    const h = harness();
+    const { voucherId } = await h.bought();
+    // `closed` beat `created`.
+    await h.service.disputeClosed(`tx-${voucherId}`, false);
+    expect(h.vouchers.get(voucherId)?.hold).toBe('charged_back');
+    await h.service.disputeOpened(`tx-${voucherId}`, 'dp_1');
+    expect(h.vouchers.get(voucherId)?.hold).toBe('charged_back');
+    // A later "won" for the same charge does not reopen it either.
+    await h.service.disputeClosed(`tx-${voucherId}`, true);
+    expect(h.vouchers.get(voucherId)?.hold).toBe('charged_back');
+
+    await expect(h.service.revealCode(voucherId, BUYER, NOW)).rejects.toMatchObject({
+      reason: 'not_active',
+    });
+    await expect(h.service.refund(voucherId, ADMIN, NOW)).rejects.toMatchObject({
+      reason: 'nothing_to_refund',
+    });
+    expect(h.refunds).toEqual([]);
+  });
+
+  it('on a charge that paid for no voucher changes nothing', async () => {
+    const h = harness();
+    const { voucherId } = await h.bought();
+    await h.service.disputeOpened('tx-of-something-else', 'dp_1');
+    await h.service.disputeClosed('tx-of-something-else', false);
+    expect(h.vouchers.get(voucherId)?.hold).toBeNull();
+  });
+});
+
+describe('a buyer’s refund request', () => {
+  it('is closed while the rules state no window', async () => {
+    const h = harness();
+    const { voucherId } = await h.bought();
+    expect(await h.service.standing(BUYER, NOW)).toEqual([
+      {
+        voucherId,
+        hold: null,
+        refundRequest: null,
+        mayAskRefund: false,
+        refundableMinor: 3000,
+      },
+    ]);
+    await expect(h.service.requestRefund(voucherId, BUYER, NOW)).rejects.toMatchObject({
+      reason: 'refund_not_open',
+    });
+    expect(h.requests).toEqual([]);
+  });
+
+  it('is recorded once, refunds nothing by itself, and is the buyer’s alone', async () => {
+    const h = harness({ refundRequestDays: 14 });
+    const { voucherId, code } = await h.bought();
+    await h.service.redeem(BUSINESS, code, 1000, STAFF, NOW);
+
+    const asked = await h.service.requestRefund(voucherId, BUYER, later(14));
+    expect(asked).toMatchObject({
+      voucherId,
+      mayAskRefund: false,
+      refundableMinor: 2000,
+      refundRequest: { status: 'open', amountMinor: 2000, decisionNote: null, decidedAt: null },
+    });
+    // Asking again answers the ask that waits.
+    const again = await h.service.requestRefund(voucherId, BUYER, later(14));
+    expect(again.refundRequest?.id).toBe(asked.refundRequest?.id);
+    expect(h.requests).toHaveLength(1);
+    // Nothing moved: the voucher is as it was and can still be spent.
+    expect(h.refunds).toEqual([]);
+    expect(h.vouchers.get(voucherId)).toMatchObject({ status: 'active', refundedMinor: '0' });
+    await expect(h.service.requestRefund(voucherId, STAFF, NOW)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+  });
+
+  it('is refused after the window, with nothing paid left, and while held', async () => {
+    const late = harness({ refundRequestDays: 14 });
+    const first = await late.bought();
+    await expect(
+      late.service.requestRefund(first.voucherId, BUYER, later(15)),
+    ).rejects.toMatchObject({ reason: 'refund_not_open' });
+
+    const spent = harness({ refundRequestDays: 14 });
+    const second = await spent.bought();
+    await spent.service.redeem(BUSINESS, second.code, 3000, STAFF, NOW);
+    await expect(spent.service.requestRefund(second.voucherId, BUYER, NOW)).rejects.toMatchObject({
+      reason: 'nothing_to_refund',
+    });
+
+    const held = harness({ refundRequestDays: 14 });
+    const third = await held.bought();
+    await held.service.disputeOpened(`tx-${third.voucherId}`, 'dp_1');
+    await expect(held.service.requestRefund(third.voucherId, BUYER, NOW)).rejects.toMatchObject({
+      reason: 'nothing_to_refund',
+    });
+    expect([late.requests, spent.requests, held.requests]).toEqual([[], [], []]);
+  });
+
+  it('approved is the refund of what is unspent then, decided once', async () => {
+    const h = harness({ refundRequestDays: 14 });
+    const { voucherId, code } = await h.bought();
+    const asked = await h.service.requestRefund(voucherId, BUYER, NOW);
+    const requestId = asked.refundRequest?.id ?? '';
+    // Spent a little more between asking and the answer: only what is left goes back.
+    await h.service.redeem(BUSINESS, code, 500, STAFF, NOW);
+
+    expect((await h.service.adminList('refund_requests')).map((row) => row.id)).toEqual([
+      voucherId,
+    ]);
+    const decided = await h.service.decideRefundRequest(requestId, { approve: true }, ADMIN, NOW);
+    expect(decided).toMatchObject({
+      status: 'refunded',
+      refundedMinor: 2500,
+      refundableMinor: 0,
+      refundOwed: false,
+      refundRequest: null,
+    });
+    expect(h.refunds).toEqual([{ voucherId, amount: 2500 }]);
+    expect(h.requests[0]).toMatchObject({ status: 'approved' });
+    expect(h.audits).toEqual([
+      expect.objectContaining({ action: 'voucher.refund', entityId: voucherId, actorId: ADMIN }),
+    ]);
+    await expect(
+      h.service.decideRefundRequest(requestId, { approve: true }, ADMIN, NOW),
+    ).rejects.toMatchObject({ reason: 'refund_request_decided' });
+    expect(h.refunds).toHaveLength(1);
+    expect(await h.service.adminList('refund_requests')).toEqual([]);
+    expect((await h.service.standing(BUYER, NOW))[0]?.refundRequest?.status).toBe('approved');
+  });
+
+  it('declined moves no money, says why, and lets the buyer ask again', async () => {
+    const h = harness({ refundRequestDays: 14 });
+    const { voucherId } = await h.bought();
+    const asked = await h.service.requestRefund(voucherId, BUYER, NOW);
+    const requestId = asked.refundRequest?.id ?? '';
+
+    const decided = await h.service.decideRefundRequest(
+      requestId,
+      { approve: false, note: 'Already used at the counter.' },
+      ADMIN,
+      NOW,
+    );
+    expect(decided).toMatchObject({ status: 'active', refundableMinor: 3000, refundRequest: null });
+    expect(h.refunds).toEqual([]);
+    expect(h.audits).toEqual([
+      expect.objectContaining({ action: 'voucher.refund_request.decline', entityId: voucherId }),
+    ]);
+    const standing = (await h.service.standing(BUYER, NOW))[0];
+    expect(standing).toMatchObject({
+      mayAskRefund: true,
+      refundRequest: { status: 'declined', decisionNote: 'Already used at the counter.' },
+    });
+    await h.service.requestRefund(voucherId, BUYER, NOW);
+    expect(h.requests.map((entry) => entry.status)).toEqual(['declined', 'open']);
+  });
+
+  it('is answered by an administrator’s own refund of the voucher', async () => {
+    const h = harness({ refundRequestDays: 14 });
+    const { voucherId } = await h.bought();
+    await h.service.requestRefund(voucherId, BUYER, NOW);
+    await h.service.refund(voucherId, ADMIN, NOW);
+    expect(h.requests[0]).toMatchObject({ status: 'approved' });
+  });
+
+  it('stays open when there is nothing left to refund, for the administrator to decline', async () => {
+    const h = harness({ refundRequestDays: 14 });
+    const { voucherId, code } = await h.bought();
+    const asked = await h.service.requestRefund(voucherId, BUYER, NOW);
+    await h.service.redeem(BUSINESS, code, 3000, STAFF, NOW);
+    await expect(
+      h.service.decideRefundRequest(asked.refundRequest?.id ?? '', { approve: true }, ADMIN, NOW),
+    ).rejects.toMatchObject({ reason: 'nothing_to_refund' });
+    expect(h.requests[0]).toMatchObject({ status: 'open' });
+    expect(h.refunds).toEqual([]);
+  });
+});
+
+describe('the console’s list of sold vouchers', () => {
+  it('finds a redemption whose transfer did not go out and a refund that did not go back', async () => {
+    const unpaid = harness({ transfers: false });
+    const first = await unpaid.bought();
+    await unpaid.service.redeem(BUSINESS, first.code, 1000, STAFF, NOW);
+    expect(await unpaid.service.adminList('money_owed')).toEqual([
+      expect.objectContaining({ id: first.voucherId, unpaidRedemptions: 1, refundOwed: false }),
+    ]);
+
+    const owed = harness({ refunds: false });
+    const second = await owed.bought();
+    await expect(owed.service.refund(second.voucherId, ADMIN, NOW)).rejects.toMatchObject({
+      reason: 'refund_failed',
+    });
+    expect(await owed.service.adminList('money_owed')).toEqual([
+      expect.objectContaining({ id: second.voucherId, refundOwed: true, unpaidRedemptions: 0 }),
+    ]);
+  });
+
+  it('lists a held voucher with nothing to refund, and names no buyer', async () => {
+    const h = harness();
+    const { voucherId } = await h.bought();
+    expect(await h.service.adminList('held')).toEqual([]);
+    await h.service.disputeOpened(`tx-${voucherId}`, 'dp_1');
+    const [row] = await h.service.adminList('held');
+    expect(row).toMatchObject({ id: voucherId, hold: 'dispute', refundableMinor: 0 });
+    expect(JSON.stringify(row)).not.toContain(BUYER);
+    expect((await h.service.adminList('recent')).map((entry) => entry.id)).toEqual([voucherId]);
   });
 });

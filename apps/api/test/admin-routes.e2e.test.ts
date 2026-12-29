@@ -219,6 +219,9 @@ describe('the admin surface', () => {
         // TASK-106i · q882: recording an ordering provider's statement, which
         // reconciles its claims — reads `permission.plan.read`, writes `permission.finance.manage`.
         'AdminOrderingStatementsController',
+        // TASK-339 · `MON-6`: every restaurant's Order taps and reported orders —
+        // reads only, on `permission.plan.read`.
+        'AdminOrderingReferralsController',
         // P106d · `MON-3`: the dataset catalogue, licence terms and the download
         // log — reads on `permission.plan.read`, writes on `permission.finance.manage`.
         'AdminDataLicensingController',

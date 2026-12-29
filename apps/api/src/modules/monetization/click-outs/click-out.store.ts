@@ -4,8 +4,17 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { ClickOutWrite, OutboundClickKind } from '@jeiger/contracts';
+import type { ClickOutWrite, OutboundClickKind, OutboundClickSurface } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
+
+/** One recorded click as a list reads it. The token that made it unique is never read back. */
+export interface ClickOutRow {
+  readonly id: string;
+  readonly businessId: string;
+  readonly kind: OutboundClickKind;
+  readonly surface: OutboundClickSurface;
+  readonly createdAt: Date;
+}
 
 @Injectable()
 export class ClickOutStore {
@@ -58,5 +67,45 @@ export class ClickOutStore {
         ORDER BY 1`,
       [businessId, from, until],
     );
+  }
+
+  /** The newest clicks, for one listing or (`null`) for every listing, and how many there are. */
+  async page(
+    businessId: string | null,
+    limit: number,
+  ): Promise<{ items: ClickOutRow[]; total: number }> {
+    const [rows, counted] = await Promise.all([
+      this.dataSource.query<
+        {
+          id: string;
+          business_id: string;
+          kind: OutboundClickKind;
+          surface: OutboundClickSurface;
+          created_at: Date | string;
+        }[]
+      >(
+        `SELECT id, business_id, kind, surface, created_at
+           FROM outbound_clicks
+          WHERE ($1::uuid IS NULL OR business_id = $1)
+          ORDER BY created_at DESC, id DESC
+          LIMIT $2`,
+        [businessId, limit],
+      ),
+      this.dataSource.query<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM outbound_clicks
+          WHERE ($1::uuid IS NULL OR business_id = $1)`,
+        [businessId],
+      ),
+    ]);
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        businessId: row.business_id,
+        kind: row.kind,
+        surface: row.surface,
+        createdAt: new Date(row.created_at),
+      })),
+      total: counted[0]?.total ?? 0,
+    };
   }
 }

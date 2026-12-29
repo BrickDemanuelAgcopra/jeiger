@@ -321,6 +321,7 @@
   "INBOX_FOLLOW_UP_STOPS": [
     "customer_replied",
     "opted_out",
+    "customer_booked",
     "thread_closed",
     "business_wrote_again",
     "switched_off"
@@ -749,8 +750,10 @@
   "VERIFICATION_KINDS": ["business", "license", "organizer"],
   "VERIFICATION_STATUSES": ["pending", "approved", "rejected", "expired"],
   "VERIFICATION_SUBJECT_TYPES": ["business", "user"],
+  "VOUCHER_HOLDS": ["dispute", "charged_back"],
   "VOUCHER_KINDS": ["deal", "gift_certificate"],
   "VOUCHER_OFFER_STATUSES": ["draft", "in_review", "approved", "rejected", "paused", "ended"],
+  "VOUCHER_REFUND_REQUEST_STATUSES": ["open", "approved", "declined"],
   "VOUCHER_STATUSES": ["pending", "active", "redeemed", "refunded", "cancelled"],
   "WAITLIST_SOURCES": ["app", "kiosk", "host", "phone"],
   "WAITLIST_STATUSES": ["waiting", "notified", "seated", "no_show", "cancelled", "removed"],

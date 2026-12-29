@@ -6,7 +6,11 @@
  * the rows visibly add up to the total under them.
  */
 
-import { groupValue, type OrganizationLocationResults } from '@jeiger/contracts';
+import {
+  groupValue,
+  organizationLocationValues,
+  type OrganizationLocationResults,
+} from '@jeiger/contracts';
 
 type Metric = OrganizationLocationResults['metrics'][number];
 
@@ -44,23 +48,18 @@ export function locationRows(
   results: OrganizationLocationResults,
   metric: Metric,
 ): LocationResultRow[] {
-  const names = new Map(results.locations.map((location) => [location.businessId, location.name]));
-  const values = new Map(metric.byLocation.map((entry) => [entry.businessId, entry.value]));
   const share = (value: number): number | null =>
     metric.total === 0 ? null : value / metric.total;
   // Every location of the range has a row, a zero included: "nothing here" is a result too.
-  const rows: LocationResultRow[] = [...new Set([...names.keys(), ...values.keys()])]
-    .map((businessId) => {
-      const value = values.get(businessId) ?? 0;
-      return {
-        id: businessId,
-        name: names.get(businessId) ?? null,
-        kind: 'location' as const,
-        value,
-        share: share(value),
-      };
-    })
-    .toSorted((a, b) => b.value - a.value || (a.name ?? '').localeCompare(b.name ?? ''));
+  const rows: LocationResultRow[] = organizationLocationValues(results, metric).map(
+    ({ businessId, name, value }) => ({
+      id: businessId,
+      name,
+      kind: 'location' as const,
+      value,
+      share: share(value),
+    }),
+  );
   if (metric.unattributed !== 0) {
     rows.push({
       id: 'unattributed',

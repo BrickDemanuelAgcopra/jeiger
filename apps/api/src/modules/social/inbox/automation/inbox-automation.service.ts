@@ -8,15 +8,25 @@
  * - an **away message** to a customer who writes while the business is away,
  *   once per away period;
  * - **follow-ups** after the business wrote last and the customer has not
- *   answered — stopped the moment the customer writes, opts out, or the
- *   thread is closed, and judged again at the instant each one is due.
+ *   answered — stopped the moment the customer writes, opts out, books with
+ *   the business, or the thread is closed, and judged again at the instant
+ *   each one is due.
  *
  * The feature is closed until `inbox.automation_rules` is set: with no limits
  * nothing can be saved and nothing is sent, whatever a business stored before.
  *
- * **No SMS.** A line reaches the customer as any message in the thread does.
+ * **Email and push, no SMS.** A person's reply in a business thread tells the
+ * customer nothing outside the app, so an automatic line has its own notice:
+ * `business.automatic_reply`, to the thread's customer, under their own
+ * notification settings, keyed by the claim that wrote the line so a retried
+ * job tells nobody twice. The template ships with no copy and switched off.
  * Texts need a registered sender and quiet hours, and neither exists yet (PRD
  * §12 q1340), so no text is attempted from here.
+ *
+ * **A booking is heard, not looked up.** Reservations, appointments and venue
+ * bookings belong to other modules; their domain events tell this one
+ * (`onBooking`), which keeps the instant on the thread's own row. The sweep
+ * reads that row when a line is due.
  *
  * Every automatic line is **claimed before it is written** (a stamp on the
  * thread, or the follow-up row leaving `pending`), so a redelivered event or a
@@ -41,6 +51,7 @@ import {
 } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../../config/config-store.service.js';
+import { NotificationsService } from '../../../notification/notifications.service.js';
 import { ConversationStore } from '../../messaging/conversation.store.js';
 import { MessageService } from '../../messaging/message.service.js';
 import { MessageStore } from '../../messaging/message.store.js';
@@ -80,6 +91,7 @@ export class InboxAutomationService {
     private readonly conversations: ConversationStore,
     private readonly messages: MessageService,
     private readonly messageStore: MessageStore,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /* ------------------------------------------------------------- settings */
@@ -203,7 +215,11 @@ export class InboxAutomationService {
           before?.businessLastAt ?? null,
         )
       ) {
-        await this.write(input.conversationId, automaticLine('away', settings.away.body));
+        await this.write(input.conversationId, automaticLine('away', settings.away.body), {
+          line: 'away',
+          // One per away period: the customer's message that was answered.
+          key: `away:${input.conversationId}:${String(input.at.getTime())}`,
+        });
       }
       return 'customer';
     }
@@ -213,10 +229,41 @@ export class InboxAutomationService {
         await this.write(
           input.conversationId,
           automaticLine('instant', settings.instantReply.body),
+          { line: 'instant', key: `instant:${input.conversationId}` },
         );
       }
     }
     return 'customer';
+  }
+
+  /* ------------------------------------------------------------ a booking */
+
+  /**
+   * Somebody booked with a business (a reservation, an appointment, a venue
+   * booking — `inboxBookingOf` decided that it is one). Their threads with
+   * that business remember when, and whatever follow-up was waiting stops:
+   * what it was asking for has happened.
+   *
+   * Somebody who works at the business is not its customer: a venue's own
+   * "accepted" names the team member who pressed it.
+   */
+  async onBooking(input: {
+    readonly businessId: string;
+    readonly userId: string;
+    readonly at: Date;
+  }): Promise<'ignored' | 'recorded'> {
+    const team = await this.inbox.teamOf(input.businessId);
+    if (team.includes(input.userId)) return 'ignored';
+    const threads = await this.conversations.businessThreadIdsOf(input.businessId, input.userId);
+    if (threads.length === 0) return 'ignored';
+    await this.store.recordBooking(threads, input.at);
+    // Only the sequences that began before it: a later one was started knowing.
+    await Promise.all(
+      threads.map((conversationId) =>
+        this.store.stopPending(conversationId, 'customer_booked', input.at),
+      ),
+    );
+    return 'recorded';
   }
 
   private async schedule(
@@ -259,6 +306,7 @@ export class InboxAutomationService {
           const verdict = followUpVerdict({
             anchorAt: new Date(row.anchorAt),
             customerLastAt: activity?.customerLastAt ?? null,
+            customerBookedAt: activity?.customerBookedAt ?? null,
             businessLastAt: activity?.businessLastAt ?? null,
             optedOut: activity?.optedOutAt != null,
             threadOpen:
@@ -272,7 +320,10 @@ export class InboxAutomationService {
             return 'skipped' as const;
           }
           if (verdict !== 'send') return 'stopped' as const;
-          await this.write(row.conversationId, automaticLine('follow_up', row.body));
+          await this.write(row.conversationId, automaticLine('follow_up', row.body), {
+            line: 'follow_up',
+            key: `follow-up:${row.id}`,
+          });
           return 'sent' as const;
         } catch (error) {
           this.logger.error(
@@ -338,13 +389,63 @@ export class InboxAutomationService {
     }
   }
 
-  /** An automatic line in the thread. Logged, never thrown: the claim has already been made. */
-  private async write(conversationId: string, body: string): Promise<void> {
+  /**
+   * An automatic line in the thread, then its notice to the customer. Logged,
+   * never thrown: the claim has already been made. A line that was not written
+   * is not announced.
+   */
+  private async write(
+    conversationId: string,
+    body: string,
+    notice: { readonly line: 'instant' | 'away' | 'follow_up'; readonly key: string },
+  ): Promise<void> {
     try {
       await this.messages.appendSystem(conversationId, body);
     } catch (error) {
       this.logger.warn(
         `an automatic line could not be written into ${conversationId}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return;
+    }
+    await this.tellCustomer(conversationId, notice);
+  }
+
+  /**
+   * `business.automatic_reply`, by email and push, to the thread's customer.
+   *
+   * To the `member` rows only (the team wrote it, in effect), and not to
+   * somebody who muted the thread: that says "do not tell me" about exactly
+   * this. Everything else — the family's toggles, suppression, the template
+   * being switched off — is the notification module's to decide and to log.
+   * The ids and which line, never the words: a notification job is kept in
+   * Redis and logged, and neither is a place for correspondence. `key` is the
+   * claim that allowed the line, so the same claim enqueues once.
+   */
+  private async tellCustomer(
+    conversationId: string,
+    notice: { readonly line: 'instant' | 'away' | 'follow_up'; readonly key: string },
+  ): Promise<void> {
+    try {
+      const conversation = await this.conversations.find(conversationId);
+      if (conversation === null || conversation.businessId === null) return;
+      const now = Date.now();
+      const recipients = (await this.conversations.activeParticipantsOf(conversationId))
+        .filter(
+          (row) =>
+            row.role === 'member' && (row.mutedUntil === null || row.mutedUntil.getTime() <= now),
+        )
+        .map((row) => ({ userId: row.userId }));
+      if (recipients.length === 0) return;
+      await this.notifications.trigger({
+        templateKey: 'business.automatic_reply',
+        recipients,
+        variables: { businessId: conversation.businessId, conversationId, line: notice.line },
+        idempotencyKey: `inbox-automatic:${notice.key}`,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `could not trigger business.automatic_reply for ${conversationId}: ` +
           (error instanceof Error ? error.message : 'unknown error'),
       );
     }

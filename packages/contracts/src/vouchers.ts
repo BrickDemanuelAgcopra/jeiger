@@ -87,6 +87,13 @@ export const VoucherRulesSchema = z
     promoMaxDays: z.int().min(1).max(3650),
     /** The soonest it may end, so nobody buys a discount that is about to vanish. */
     promoMinDays: z.int().min(1).max(365),
+    /**
+     * For how many days after buying a buyer may ask for a refund of the paid
+     * value they have not spent (TASK-338, PRD §12 q1522). **Absent, buyers
+     * cannot ask**: no document states a window, so none ships. An ask is a
+     * request an administrator decides; nothing is refunded by asking.
+     */
+    refundRequestDays: z.int().min(1).max(3650).optional(),
   })
   .strict()
   .refine((rules) => rules.promoMinDays <= rules.promoMaxDays, {
@@ -281,6 +288,65 @@ export function voucherRefundableMinor(
   );
 }
 
+/* ------------------------------------------------- holds and refund asks */
+
+/**
+ * Why a voucher is held (TASK-338, the gift rule of PRD §12 q467). A card
+ * dispute on its charge holds it (`dispute`): no code, no redemption, no
+ * refund and no payout while the bank decides. A dispute that is won lifts
+ * the hold; one that is lost leaves it for good (`charged_back`).
+ *
+ * This is **not** a value of `VOUCHER_STATUSES`: the phone app already
+ * installed reads a voucher's status against that list, and a status it does
+ * not know would fail every voucher it reads. The hold is a column of its own
+ * and reaches a buyer through `VoucherStandingListSchema`.
+ */
+export const VOUCHER_HOLDS = ['dispute', 'charged_back'] as const;
+export const VoucherHoldSchema = z.enum(VOUCHER_HOLDS);
+export type VoucherHold = z.infer<typeof VoucherHoldSchema>;
+
+/** A buyer's ask for a refund, and what an administrator made of it. */
+export const VOUCHER_REFUND_REQUEST_STATUSES = ['open', 'approved', 'declined'] as const;
+export const VoucherRefundRequestStatusSchema = z.enum(VOUCHER_REFUND_REQUEST_STATUSES);
+export type VoucherRefundRequestStatus = z.infer<typeof VoucherRefundRequestStatusSchema>;
+
+export const VOUCHER_REFUND_ASK_REFUSALS = [
+  'closed',
+  'not_active',
+  'on_hold',
+  'nothing_to_refund',
+  'too_late',
+  'already_asked',
+] as const;
+export type VoucherRefundAskRefusal = (typeof VOUCHER_REFUND_ASK_REFUSALS)[number];
+
+/**
+ * Whether a buyer may ask for a refund now. One rule for the wallet's button
+ * and for the route behind it. The window is the platform's
+ * (`voucher.rules.refundRequestDays`), counted from the purchase; with no
+ * rule, or none stating a window, asking is closed.
+ */
+export function voucherRefundAskVerdict(
+  voucher: VoucherValue & {
+    readonly status: VoucherStatus;
+    readonly hold: VoucherHold | null;
+    readonly createdAt: Date;
+    /** An ask already waiting for its answer. */
+    readonly asked: boolean;
+  },
+  rules: Pick<VoucherRules, 'refundRequestDays'> | null,
+  now: Date,
+): 'ok' | VoucherRefundAskRefusal {
+  const days = rules?.refundRequestDays;
+  if (days === undefined) return 'closed';
+  if (voucher.status !== 'active') return 'not_active';
+  if (voucher.hold !== null) return 'on_hold';
+  if (voucherRefundableMinor(voucher) === 0) return 'nothing_to_refund';
+  if (voucher.asked) return 'already_asked';
+  if (now.getTime() > voucher.createdAt.getTime() + days * DAY_MS) return 'too_late';
+  return 'ok';
+}
+
 /* -------------------------------------------------------------------- wire */
 
 export const VoucherOfferSchema = z
@@ -392,6 +458,89 @@ export type Voucher = z.infer<typeof VoucherSchema>;
 
 export const VoucherListSchema = z.object({ items: z.array(VoucherSchema) }).strict();
 
+/** A buyer's ask as the buyer sees it. */
+export const VoucherRefundRequestSchema = z
+  .object({
+    id: IdSchema,
+    status: VoucherRefundRequestStatusSchema,
+    /** The paid value unspent when it was asked; what is refunded is what is unspent when it is approved. */
+    amountMinor: z.int().min(0),
+    /** The administrator's words on a refusal. */
+    decisionNote: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+    decidedAt: IsoDateTimeSchema.nullable(),
+  })
+  .strict();
+export type VoucherRefundRequest = z.infer<typeof VoucherRefundRequestSchema>;
+
+/**
+ * `GET /me/vouchers/standing` — what `VoucherSchema` does not say about each
+ * of a buyer's vouchers: whether it is held, the newest refund ask, and
+ * whether one may be made now. A read of its own, so the voucher shape the
+ * installed phone app parses is unchanged.
+ */
+export const VoucherStandingSchema = z
+  .object({
+    voucherId: IdSchema,
+    hold: VoucherHoldSchema.nullable(),
+    refundRequest: VoucherRefundRequestSchema.nullable(),
+    mayAskRefund: z.boolean(),
+    /** What an ask made now would be for. */
+    refundableMinor: z.int().min(0),
+  })
+  .strict();
+export type VoucherStanding = z.infer<typeof VoucherStandingSchema>;
+
+export const VoucherStandingListSchema = z
+  .object({ items: z.array(VoucherStandingSchema) })
+  .strict();
+export type VoucherStandingList = z.infer<typeof VoucherStandingListSchema>;
+
+/** Which sold vouchers an administrator lists. */
+export const ADMIN_VOUCHER_VIEWS = ['refund_requests', 'money_owed', 'held', 'recent'] as const;
+export const AdminVoucherViewSchema = z.enum(ADMIN_VOUCHER_VIEWS);
+export type AdminVoucherView = z.infer<typeof AdminVoucherViewSchema>;
+
+/** `GET /admin/vouchers` — a sold voucher with its money. Names nobody. */
+export const AdminVoucherSchema = z
+  .object({
+    id: IdSchema,
+    businessId: IdSchema,
+    kind: VoucherKindSchema,
+    title: z.string(),
+    currency: CurrencyCodeSchema,
+    paidMinor: z.int().min(1),
+    faceMinor: z.int().min(1),
+    redeemedMinor: z.int().min(0),
+    refundedMinor: z.int().min(0),
+    status: VoucherStatusSchema,
+    hold: VoucherHoldSchema.nullable(),
+    /** What a refund would give back now; 0 while held. */
+    refundableMinor: z.int().min(0),
+    /** Closed as refunded, but the money has not gone back: Refund retries it. */
+    refundOwed: z.boolean(),
+    /** Redemptions whose transfer to the business has not gone out. */
+    unpaidRedemptions: z.int().min(0),
+    /** The buyer's ask still waiting for an answer. */
+    refundRequest: VoucherRefundRequestSchema.nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type AdminVoucher = z.infer<typeof AdminVoucherSchema>;
+
+export const AdminVoucherListSchema = z.object({ items: z.array(AdminVoucherSchema) }).strict();
+export type AdminVoucherList = z.infer<typeof AdminVoucherListSchema>;
+
+/** `POST /admin/vouchers/refund-requests/:requestId/decision`. A refusal says why. */
+export const VoucherRefundDecisionSchema = z
+  .object({ approve: z.boolean(), note: z.string().trim().max(500).optional() })
+  .strict()
+  .refine((body) => body.approve || (body.note ?? '').length > 0, {
+    message: 'Say why, so the buyer knows.',
+    path: ['note'],
+  });
+export type VoucherRefundDecision = z.infer<typeof VoucherRefundDecisionSchema>;
+
 /** `POST /voucher-offers/:offerId/purchase` — what the browser confirms the payment with. */
 export const VoucherPurchaseSchema = z
   .object({
@@ -459,5 +608,7 @@ export const VOUCHER_REFUSALS = [
   ...VOUCHER_REDEEM_REFUSALS,
   'nothing_to_refund',
   'refund_failed',
+  'refund_not_open',
+  'refund_request_decided',
 ] as const;
 export type VoucherRefusal = (typeof VOUCHER_REFUSALS)[number];

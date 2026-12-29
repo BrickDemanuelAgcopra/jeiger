@@ -560,6 +560,18 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   refusing there would need the shared counter given back. The limits are read once per candidate-cache
   build, and a failed read of either the limits or the counters serves everything: the shared budget still
   holds. The limits get their own read and write, never a field on a wire shape the phone parses strictly.
+- **A state the installed phone cannot be told about, and a refund a buyer asks for (`commerce/vouchers`,
+  TASK-338).** When a row needs a new state (a voucher held by a card dispute) and a client already in
+  people's hands parses its status against a closed list, the state is a **column beside the status**
+  (`vouchers.hold`) and reaches clients through a **read of its own** (`GET /me/vouchers/standing`); every
+  act the state forbids answers a refusal reason the old client already words (`not_active`), and one
+  helper (`holdOf`) reads the column so a fixture without it is "not held", never "held". A final value
+  (`charged_back`) is written whatever order the webhooks arrive in and nothing reopens it. A buyer's
+  claim on money no document makes automatic is a **request row** (one open per subject by a partial
+  unique index) that an administrator answers; approving is the existing money path called with the
+  request's id, which re-checks under the lock that this request is still the open one and marks it in the
+  same transaction as the decision. Whether one may be asked is an **optional field of the existing rules
+  row** — absent, closed — judged by one pure contracts function for the button and the route.
 - **Money owed back by somebody already paid (`commerce/recoveries`, TASK-340).** When a charge is lost after
   its payee's share left, record the debt as its own row (`UNIQUE (charge, payout)`, so a redelivered
   dispute opens one), try the provider's **transfer reversal** keyed by the debt, and carry what is refused

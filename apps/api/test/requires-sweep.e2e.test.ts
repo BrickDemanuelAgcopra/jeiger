@@ -247,10 +247,16 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    * may make: §29 sells no tier of it, and the switch is `voucher.rules` plus a
    * `voucher_fee` row, asked in `VoucherService.buy`. Confirming a payment and
    * showing a code are the buyer acting on a voucher already theirs — turning
-   * vouchers off must not strand one that was paid for.
+   * vouchers off must not strand one that was paid for. Asking for a refund
+   * (TASK-338, PRD §12 q1522) is the same: whether it may be asked is
+   * `voucher.rules.refundRequestDays`, judged in `VoucherService.requestRefund`.
    */
   { controller: 'VouchersController', handlers: ['purchase'], reason: 'universal' },
-  { controller: 'VouchersController', handlers: ['confirm', 'code'], reason: 'self-service' },
+  {
+    controller: 'VouchersController',
+    handlers: ['confirm', 'code', 'requestRefund'],
+    reason: 'self-service',
+  },
   /*
    * P77 · `CS-8`, `PAY-3`. Paying a share you already agreed to owe: a plan or
    * a flag that could withhold it would strand the venue and the other payers.

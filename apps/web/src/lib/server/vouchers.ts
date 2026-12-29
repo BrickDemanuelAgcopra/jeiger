@@ -11,8 +11,10 @@ import 'server-only';
 import {
   VoucherListSchema,
   VoucherOnSaleSchema,
+  VoucherStandingSchema,
   type Voucher,
   type VoucherOnSale,
+  type VoucherStanding,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -50,5 +52,30 @@ export async function myVouchers(): Promise<Voucher[] | null> {
     return parsed.success ? parsed.data.items : null;
   } catch {
     return null;
+  }
+}
+
+const StandingSchema = z.object({ items: z.array(VoucherStandingSchema.loose()) }).loose();
+
+/**
+ * TASK-338 · what `/me/vouchers` does not say about each voucher: a hold while
+ * its payment is disputed, and its refund request. Keyed by voucher. A failure
+ * is an empty map — the wallet then draws no hold and no refund control, and
+ * the API still refuses a code for a held voucher.
+ */
+export async function myVoucherStanding(): Promise<ReadonlyMap<string, VoucherStanding>> {
+  const token = await accessToken();
+  if (token === undefined) return new Map();
+  try {
+    const parsed = StandingSchema.safeParse(
+      await apiFetch<unknown>({
+        forward: await forwardedFromHeaders(),
+        path: '/me/vouchers/standing',
+        accessToken: token,
+      }),
+    );
+    return new Map(parsed.success ? parsed.data.items.map((item) => [item.voucherId, item]) : []);
+  } catch {
+    return new Map();
   }
 }

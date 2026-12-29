@@ -36,6 +36,7 @@ import {
   AdInvoicePageSchema,
   AdPackageListSchema,
   AdReportSchema,
+  CampaignLocationBudgetsSchema,
   type AdAdvertiserPage,
   type AdAdvertiserStatus,
   type AdCampaignDetail,
@@ -46,6 +47,7 @@ import {
   type AdInvoicePage,
   type AdPackageList,
   type AdReport,
+  type CampaignLocationBudgets,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -113,6 +115,22 @@ export async function adCampaignReport(
       `/admin/ads/campaigns/${encodeURIComponent(campaignId)}/report${queryString(range)}`,
     ),
     AdReportSchema,
+  );
+}
+
+/**
+ * `GET /admin/ads/campaigns/:id/location-budgets` — TASK-335, a brand campaign's daily budget per
+ * location as its organization stated it. A read of its own: the campaign's wire shape is the
+ * phone's too and gains no field.
+ */
+export async function adCampaignLocationBudgets(
+  campaignId: string,
+): Promise<ReadResult<CampaignLocationBudgets>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/ads/campaigns/${encodeURIComponent(campaignId)}/location-budgets`,
+    ),
+    CampaignLocationBudgetsSchema,
   );
 }
 

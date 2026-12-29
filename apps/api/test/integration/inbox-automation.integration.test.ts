@@ -8,9 +8,11 @@
  *   moves a clock backwards or forgets an opt-out;
  * - an automatic line is claimed by exactly one of several racing callers;
  * - a sequence is scheduled once however often its event is delivered;
- * - only a `pending` follow-up moves, and a stopped one says why.
+ * - only a `pending` follow-up moves, and a stopped one says why;
+ * - a booking is remembered on the thread, never moved backwards, and stops
+ *   the sequences that began before it.
  *
- * The four tables refer to nothing else, so the schema is this migration alone.
+ * The four tables refer to nothing else, so the schema is their two migrations alone.
  */
 
 import { DataSource } from 'typeorm';
@@ -18,6 +20,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { InboxAutomation1789019700000 } from '../../src/migrations/1789019700000-InboxAutomation.js';
+import { InboxAutomationBookings1789020250000 } from '../../src/migrations/1789020250000-InboxAutomationBookings.js';
 import { InboxAutomationStore } from '../../src/modules/social/inbox/automation/inbox-automation.store.js';
 
 const env = {
@@ -54,6 +57,7 @@ beforeAll(async () => {
   const runner = dataSource.createQueryRunner();
   try {
     await new InboxAutomation1789019700000().up(runner);
+    await new InboxAutomationBookings1789020250000().up(runner);
   } finally {
     await runner.release();
   }
@@ -158,6 +162,30 @@ describe('follow-ups', () => {
 
     await store.stopPending(THREAD, 'customer_replied');
     expect(await store.due(hours(500), 50)).toEqual([]);
+  });
+
+  it('remember a booking on the thread and stop the sequences that began before it', async () => {
+    await wrote('business', T0);
+    await store.scheduleFollowUps([step(0, T0, 24), step(0, hours(10), 24)]);
+
+    await store.recordBooking([THREAD], hours(5));
+    // An older booking heard late moves nothing back; an unknown thread is no row.
+    await store.recordBooking([THREAD, '99999999-9999-4999-8999-999999999999'], hours(2));
+    await store.recordBooking([], hours(9));
+    expect((await store.activityOf(THREAD))?.customerBookedAt?.toISOString()).toBe(
+      hours(5).toISOString(),
+    );
+    expect(await dataSource.query(`SELECT count(*)::int AS n FROM inbox_thread_activity`)).toEqual([
+      { n: 1 },
+    ]);
+
+    await store.stopPending(THREAD, 'customer_booked', hours(5));
+    expect(
+      await dataSource.query(`SELECT status, stop_reason FROM inbox_follow_ups ORDER BY anchor_at`),
+    ).toEqual([
+      { status: 'stopped', stop_reason: 'customer_booked' },
+      { status: 'pending', stop_reason: null },
+    ]);
   });
 
   it('refuses a status or a reason outside the catalogue', async () => {

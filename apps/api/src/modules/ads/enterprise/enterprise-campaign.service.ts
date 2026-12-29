@@ -81,6 +81,23 @@ export class EnterpriseCampaignService {
     campaignId: string,
   ): Promise<CampaignLocationBudget[]> {
     await this.get(organizationId, campaignId);
+    return this.statedBudgets(campaignId);
+  }
+
+  /**
+   * TASK-335 · the same list for an operator, who reads any advertiser's
+   * campaign (`permission.ad.read`). A campaign that does not exist is a 404;
+   * one that states no budget answers an empty list.
+   */
+  async locationBudgetsOfCampaign(campaignId: string): Promise<CampaignLocationBudget[]> {
+    const row = await this.ads.findCampaign(campaignId);
+    if (row === null) {
+      throw new AdsRejectedError('not_found', 'There is no such campaign.');
+    }
+    return this.statedBudgets(campaignId);
+  }
+
+  private async statedBudgets(campaignId: string): Promise<CampaignLocationBudget[]> {
     const budgets = (await this.store.locationBudgetsOf([campaignId])).get(campaignId);
     return [...(budgets ?? new Map<string, number>())].map(([businessId, dailyBudgetMinor]) => ({
       businessId,

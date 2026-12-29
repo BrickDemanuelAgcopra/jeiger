@@ -16,3 +16,10 @@ Part: Part K
 - Not yet checked: a signed-in browser walk on the deployed site.
 
 **Released (2026-12-29):** v0.7.141 (commit 251ca473; full CI run 52465514907 green; deploy run 52470812704, smoke 29 of 29). On production `GET /organizations/<id>/ads/campaigns/<id>/location-budgets` answers 401 signed out.
+
+- Built (2026-12-29): the Super Admin view. `GET /admin/ads/campaigns/:campaignId/location-budgets`
+  (`permission.ad.read`) answers a campaign's budgets, and Advertising ▸ Campaigns ▸ a campaign shows them
+  in a "Budget per location" panel, for a brand campaign only. Decided: a read of its own (the campaign's
+  wire shape gains no field), read-only (the budgets stay the organization's to state), and locations are
+  shown by listing id, as the rest of that page shows ids. Not built: an operator's write, and location
+  names on that panel. Not yet run: its tests (CI only), and no browser walk.

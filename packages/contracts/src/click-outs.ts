@@ -27,6 +27,7 @@ export type OutboundClickKind = z.infer<typeof OutboundClickKindSchema>;
 
 export const OUTBOUND_CLICK_SURFACES = ['web', 'phone'] as const;
 export const OutboundClickSurfaceSchema = z.enum(OUTBOUND_CLICK_SURFACES);
+export type OutboundClickSurface = z.infer<typeof OutboundClickSurfaceSchema>;
 
 /**
  * `POST /businesses/:id/click-outs`. `token` is a random id the page makes for

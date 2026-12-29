@@ -231,4 +231,8 @@ Loaded only when Claude works with files matching the paths above.
   A scheduled line is a row with a `due_at` column read by one sweep on a queue the worker already drains
   (its own job name on `messaging-retention`, no new queue to claim in `values.yaml`), and it is **judged
   again at send time** by a pure contracts function with named verdicts. New literal paths never go under a
-  controller that owns `/:id` at that level. The limits are a config key with no default.
+  controller that owns `/:id` at that level. The limits are a config key with no default. A fact another
+  module owns that must stop the schedule (the customer booked) is **heard from that module's domain event**
+  and kept as an instant on the thread's own row, read again at send time; an event that names no customer
+  (`venue.booking.updated`) is read by its actor, minus the business's own team. A line's notice to the
+  customer is keyed by **the claim that wrote the line**, not by the message it produced.

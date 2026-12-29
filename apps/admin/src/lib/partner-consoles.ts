@@ -74,6 +74,9 @@ export const PAYOUTS_PATH = `${AFFILIATES_PATH}/payouts`;
 /** TASK-106u: ordering providers' statements (`/admin/ordering-statements`). */
 export const ORDERING_STATEMENTS_PATH = `${AFFILIATES_PATH}/ordering-statements`;
 
+/** TASK-339: every restaurant's Order taps, reported orders and booking click-outs, as lists. */
+export const ORDERING_REFERRALS_PATH = `${AFFILIATES_PATH}/ordering-referrals`;
+
 export function payoutPath(id: string): string {
   return `${PAYOUTS_PATH}/${encodeURIComponent(id)}`;
 }

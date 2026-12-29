@@ -3080,6 +3080,65 @@
         "appointment_booking": "Enlace de reserva de citas",
         "venue_booking": "Enlace de reserva del local"
       }
+    },
+    "referrals": {
+      "link": "Ver cada referencia y cada pedido informado",
+      "title": "Referencias y pedidos informados",
+      "subtitle": "Los toques en Pedir y los enlaces de reserva que los visitantes siguieron desde tu ficha, y los pedidos que un proveedor informó a partir de ellos. No se identifica a nadie: un toque registra dónde y cuándo ocurrió, nunca quién.",
+      "back": "Volver a Analíticas",
+      "when": "Cuándo",
+      "provider": "Proveedor",
+      "surface": "Dónde",
+      "all": "{total, plural, =0 {Ninguno todavía.} one {# en total.} other {# en total.}}",
+      "newest": "Los {count} más recientes de {total}.",
+      "mode": {
+        "delivery": "Entrega a domicilio",
+        "takeout": "Para llevar",
+        "catering": "Catering"
+      },
+      "surfaces": {
+        "business_page": "Tu página",
+        "search": "Resultados de búsqueda",
+        "product_page": "Una página de producto",
+        "phone": "Una llamada telefónica"
+      },
+      "clickSurfaces": {
+        "web": "Sitio web",
+        "phone": "App del teléfono"
+      },
+      "standing": {
+        "pending": "Pendiente",
+        "approved": "Aprobado",
+        "rejected": "Rechazado",
+        "reversed": "Revertido"
+      },
+      "orders": {
+        "title": "Pedidos informados",
+        "hint": "Un pedido que un proveedor de entrega, para llevar o catering informó como procedente de un toque en Pedir en JEIGER. Pendiente hasta que el extracto del proveedor lo confirme; revertido cuando el proveedor canceló el pedido.",
+        "none": "Ningún proveedor ha informado un pedido desde tu ficha.",
+        "completed": "Completado",
+        "providerOrder": "Número de pedido del proveedor",
+        "subtotal": "Subtotal del pedido",
+        "standing": "Estado"
+      },
+      "taps": {
+        "title": "Toques en Pedir",
+        "hint": "Cada vez que un visitante tocó Pedir y fue enviado a tu proveedor.",
+        "none": "Nadie ha tocado Pedir en tu ficha.",
+        "reported": "Pedido informado",
+        "yes": "Sí",
+        "no": "No"
+      },
+      "clicks": {
+        "title": "Enlaces de reserva seguidos",
+        "hint": "Cada vez que un visitante siguió tu enlace de reserva hasta tu propio sitio.",
+        "none": "Nadie ha seguido un enlace de reserva.",
+        "link": "Enlace",
+        "kind": {
+          "appointment_booking": "Enlace de reserva de citas",
+          "venue_booking": "Enlace de reserva del local"
+        }
+      }
     }
   },
   "ads": {

@@ -18,6 +18,9 @@ import 'server-only';
 import {
   AffiliatePayoutListSchema,
   AffiliatePayoutSchema,
+  AdminClickOutListSchema,
+  AdminOrderingReferralListSchema,
+  AdminReportedOrderListSchema,
   ClickOutSummarySchema,
   OrderingStatementListSchema,
   OrderingStatementSchema,
@@ -33,6 +36,9 @@ import {
   type AffiliatePayout,
   type AffiliatePayoutList,
   type AffiliatePayoutStatus,
+  type AdminClickOutList,
+  type AdminOrderingReferralList,
+  type AdminReportedOrderList,
   type ClickOutSummary,
   type OrderingStatement,
   type OrderingStatementList,
@@ -206,4 +212,36 @@ export async function clickOutSummary(): Promise<ReadResult<ClickOutSummary>> {
   if (!result.ok) return result;
   const summary = ClickOutSummarySchema.loose().safeParse(result.data);
   return summary.success ? { ok: true, data: summary.data } : { ok: false, reason: 'unavailable' };
+}
+
+/**
+ * TASK-339 · the newest Order taps, reported orders and booking click-outs, for every listing or
+ * one. Three reads: the first two ask `permission.plan.read`, the third
+ * `permission.analytics.view`, so each panel answers for itself.
+ */
+export function listOrderingReferrals(
+  businessId: string | undefined,
+): Promise<ReadResult<AdminOrderingReferralList>> {
+  return parsed(
+    `/admin/ordering-referrals${queryString({ businessId, limit: PARTNER_PAGE_SIZE })}`,
+    AdminOrderingReferralListSchema,
+  );
+}
+
+export function listReportedOrders(
+  businessId: string | undefined,
+): Promise<ReadResult<AdminReportedOrderList>> {
+  return parsed(
+    `/admin/ordering-referrals/orders${queryString({ businessId, limit: PARTNER_PAGE_SIZE })}`,
+    AdminReportedOrderListSchema,
+  );
+}
+
+export function listClickOuts(
+  businessId: string | undefined,
+): Promise<ReadResult<AdminClickOutList>> {
+  return parsed(
+    `/admin/click-outs${queryString({ businessId, limit: PARTNER_PAGE_SIZE })}`,
+    AdminClickOutListSchema,
+  );
 }

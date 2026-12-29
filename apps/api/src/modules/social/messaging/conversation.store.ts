@@ -165,6 +165,27 @@ export class ConversationStore {
   }
 
   /**
+   * The business threads a customer is in with one business (TASK-332): what
+   * lets inbox automation find the thread of somebody who just booked. The
+   * customer is the `member`; a team member's own row is a `business` one.
+   */
+  async businessThreadIdsOf(businessId: string, customerId: string): Promise<string[]> {
+    const rows: { id: string }[] = await this.conversations
+      .createQueryBuilder('conversation')
+      .select('conversation.id', 'id')
+      .where(`conversation.kind = 'user_business'`)
+      .andWhere('conversation.business_id = :businessId', { businessId })
+      .andWhere(
+        `EXISTS (SELECT 1 FROM conversation_participants p
+                  WHERE p.conversation_id = conversation.id AND p.user_id = :customerId
+                    AND p.role = 'member' AND p.left_at IS NULL)`,
+        { customerId },
+      )
+      .getRawMany();
+    return rows.map((row) => row.id);
+  }
+
+  /**
    * The existing one-to-one thread between two people, if there is one.
    *
    * Two `EXISTS` sub-queries plus a participant count of exactly two, which is

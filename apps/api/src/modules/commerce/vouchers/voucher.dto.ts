@@ -5,10 +5,12 @@
 
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ADMIN_VOUCHER_VIEWS,
   VOUCHER_FINE_PRINT_MAX,
   VOUCHER_KINDS,
   VOUCHER_OFFER_STATUSES,
   VOUCHER_TITLE_MAX,
+  type AdminVoucherView,
   type VoucherKind,
   type VoucherOfferStatus,
 } from '@jeiger/contracts';
@@ -134,4 +136,29 @@ export class VoucherRedeemDto extends VoucherCheckDto {
   @IsInt()
   @Min(1)
   amountMinor!: number;
+}
+
+export class AdminVoucherQueryDto {
+  @ApiPropertyOptional({ enum: ADMIN_VOUCHER_VIEWS })
+  @IsOptional()
+  @IsIn(ADMIN_VOUCHER_VIEWS)
+  view?: AdminVoucherView;
+}
+
+export class VoucherRefundRequestParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  requestId!: string;
+}
+
+export class VoucherRefundDecisionDto {
+  @ApiProperty()
+  @IsBoolean()
+  approve!: boolean;
+
+  @ApiPropertyOptional({ maxLength: 500, description: 'Required when declining.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }

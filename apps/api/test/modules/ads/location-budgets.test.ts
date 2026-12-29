@@ -166,3 +166,34 @@ describe('stating the budgets', () => {
     ).rejects.toMatchObject({ reason: 'not_found' });
   });
 });
+
+describe('an operator reading the budgets', () => {
+  it('reads any organization’s campaign, without naming the organization', async () => {
+    const { campaigns } = service({ organizationId: STRANGER, subjectType: 'organization' });
+    await campaigns.setLocationBudgets(STRANGER, CAMPAIGN, ACTOR, []);
+    expect(await campaigns.locationBudgetsOfCampaign(CAMPAIGN)).toEqual([]);
+  });
+
+  it('answers what the organization stated, and an empty list for a campaign with none', async () => {
+    const { campaigns, store } = service({ organizationId: ORG, subjectType: 'organization' });
+    await campaigns.setLocationBudgets(ORG, CAMPAIGN, ACTOR, [
+      { businessId: LOC_B, dailyBudgetMinor: 250 },
+    ]);
+    expect(await campaigns.locationBudgetsOfCampaign(CAMPAIGN)).toEqual([
+      { businessId: LOC_B, dailyBudgetMinor: 250 },
+    ]);
+    // Reading writes nothing.
+    expect(store.replaceLocationBudgets).toHaveBeenCalledTimes(1);
+
+    const single = service({ organizationId: ORG, subjectType: 'business' });
+    expect(await single.campaigns.locationBudgetsOfCampaign(CAMPAIGN)).toEqual([]);
+  });
+
+  it('is a 404 for a campaign that does not exist', async () => {
+    const { campaigns, store } = service(null);
+    await expect(campaigns.locationBudgetsOfCampaign(CAMPAIGN)).rejects.toMatchObject({
+      reason: 'not_found',
+    });
+    expect(store.locationBudgetsOf).not.toHaveBeenCalled();
+  });
+});

@@ -6,6 +6,10 @@
  * only the ones `adminCampaignDecisions` allows for the status read here. A
  * decision redirects back with a closed-list `?decided=` the page words (P52),
  * because the form that made it may no longer be drawn.
+ *
+ * TASK-335 · a brand campaign (it promotes an organization) also shows the
+ * daily budget its organization stated per location. Read-only: the budgets
+ * are the organization's to state, and no document gives an operator the write.
  */
 
 import type { Metadata } from 'next';
@@ -32,7 +36,7 @@ import {
   qualityEditable,
 } from '@/lib/ad-consoles';
 import { can } from '@/lib/operator';
-import { adCampaign, adCampaignReport } from '@/lib/server/advertising';
+import { adCampaign, adCampaignLocationBudgets, adCampaignReport } from '@/lib/server/advertising';
 import { adPlacementLabel } from '@/lib/value-driver-consoles';
 import { currentSession } from '@/lib/server/roles';
 
@@ -78,6 +82,9 @@ export default async function CampaignPage({
   }
 
   const { campaign, transitions, reviewReason } = detail.data;
+  // Only a brand campaign has a budget per location; nothing is asked for the rest.
+  const locationBudgets =
+    campaign.subject.type === 'organization' ? await adCampaignLocationBudgets(campaign.id) : null;
   const decisions = adminCampaignDecisions(campaign.status, campaign.kind);
   const canDecide = can(session, 'permission.ad.manage');
 
@@ -184,6 +191,35 @@ export default async function CampaignPage({
           <ReadNotice reason={report.reason} />
         )}
       </Panel>
+
+      {locationBudgets === null ? null : (
+        <Panel
+          title="Budget per location"
+          description="What the organization set for each location, per day of the contract's timezone. A location that reaches its budget stops being drawn for the day and the others carry on; a location not listed is limited only by the contract line. Stated by the organization in its own console, not here."
+        >
+          {locationBudgets.ok ? (
+            <div data-testid="campaign-location-budgets">
+              <DataTable
+                caption="The daily budget of each location that states one"
+                empty="No location has a budget of its own: the contract line's cap is shared by all of them."
+                columns={[
+                  { key: 'location', header: 'Location (listing)', mono: true },
+                  { key: 'budget', header: 'Daily budget', numeric: true },
+                ]}
+                rows={locationBudgets.data.budgets.map((row) => ({
+                  key: row.businessId,
+                  cells: {
+                    location: row.businessId,
+                    budget: formatMoney(row.dailyBudgetMinor, campaign.currency),
+                  },
+                }))}
+              />
+            </div>
+          ) : (
+            <ReadNotice reason={locationBudgets.reason} />
+          )}
+        </Panel>
+      )}
 
       <Panel title="Creative" description="What a viewer sees, and the review of it.">
         <Facts

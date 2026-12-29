@@ -37,6 +37,7 @@ import { PayeeRecoveryService } from '../../recoveries/payee-recovery.service.js
 import { SettlementService } from '../../settlements/settlement.service.js';
 import { LifetimePurchaseService } from '../../subscriptions/lifetime-purchase.service.js';
 import { TicketPaymentAnnouncer } from '../../tickets/ticket-payment.announcer.js';
+import { VoucherService } from '../../vouchers/voucher.service.js';
 import { currencyOf, idOf, num, objectOf, seconds, str } from '../stripe-events.js';
 
 @Injectable()
@@ -55,6 +56,8 @@ export class DisputeWebhookHandler {
     private readonly donationPayments: DonationPaymentAnnouncer,
     // TASK-340. Optional and last, so a hand-built handler recovers nothing and needs no new stub.
     @Optional() private readonly recoveries?: PayeeRecoveryService,
+    // TASK-338. Optional and last for the same reason: a hand-built handler holds no voucher.
+    @Optional() private readonly vouchers?: VoucherService,
   ) {}
 
   async handle(type: string, payload: Record<string, unknown>): Promise<void> {
@@ -118,6 +121,11 @@ export class DisputeWebhookHandler {
       // itself, so a won dispute can still reinstate it.
       // P76 · "disputes → T&S": a disputed gift is held and filed.
       if (charge.type === 'gift') await this.gifts.disputeOpened(charge.id, stripeDisputeId);
+      // TASK-338 · the same for a merchant voucher: held, so nothing more is redeemed,
+      // refunded or paid out for a charge the bank may keep.
+      if (charge.type === 'voucher') {
+        await this.vouchers?.disputeOpened(charge.id, stripeDisputeId);
+      }
       // P77 · ADR-009 q2: a disputed settlement share holds its settlement and is filed.
       if (charge.type === 'settlement') {
         await this.settlements.disputeOpened(charge.id, stripeDisputeId);
@@ -148,6 +156,8 @@ export class DisputeWebhookHandler {
       // carry what is owed against their later payouts (q467). Never throws.
       if (!won) await this.recoveries?.onChargeLost(charge);
       if (charge.type === 'gift') await this.gifts.disputeClosed(charge.id, won);
+      // TASK-338 · won lifts a voucher's hold; lost keeps it held for good.
+      if (charge.type === 'voucher') await this.vouchers?.disputeClosed(charge.id, won);
       if (charge.type === 'settlement') await this.settlements.disputeClosed(charge.id, won);
       // A won dispute leaves the charge standing (q472); a lost one is money
       // gone. `succeeded` and `reversed` are what `closeDispute` left on the

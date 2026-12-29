@@ -7,8 +7,9 @@
  * refund beyond what was paid and not redeemed, is refused by the database
  * whatever the code above it believed.
  *
- * The three tables refer to nothing outside themselves, so the schema is
- * their migration alone.
+ * The tables refer to nothing outside themselves, so the schema is their two
+ * migrations alone: the three tables, then the hold columns and the refund
+ * requests (TASK-338, 2026-12-29).
  */
 
 import { DataSource } from 'typeorm';
@@ -16,6 +17,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { Vouchers1789019910000 } from '../../src/migrations/1789019910000-Vouchers.js';
+import { VoucherHoldsAndRefundRequests1789020200000 } from '../../src/migrations/1789020200000-VoucherHoldsAndRefundRequests.js';
 import { VoucherOfferStore } from '../../src/modules/commerce/vouchers/voucher-offer.store.js';
 import { VoucherStore } from '../../src/modules/commerce/vouchers/voucher.store.js';
 
@@ -89,6 +91,11 @@ beforeAll(async () => {
   const runner = dataSource.createQueryRunner();
   try {
     await new Vouchers1789019910000().up(runner);
+    // Down and up again: the second migration leaves the first as the release before it had it.
+    const holds = new VoucherHoldsAndRefundRequests1789020200000();
+    await holds.up(runner);
+    await holds.down(runner);
+    await holds.up(runner);
   } finally {
     await runner.release();
   }
@@ -97,7 +104,9 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await dataSource.query('TRUNCATE voucher_redemptions, vouchers, voucher_offers');
+  await dataSource.query(
+    'TRUNCATE voucher_refund_requests, voucher_redemptions, vouchers, voucher_offers',
+  );
 });
 
 afterAll(async () => {
@@ -290,5 +299,149 @@ describe('a voucher', () => {
     expect(await vouchers.find(voucherId)).toMatchObject({ buyerUserId: null, status: 'active' });
     expect(await vouchers.findByCode(null, BUSINESS, 'hash')).toBeNull();
     expect(await vouchers.listForBuyer(BUYER)).toEqual([]);
+  });
+});
+
+describe('a hold', () => {
+  it('is found by the charge, empties the code, and is lifted or made final', async () => {
+    const { voucherId } = await activeVoucher();
+    await vouchers.transaction((manager) => vouchers.setCodeHash(manager, voucherId, 'hash'));
+    expect((await vouchers.find(voucherId))?.hold).toBeNull();
+
+    await vouchers.transaction(async (manager) => {
+      const row = await vouchers.findByTransactionForUpdate(manager, TX);
+      expect(row?.id).toBe(voucherId);
+      expect(await vouchers.findByTransactionForUpdate(manager, OTHER)).toBeNull();
+      await vouchers.setHold(manager, voucherId, 'dispute', 'dp_1');
+    });
+    expect(await vouchers.find(voucherId)).toMatchObject({ status: 'active', hold: 'dispute' });
+    expect(await vouchers.findByCode(null, BUSINESS, 'hash')).toBeNull();
+    const held = (await dataSource.query(
+      `SELECT hold_dispute_id AS dispute, held_at IS NOT NULL AS stamped FROM vouchers WHERE id = $1`,
+      [voucherId],
+    )) as { dispute: string | null; stamped: boolean }[];
+    expect(held).toEqual([{ dispute: 'dp_1', stamped: true }]);
+    expect((await vouchers.adminList('held', 10)).map((row) => row.id)).toEqual([voucherId]);
+
+    // Lost: the hold becomes final and keeps the dispute it came from.
+    await vouchers.transaction((manager) =>
+      vouchers.setHold(manager, voucherId, 'charged_back', null),
+    );
+    const lost = (await dataSource.query(
+      `SELECT hold, hold_dispute_id AS dispute FROM vouchers WHERE id = $1`,
+      [voucherId],
+    )) as { hold: string | null; dispute: string | null }[];
+    expect(lost).toEqual([{ hold: 'charged_back', dispute: 'dp_1' }]);
+
+    // Lifted: nothing of the hold is left.
+    await vouchers.transaction((manager) => vouchers.setHold(manager, voucherId, null, null));
+    const lifted = (await dataSource.query(
+      `SELECT hold, hold_dispute_id AS dispute, held_at AS at FROM vouchers WHERE id = $1`,
+      [voucherId],
+    )) as { hold: string | null; dispute: string | null; at: Date | null }[];
+    expect(lifted).toEqual([{ hold: null, dispute: null, at: null }]);
+    expect(await vouchers.adminList('held', 10)).toEqual([]);
+  });
+
+  it('is one of the catalogue’s, or the database refuses it', async () => {
+    const { voucherId } = await activeVoucher();
+    await expect(
+      dataSource.query(`UPDATE vouchers SET hold = 'frozen' WHERE id = $1`, [voucherId]),
+    ).rejects.toThrow(/vouchers_hold_check/u);
+  });
+});
+
+describe('a refund request', () => {
+  it('is open once per voucher, answered once, and the newest is the one read', async () => {
+    const { voucherId } = await activeVoucher();
+    await vouchers.transaction(async (manager) => {
+      expect(await vouchers.openRefundRequest(manager, voucherId)).toBeNull();
+      await vouchers.insertRefundRequest(manager, voucherId, 3000);
+    });
+    // A second open ask on the same voucher is refused by the index.
+    await expect(
+      vouchers.transaction((manager) => vouchers.insertRefundRequest(manager, voucherId, 3000)),
+    ).rejects.toThrow(/voucher_refund_requests_open_idx/u);
+
+    const open = await vouchers.transaction((manager) =>
+      vouchers.openRefundRequest(manager, voucherId),
+    );
+    expect(open).toMatchObject({ voucherId, status: 'open', amountMinor: '3000', decidedAt: null });
+    expect((await vouchers.adminList('refund_requests', 10)).map((row) => row.id)).toEqual([
+      voucherId,
+    ]);
+
+    await vouchers.transaction((manager) =>
+      vouchers.decideRefundRequests(manager, voucherId, 'declined', ADMIN, 'Used already.'),
+    );
+    const declined = await vouchers.findRefundRequest(open?.id ?? OTHER);
+    expect(declined).toMatchObject({ status: 'declined', decisionNote: 'Used already.' });
+    expect(declined?.decidedAt).not.toBeNull();
+    expect(await vouchers.adminList('refund_requests', 10)).toEqual([]);
+
+    // Declined, so the buyer may ask again; a later answer leaves the first as it was.
+    await vouchers.transaction((manager) => vouchers.insertRefundRequest(manager, voucherId, 2000));
+    await vouchers.transaction((manager) =>
+      vouchers.decideRefundRequests(manager, voucherId, 'approved', ADMIN, null),
+    );
+    expect(await vouchers.findRefundRequest(open?.id ?? OTHER)).toMatchObject({
+      status: 'declined',
+      decisionNote: 'Used already.',
+    });
+    const requests = (await dataSource.query(
+      `SELECT status, amount_minor AS amount FROM voucher_refund_requests
+        WHERE voucher_id = $1 ORDER BY amount_minor DESC`,
+      [voucherId],
+    )) as { status: string; amount: string }[];
+    expect(requests).toEqual([
+      { status: 'declined', amount: '3000' },
+      { status: 'approved', amount: '2000' },
+    ]);
+    expect(await vouchers.latestRefundRequests([])).toEqual([]);
+    expect(await vouchers.latestRefundRequests([voucherId, OTHER])).toHaveLength(1);
+  });
+
+  it('cannot be decided without an instant, or left open with one', async () => {
+    const { voucherId } = await activeVoucher();
+    await expect(
+      dataSource.query(
+        `INSERT INTO voucher_refund_requests (voucher_id, amount_minor, status)
+         VALUES ($1, 100, 'approved')`,
+        [voucherId],
+      ),
+    ).rejects.toThrow(/voucher_refund_requests_decided_check/u);
+    await expect(
+      dataSource.query(
+        `INSERT INTO voucher_refund_requests (voucher_id, amount_minor, status)
+         VALUES ($1, 100, 'waiting')`,
+        [voucherId],
+      ),
+    ).rejects.toThrow(/voucher_refund_requests_status_check/u);
+  });
+});
+
+describe('the console’s views', () => {
+  it('list what is owed: a transfer that has not gone out, a refund that has not gone back', async () => {
+    const { voucherId } = await activeVoucher();
+    const found = await vouchers.find(voucherId);
+    if (found === null) throw new Error('voucher vanished');
+    expect(await vouchers.adminList('money_owed', 10)).toEqual([]);
+    expect((await vouchers.adminList('recent', 10)).map((row) => row.id)).toEqual([voucherId]);
+
+    const redemption = await vouchers.transaction((manager) =>
+      vouchers.applyRedemption(manager, found, split(1000, 0, 100), STAFF),
+    );
+    expect(await vouchers.adminList('money_owed', 10)).toEqual([
+      expect.objectContaining({ id: voucherId, unpaidRedemptions: 1 }),
+    ]);
+    expect(await vouchers.countUnpaidRedemptions(voucherId)).toBe(1);
+    await vouchers.markPayout(redemption, TX, true);
+    expect(await vouchers.adminList('money_owed', 10)).toEqual([]);
+
+    // Closed as refunded with no refund recorded yet: owed until the refund's row is set.
+    await vouchers.transaction((manager) => vouchers.applyRefund(manager, voucherId, 2000));
+    expect((await vouchers.adminList('money_owed', 10)).map((row) => row.id)).toEqual([voucherId]);
+    await vouchers.setRefundTransaction(voucherId, TX);
+    expect(await vouchers.adminList('money_owed', 10)).toEqual([]);
   });
 });

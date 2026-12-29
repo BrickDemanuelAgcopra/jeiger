@@ -1826,8 +1826,19 @@ Each task below extends this section with what it built; the rules here are the 
   (`inbox.automation_sweep_cron`) judges each due row again with the pure `followUpVerdict`, moves it out of
   `pending` first and only then writes the line, so nothing is written twice. Every automatic line is a
   `system` message whose text begins by saying it is automatic. The limits are `inbox.automation_rules`,
-  which has no default: until it is set nothing can be saved and nothing is sent. Not built: email, push or
-  SMS copies of an automatic line (SMS waits on q1340), and stopping a follow-up on a booking.
+  which has no default: until it is set nothing can be saved and nothing is sent. **The customer is told by
+  email and push** with `business.automatic_reply` (no `inbox` channel: the line is already in the thread),
+  sent to the thread's `member` rows who have not muted it, with ids and which line and never the words, keyed
+  by the claim that wrote the line (`instant:<thread>`, `away:<thread>:<message instant>`,
+  `follow-up:<row id>`) so a retried job enqueues once; the template is seeded with no copy and switched off,
+  and a person's own reply in a business thread still sends the customer nothing outside the app. **A booking
+  stops a sequence**: the listener hears `reservation.updated` (`confirmed`), `service_appointment.updated`
+  (`requested`, `confirmed`) and `venue.booking.updated` (`requested`, `accepted`, the actor being the
+  customer unless they work at the business) through the pure `inboxBookingOf`, stamps
+  `inbox_thread_activity.customer_booked_at` on that person's threads with that business and stops the
+  sequences that began before it (`customer_booked`); the sweep reads the stamp again when a line is due. No
+  other module's table is read. Not built: SMS copies (q1340); a reservation made by a guest with no account,
+  and a waitlist party, stop nothing.
 - **AI-drafted replies (`INB-2`, `AI-1`; built by TASK-333).** `POST /businesses/:id/inbox/:conversationId/reply-draft`
   (`permission.inbox.manage`) and `POST /reviews/:reviewId/reply-draft` (whoever may reply) answer
   `{ draft, aiAvailable }`. The draft fills the reply box on the dashboard; no route sends or posts one, so
@@ -1854,6 +1865,14 @@ Each task below extends this section with what it built; the rules here are the 
   under `loc:<campaign>:<location>`: a CPM impression when it is taken from the line, a CPC click when it
   is charged. The contract line's cap is unchanged and still applies to all of them together. A counter
   that cannot be read draws every location.
+- **The operator's read of those budgets (`ADS-5`; TASK-335, 2026-12-29).**
+  `GET /admin/ads/campaigns/:campaignId/location-budgets` (`permission.ad.read`, on
+  `AdminAdContractsController`) answers the same `{ budgets }` for any organization's campaign: an empty
+  list for a campaign that states none, 404 for a campaign that does not exist. It is a read of its own, so
+  `AdCampaign` and the admin campaign detail gain no field. The console draws it as a "Budget per location"
+  panel on Advertising ▸ Campaigns ▸ a campaign, only for a brand campaign (one that promotes an
+  organization), by listing id. Read-only: stating a budget stays the organization's, and no document gives
+  an operator the write.
 - **A brand's public page and store locator (`ADS-5`; built by TASK-336, PRD §12 q973).**
   `GET /organization-pages/:organizationId` is public and on its own path, apart from the console's
   `/organizations`. It answers an **active** organization's name and description and its active locations
@@ -1870,6 +1889,19 @@ Each task below extends this section with what it built; the rules here are the 
   `ORGANIZATION_LOCATIONS.locationDaysOf` — the same pick, day by day, that derives the organization's own
   facts — and are read in one query (`factsOfSubjects`). Groups come with their members; a group's figure
   is the sum of its members' and groups need not add up, since a location may be in several.
+- **The same breakdown in the organization's CSV export (`ADS-5`; TASK-337, 2026-12-29).**
+  `GET /organizations/:id/analytics/export` appends three columns to the six every analytics CSV has —
+  `breakdown`, `breakdown_id`, `breakdown_name` — and, after the daily rows, one row per metric and
+  location (`location`, a zero included), `unattributed` ("Not attributed to a location", only when the
+  locations do not account for the whole total), `total`, and one per location group (`location_group`).
+  The rows are built by `organizationBreakdownCsvRows` over the same `byLocation` read the page draws, for
+  the range the dashboard resolved, and every metric is in the file where the page shows one at a time.
+  Nothing is reordered: a daily row keeps its six cells and leaves the three new ones empty; a breakdown
+  row is a total over the range, so its `date` is empty. A reader that sums `value` without looking at
+  `breakdown` would count a figure more than once, which is why the cell exists. The business, group and
+  network exports are byte for byte what they were. Every cell still goes through `toCsv`/`csvCell`, so a
+  location or group name that begins like a formula is made inert. Not on the phone, which has no
+  organization console.
 - **Merchant vouchers, first part: the offer and its review (`PAY-4`; TASK-338, PRD §12 q1517).** One
   object for a deal (`face > paid`, with a promotional end date) and a gift certificate (`face = paid`).
   `voucher_offers` holds what a business wants to sell; `POST /businesses/:id/voucher-offers` writes a draft,
@@ -1898,8 +1930,42 @@ Each task below extends this section with what it built; the rules here are the 
   through. The table's CHECKs bound redeemed, fee taken and refunded amounts. On the consumer site a
   listing links to `/biz/<slug>/vouchers` (open signed out; buying asks for a sign-in), where an offer is
   bought with Stripe Elements and confirmed, and `/vouchers` lists a person's vouchers with their balance
-  and a "Show the code" button. **Not built:** the buyer's screens on the phone, disputes on a voucher's
-  charge, and a buyer's own refund request.
+  and a "Show the code" button.
+- **Merchant vouchers, third part: holds, a buyer's refund request, and the console (`PAY-4`; TASK-338,
+  PRD §12 q467, q1522).** Migration `VoucherHoldsAndRefundRequests` adds `vouchers.hold`
+  (`dispute` | `charged_back` | NULL, with `hold_dispute_id` and `held_at`) and the table
+  `voucher_refund_requests` (`open` | `approved` | `declined`, at most one open per voucher by a partial
+  unique index; no words of the buyer's, and no name).
+  - _Disputes._ `DisputeWebhookHandler` calls `VoucherService.disputeOpened` / `disputeClosed` for a charge
+    of type `voucher` (found by `vouchers.transaction_id`). Opened: `hold = 'dispute'` and the code is
+    emptied. Won: the hold is lifted and the buyer asks for a new code. Lost: `hold = 'charged_back'`, which
+    is final whatever order the events arrive in; TASK-340's recovery takes back what the business was paid.
+    While held, `revealCode`, `check` and `redeem` answer the existing `not_active`, `refund` answers
+    `nothing_to_refund` (the bank holds the money), and `retryPayouts` sends nothing. **The hold is not a
+    value of `VOUCHER_STATUSES`**: the phone app already installed parses a voucher's status against that
+    list, so a new status would fail every voucher it reads. `Voucher` and `VoucherAtCounter` are unchanged.
+  - _The buyer's read._ `GET /me/vouchers/standing` answers, per voucher, `hold`, the newest refund request,
+    `mayAskRefund` and `refundableMinor` (`VoucherStandingListSchema`) — a read of its own, for the same
+    reason.
+  - _A refund request._ `POST /me/vouchers/:id/refund-request` (the buyer; no body) is judged by the pure
+    `voucherRefundAskVerdict` under the voucher's lock: the rules must state `refundRequestDays` (an optional
+    field of `voucher.rules`; absent, asking is closed), the voucher must be active, not held, with paid
+    value unspent, inside that many days of its purchase. It records the request and **moves no money**;
+    asking again while one waits answers that one. `POST /admin/vouchers/refund-requests/:requestId/decision`
+    (`permission.refund.issue`) approves — which **is** `VoucherService.refund`, re-checking under the lock
+    that this request is still the open one, closing the voucher, marking the request approved in the same
+    transaction and returning what is unspent *then* — or declines with a reason (audited
+    `voucher.refund_request.decline`). An administrator's direct refund of a voucher answers its open
+    request as approved. A request whose voucher has nothing left to refund stays open for a decline.
+  - _The console._ `GET /admin/vouchers?view=refund_requests|money_owed|held|recent`
+    (`permission.finance.manage`, newest 100, no buyer named) feeds a "Sold vouchers" panel on Money ▸
+    Gifts: Refund (naming the amount; a retry when a closed voucher's refund never went out), Retry payouts,
+    and Approve / Decline on a request, each its own Server Action. On the consumer site `/vouchers` draws a
+    held voucher's sentence in place of the code button, and the request's state or the "Ask for a refund"
+    button when `mayAskRefund`.
+  - **Not built:** the hold and the refund request on the phone's wallet (it shows the voucher as before,
+    and a held voucher's code is refused with the API's sentence); a notification of the answer; filing a
+    disputed voucher with Trust & Safety; any automatic refund.
 - **Vouchers (`PAY-4`).** As built by TASK-338 (above): `voucher_offers` are a merchant's offers, `vouchers`
   what was bought, and `voucher_redemptions` an append-only list of the parts spent. Paid value is drawn
   first.
@@ -1915,6 +1981,22 @@ Each task below extends this section with what it built; the rules here are the 
   `GET /businesses/:id/click-outs/summary` and `GET /admin/click-outs/summary` count them by kind and by
   day. No link is marked as a paid link: no booking partner exists, and the only ordering provider that
   ships (`direct`) cannot earn, so the mark would be untrue today (PRD §12 q1519).
+- **Referrals and reported orders as lists (`MON-6`; TASK-339, 2026-12-29).** Reads over rows that already
+  existed; no table and no migration. For a business, each on `permission.business.analytics` at the
+  listing: `GET /businesses/:id/ordering/referrals` (Order taps, with `reported` when a provider reported
+  an order from the tap), `GET /businesses/:id/ordering/orders` (reported orders) and
+  `GET /businesses/:id/click-outs` (booking links followed). Each answers `{ items, total }`, newest first,
+  `?limit=` up to 100 (50 by default); there is no paging beyond the newest rows. An order carries a
+  `standing` from one pure rule, `reportedOrderStanding`: `pending` until a provider's statement decides the
+  claim, then `approved` or `rejected`, and `reversed` once the provider cancelled the order. The business's
+  order has **no commission**: that is what the provider owes JEIGER. The dashboard draws the three lists on
+  Analytics ▸ Referrals and reported orders (`/b/:id/analytics/referrals`), a sub-page of Analytics with no
+  nav node and no verb on it. For an administrator: `GET /admin/ordering-referrals` and
+  `GET /admin/ordering-referrals/orders` (`permission.plan.read`, with the commission, `status` and
+  `reconciliation`) and `GET /admin/click-outs` (`permission.analytics.view`), each for every listing or
+  `?businessId=`, drawn on Monetization ▸ Partnerships/Affiliates ▸ Ordering referrals, linked from Ordering
+  statements. No row names a person: none of the three tables stores one, and the schemas are strict.
+  **Not built:** the "paid link" mark (PRD §12 q1519), and paging past the newest 100.
 - **Transfer reversal (`MON-6`; first part built by TASK-340).** When a dispute is lost on a charge whose
   payee was already paid, `PayeeRecoveryService.onChargeLost` (called by the dispute handler, never
   throwing) opens a `payee_recoveries` row for what the payee was sent — at most the lost amount, once per

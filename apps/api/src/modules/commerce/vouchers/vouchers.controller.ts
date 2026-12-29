@@ -7,19 +7,29 @@
  * | `GET /businesses/:id/vouchers-on-sale` | `@Public()` |
  * | `POST /voucher-offers/:offerId/purchase` | signed in + `Idempotency-Key` |
  * | `GET /me/vouchers`, `POST /me/vouchers/:id/confirm`, `…/code` | the buyer |
+ * | `GET /me/vouchers/standing`, `POST /me/vouchers/:id/refund-request` | the buyer |
  * | `POST /businesses/:id/vouchers/check`, `…/redeem` | `permission.gift.redeem` at the listing, token-guessing throttle |
  * | `POST /admin/vouchers/:id/refund` | `@AdminOnly()` + `permission.refund.issue` |
  * | `POST /admin/vouchers/:id/payouts` | `@AdminOnly()` + `permission.finance.manage` |
+ * | `GET /admin/vouchers` | `@AdminOnly()` + `permission.finance.manage` |
+ * | `POST /admin/vouchers/refund-requests/:requestId/decision` | `@AdminOnly()` + `permission.refund.issue` |
  *
  * **No `@Requires()`**: feature map §29 sells no tier of buying a voucher. The
  * switch is `voucher.rules` plus a `voucher_fee` fee row, asked in the service
  * at the act that begins a sale. A voucher already bought is never refused its
  * code, its redemption or its refund because the switch was turned off.
+ * Asking for a refund is the buyer acting on a voucher already theirs; whether
+ * it may be asked is `voucher.rules.refundRequestDays`, judged in the service.
+ *
+ * A voucher's hold (a disputed charge) and its refund ask are answered by
+ * `GET /me/vouchers/standing`, never by a field of `Voucher`: the phone app
+ * already installed reads that shape and its status list as they are.
  *
  * A code travels in a request **body**, never in an address.
  */
 
 import {
+  BadRequestException,
   ConflictException,
   Body,
   Controller,
@@ -29,6 +39,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  Query,
   Req,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -43,12 +54,15 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type {
-  Voucher,
-  VoucherAtCounter,
-  VoucherOnSale,
-  VoucherPurchase,
-  VoucherRedemption,
+import {
+  VoucherRefundDecisionSchema,
+  type AdminVoucher,
+  type Voucher,
+  type VoucherAtCounter,
+  type VoucherOnSale,
+  type VoucherPurchase,
+  type VoucherRedemption,
+  type VoucherStanding,
 } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
@@ -60,10 +74,13 @@ import type { Principal } from '../../identity/identity.types.js';
 import { idempotencyKeyOf, regionOf, type CommerceRequestContext } from '../commerce-context.js';
 import {
   AdminVoucherOfferParamDto,
+  AdminVoucherQueryDto,
   VoucherBusinessParamDto,
   VoucherCheckDto,
   VoucherIdParamDto,
   VoucherRedeemDto,
+  VoucherRefundDecisionDto,
+  VoucherRefundRequestParamDto,
 } from './voucher.dto.js';
 import { VoucherRefusedError, VoucherService } from './voucher.service.js';
 
@@ -175,6 +192,35 @@ export class VouchersController {
       code: await this.vouchers.revealCode(params.voucherId, principal.id),
     }));
   }
+
+  @Get('me/vouchers/standing')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'For each voucher you bought: whether it is on hold, and its refund request.',
+    description:
+      'A voucher is on hold while its payment is disputed with the card issuer, and stays so if the dispute is lost. `mayAskRefund` says whether a refund may be asked for now.',
+  })
+  @ApiOkResponse({ description: '`{ items: VoucherStanding[] }`.' })
+  async standing(@CurrentUser() principal: Principal): Promise<{ items: VoucherStanding[] }> {
+    return answer(async () => ({ items: await this.vouchers.standing(principal.id) }));
+  }
+
+  @Post('me/vouchers/:voucherId/refund-request')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Ask for a refund of the paid value you have not spent.',
+    description:
+      'Nothing is refunded by asking: an administrator answers. Asking again while a request waits answers that request.',
+  })
+  @ApiCreatedResponse({ description: '`VoucherStanding`, with the request.' })
+  @ApiNotFoundResponse({ description: 'Not a voucher of yours.' })
+  @ApiConflictResponse({ description: '`refund_not_open` or `nothing_to_refund`.' })
+  requestRefund(
+    @Param() params: VoucherIdParamDto,
+    @CurrentUser() principal: Principal,
+  ): Promise<VoucherStanding> {
+    return answer(() => this.vouchers.requestRefund(params.voucherId, principal.id));
+  }
 }
 
 @ApiTags('vouchers')
@@ -190,6 +236,7 @@ export class BusinessVouchersController {
   @ApiOperation({ summary: 'What a customer’s code is worth here, before anything is redeemed.' })
   @ApiOkResponse({ description: '`VoucherAtCounter`.' })
   @ApiNotFoundResponse({ description: 'No voucher of this business has that code.' })
+  @ApiConflictResponse({ description: '`not_active`: the voucher is on hold.' })
   check(
     @Param() params: VoucherBusinessParamDto,
     @Body() body: VoucherCheckDto,
@@ -226,6 +273,53 @@ export class BusinessVouchersController {
 @Controller({ path: 'admin/vouchers', version: '1' })
 export class AdminVouchersController {
   constructor(private readonly vouchers: VoucherService) {}
+
+  @Get()
+  @RequiresPermission('permission.finance.manage')
+  @ApiOperation({
+    summary: 'Sold vouchers: refund requests waiting, money owed, held, or the newest.',
+    description:
+      '`view` is `refund_requests` (the default), `money_owed`, `held` or `recent`. The newest 100; no buyer is named.',
+  })
+  @ApiOkResponse({ description: '`{ items: AdminVoucher[] }`.' })
+  async list(@Query() query: AdminVoucherQueryDto): Promise<{ items: AdminVoucher[] }> {
+    return answer(async () => ({
+      items: await this.vouchers.adminList(query.view ?? 'refund_requests'),
+    }));
+  }
+
+  @Post('refund-requests/:requestId/decision')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission('permission.refund.issue')
+  @ApiOperation({
+    summary: 'Answer a buyer’s refund request: approve it, or decline it with the reason.',
+    description:
+      'Approving is the refund of `POST /admin/vouchers/:id/refund`: the unredeemed paid value goes back and the voucher is closed. Declining moves no money.',
+  })
+  @ApiOkResponse({ description: '`AdminVoucher`.' })
+  @ApiNotFoundResponse({ description: 'No such request.' })
+  @ApiConflictResponse({ description: '`refund_request_decided` or `nothing_to_refund`.' })
+  @ApiServiceUnavailableResponse({
+    description: '`refund_failed`: approved, and the refund can be tried again.',
+  })
+  decideRefundRequest(
+    @Param() params: VoucherRefundRequestParamDto,
+    @CurrentUser() principal: Principal,
+    @Body() body: VoucherRefundDecisionDto,
+  ): Promise<AdminVoucher> {
+    const parsed = VoucherRefundDecisionSchema.safeParse({
+      approve: body.approve,
+      ...(body.note === undefined ? {} : { note: body.note }),
+    });
+    if (!parsed.success) {
+      throw new BadRequestException(
+        parsed.error.issues[0]?.message ?? 'The decision is not valid.',
+      );
+    }
+    return answer(() =>
+      this.vouchers.decideRefundRequest(params.requestId, parsed.data, principal.id),
+    );
+  }
 
   @Post(':voucherId/refund')
   @HttpCode(HttpStatus.OK)

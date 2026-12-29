@@ -27,6 +27,7 @@ import { instantText } from '@/lib/certified-partner-consoles';
 import { can } from '@/lib/operator';
 import {
   AFFILIATES_PATH,
+  ORDERING_REFERRALS_PATH,
   ORDERING_STATEMENTS_PATH,
   STATEMENT_OUTCOME_LABELS,
   orderingStatementPath,
@@ -63,6 +64,15 @@ export default async function OrderingStatementsPage({
       <p className="text-sm">
         <Link className="text-link underline underline-offset-2" href={AFFILIATES_PATH as Route}>
           Back to Partnerships/Affiliates
+        </Link>
+        {' · '}
+        {/* TASK-339 · the taps, reported orders and click-outs themselves, row by row. */}
+        <Link
+          className="text-link underline underline-offset-2"
+          href={ORDERING_REFERRALS_PATH as Route}
+          data-testid="ordering-referrals-link"
+        >
+          Referrals and reported orders, row by row
         </Link>
       </p>
 

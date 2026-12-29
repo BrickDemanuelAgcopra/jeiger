@@ -371,6 +371,11 @@ function disputes(charge: Partial<Transaction> | null, reversal: { id: string } 
   };
   const tickets = { announce: vi.fn(async () => undefined) };
   const lifetime = { reconcile: vi.fn(async () => undefined) };
+  // TASK-338: a merchant voucher is held like a gift.
+  const vouchers = {
+    disputeOpened: vi.fn(async () => undefined),
+    disputeClosed: vi.fn(async () => undefined),
+  };
   const handler = new DisputeWebhookHandler(
     { createQueryBuilder: () => builder } as never,
     ledger as never,
@@ -387,8 +392,11 @@ function disputes(charge: Partial<Transaction> | null, reversal: { id: string } 
     { announce: async () => undefined } as never,
     // P103b: the donation announcer, which ignores every row that is not a donation.
     { announce: async () => undefined } as never,
+    // TASK-340: no recoveries here.
+    undefined,
+    vouchers as never,
   );
-  return { handler, inserted, ledger, gifts, settlements, tickets, lifetime };
+  return { handler, inserted, ledger, gifts, settlements, tickets, lifetime, vouchers };
 }
 
 const dispute = (extra: Record<string, unknown> = {}) =>
@@ -442,6 +450,27 @@ describe('DisputeWebhookHandler', () => {
     const { handler, gifts } = disputes({ id: 'charge-1', type: 'gift' });
     await handler.handle('charge.dispute.created', dispute({ evidence_details: 'n/a' }));
     expect(gifts.disputeOpened).toHaveBeenCalledWith('charge-1', 'dp_1');
+  });
+
+  it('holds a disputed voucher, and tells it how the dispute ended', async () => {
+    const opened = disputes({ id: 'charge-1', type: 'voucher' });
+    await opened.handler.handle('charge.dispute.created', dispute());
+    expect(opened.vouchers.disputeOpened).toHaveBeenCalledWith('charge-1', 'dp_1');
+    expect(opened.gifts.disputeOpened).not.toHaveBeenCalled();
+
+    const won = disputes({ id: 'charge-1', type: 'voucher' }, { id: 'reversal-1' });
+    await won.handler.handle('charge.dispute.closed', dispute({ status: 'won' }));
+    expect(won.vouchers.disputeClosed).toHaveBeenCalledWith('charge-1', true);
+
+    const lost = disputes({ id: 'charge-1', type: 'voucher' }, { id: 'reversal-1' });
+    await lost.handler.handle('charge.dispute.closed', dispute({ status: 'lost' }));
+    expect(lost.vouchers.disputeClosed).toHaveBeenCalledWith('charge-1', false);
+    expect(lost.gifts.disputeClosed).not.toHaveBeenCalled();
+
+    // A charge that is not a voucher's never reaches it.
+    const gift = disputes({ id: 'charge-1', type: 'gift' });
+    await gift.handler.handle('charge.dispute.created', dispute());
+    expect(gift.vouchers.disputeOpened).not.toHaveBeenCalled();
   });
 
   it('closes a won dispute on the existing reversal', async () => {

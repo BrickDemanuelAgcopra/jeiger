@@ -21,8 +21,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import {
+  AdminOrderingReferralListSchema,
+  AdminReportedOrderListSchema,
+  OrderingReferralListSchema,
   OrderingStatementListSchema,
   OrderingStatementSchema,
+  ReportedOrderListSchema,
   type MenuDraft,
   type OrderingCallbackEvent,
   type OrderingMode,
@@ -44,6 +48,7 @@ import type {
   OrderingPartnersPort,
 } from '../../src/modules/monetization/affiliates/ordering-partners.port.js';
 import type { MenuService } from '../../src/modules/restaurant/menus/menu.service.js';
+import { OrderingReferralsService } from '../../src/modules/restaurant/ordering/ordering-referrals.service.js';
 import { OrderingStatementsService } from '../../src/modules/restaurant/ordering/ordering-statements.service.js';
 import { MenuStore } from '../../src/modules/restaurant/menus/menu.store.js';
 import {
@@ -845,5 +850,89 @@ describe('reconciling claims against the provider statement — TASK-106i (q882)
       fee_schedule_id: partnerRow?.id,
       partner_id: COURIER_PARTNER,
     });
+  });
+
+  it('TASK-339: lists the taps and the reported orders, newest first, with where each claim stands', async () => {
+    const lists = new OrderingReferralsService(orderingStore);
+    const link = await service.link({ userId: MANAGER, flags: {} }, BUSINESS, {
+      provider: 'test_delivery',
+      mode: 'delivery',
+      externalRef: 'store-lists',
+    });
+    const taps: { referralId: string }[] = [];
+    for (const surface of ['search', 'business_page', 'product_page'] as const) {
+      taps.push(await service.refer(BUSINESS, { linkId: link.id, surface }, {}));
+    }
+    // Orders from the first two taps; the third tap has none.
+    const first = order(taps[0]?.referralId ?? null, {
+      occurredAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const second = order(taps[1]?.referralId ?? null, {
+      occurredAt: new Date(Date.now() + 120_000).toISOString(),
+    });
+    const reported = signed([first, second]);
+    expect(await service.callback('test_delivery', reported.body, reported.headers)).toEqual([
+      'recorded',
+      'recorded',
+    ]);
+    // The provider's statement accepts the first; the provider cancels the second.
+    await statements.record(
+      statement('ST-LISTS', [{ providerOrderId: first.providerOrderId, verdict: 'accepted' }]),
+      FINANCE,
+    );
+    const cancel = signed([{ ...second, status: 'cancelled' }]);
+    expect(await service.callback('test_delivery', cancel.body, cancel.headers)).toEqual([
+      'cancelled',
+    ]);
+
+    const referrals = OrderingReferralListSchema.parse(await lists.referralsOf(BUSINESS, 50));
+    expect(referrals.total).toBe(3);
+    expect(referrals.items.map((item) => [item.surface, item.reported])).toEqual([
+      ['product_page', false],
+      ['business_page', true],
+      ['search', true],
+    ]);
+    expect(referrals.items.every((item) => item.provider === 'test_delivery')).toBe(true);
+    // A limit shortens the page and never the count.
+    const page = await lists.referralsOf(BUSINESS, 2);
+    expect(page.items).toHaveLength(2);
+    expect(page.total).toBe(3);
+    expect(await lists.referralsOf(OTHER_BUSINESS, 50)).toEqual({ items: [], total: 0 });
+
+    const orders = ReportedOrderListSchema.parse(await lists.ordersOf(BUSINESS, 50));
+    expect(orders.total).toBe(2);
+    expect(orders.items.map((item) => [item.providerOrderId, item.standing])).toEqual([
+      [second.providerOrderId, 'reversed'],
+      [first.providerOrderId, 'approved'],
+    ]);
+    expect(orders.items[0]?.cancelledAt).not.toBeNull();
+    expect(orders.items[1]).toMatchObject({
+      subtotalMinor: 4_000,
+      currency: 'USD',
+      surface: 'search',
+      mode: 'delivery',
+      cancelledAt: null,
+    });
+    // The restaurant's list has no commission: that is the provider's debt to JEIGER.
+    expect(orders.items.some((item) => 'commissionMinor' in item)).toBe(false);
+    expect(await lists.ordersOf(OTHER_BUSINESS, 50)).toEqual({ items: [], total: 0 });
+
+    // An administrator reads every restaurant's, with the claim itself.
+    const adminOrders = AdminReportedOrderListSchema.parse(await lists.adminOrders(null, 50));
+    expect(adminOrders.items[1]).toMatchObject({
+      businessId: BUSINESS,
+      referralId: taps[0]?.referralId,
+      commissionMinor: 200,
+      status: 'completed',
+      reconciliation: 'settled',
+      standing: 'approved',
+    });
+    expect(adminOrders.items[0]).toMatchObject({ status: 'cancelled', standing: 'reversed' });
+    const adminReferrals = AdminOrderingReferralListSchema.parse(
+      await lists.adminReferrals(BUSINESS, 50),
+    );
+    expect(adminReferrals.total).toBe(3);
+    expect(adminReferrals.items.every((item) => item.businessId === BUSINESS)).toBe(true);
+    expect((await lists.adminReferrals(OTHER_BUSINESS, 50)).total).toBe(0);
   });
 });

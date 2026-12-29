@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { configKey } from '../src/config-keys.js';
 import {
   EMPTY_INBOX_AUTOMATION,
+  INBOX_BOOKING_EVENTS,
   INBOX_FOLLOW_UP_STOPS,
   INBOX_OPT_OUT_WORDS,
   InboxAutomationRulesSchema,
@@ -17,9 +18,11 @@ import {
   followUpDueAt,
   followUpVerdict,
   inboxAutomationProblems,
+  inboxBookingOf,
   isInboxOptOut,
   type InboxAutomationWrite,
 } from '../src/inbox-automation.js';
+import { notificationTemplate } from '../src/notification-templates.js';
 
 const RULES = {
   savedRepliesMax: 20,
@@ -42,6 +45,7 @@ function verdict(over: Partial<Parameters<typeof followUpVerdict>[0]> = {}) {
   return followUpVerdict({
     anchorAt: ANCHOR,
     customerLastAt: null,
+    customerBookedAt: null,
     businessLastAt: ANCHOR,
     optedOut: false,
     threadOpen: true,
@@ -175,6 +179,15 @@ describe('a follow-up that has fallen due', () => {
     expect(verdict({ customerLastAt: new Date(ANCHOR.getTime() - HOUR_MS) })).toBe('send');
   });
 
+  it('is stopped by a booking made since the business wrote, and by no earlier one', () => {
+    const later = new Date(ANCHOR.getTime() + HOUR_MS);
+    expect(verdict({ customerBookedAt: later })).toBe('customer_booked');
+    expect(verdict({ customerBookedAt: new Date(ANCHOR.getTime() - HOUR_MS) })).toBe('send');
+    // A reply is the reason given when they did both; a booking comes before a closed thread.
+    expect(verdict({ customerBookedAt: later, customerLastAt: later })).toBe('customer_replied');
+    expect(verdict({ customerBookedAt: later, threadOpen: false })).toBe('customer_booked');
+  });
+
   it('is never sent after the customer wrote or opted out, whatever else is true', () => {
     fc.assert(
       fc.property(
@@ -210,5 +223,78 @@ describe('an automatic line', () => {
     expect(automaticLine('follow_up', 'Still interested?')).toBe(
       'Automatic follow-up: Still interested?',
     );
+  });
+});
+
+describe('an event that says a customer booked', () => {
+  const BUSINESS = '11111111-1111-4111-8111-111111111111';
+  const CUSTOMER = '33333333-3333-4333-8333-333333333333';
+  const booked = { businessId: BUSINESS, userId: CUSTOMER };
+
+  it('is a confirmed reservation, never a hold or a cancellation', () => {
+    const payload = { businessId: BUSINESS, userId: CUSTOMER, status: 'confirmed' };
+    expect(
+      inboxBookingOf('reservation.updated', { ...payload, change: 'confirmed' }, null),
+    ).toEqual(booked);
+    for (const change of ['held', 'modified', 'cancelled', 'expired', 'no_show']) {
+      expect(inboxBookingOf('reservation.updated', { ...payload, change }, null)).toBeNull();
+    }
+    // A guest with no account is nobody's thread.
+    expect(
+      inboxBookingOf(
+        'reservation.updated',
+        { ...payload, userId: null, change: 'confirmed' },
+        null,
+      ),
+    ).toBeNull();
+  });
+
+  it('is an appointment asked for or confirmed', () => {
+    const payload = { businessId: BUSINESS, userId: CUSTOMER };
+    for (const status of ['requested', 'confirmed']) {
+      expect(inboxBookingOf('service_appointment.updated', { ...payload, status }, null)).toEqual(
+        booked,
+      );
+    }
+    for (const status of ['declined', 'cancelled', 'completed']) {
+      expect(
+        inboxBookingOf('service_appointment.updated', { ...payload, status }, null),
+      ).toBeNull();
+    }
+  });
+
+  it('is a venue booking asked for or accepted, booked by whoever acted', () => {
+    const payload = { businessId: BUSINESS, eventId: 'e', bookingId: 'b' };
+    for (const status of ['requested', 'accepted']) {
+      expect(inboxBookingOf('venue.booking.updated', { ...payload, status }, CUSTOMER)).toEqual(
+        booked,
+      );
+    }
+    expect(
+      inboxBookingOf('venue.booking.updated', { ...payload, status: 'declined' }, CUSTOMER),
+    ).toBeNull();
+    // The platform acted: there is nobody to name.
+    expect(
+      inboxBookingOf('venue.booking.updated', { ...payload, status: 'requested' }, null),
+    ).toBeNull();
+  });
+
+  it('is nothing when the payload cannot be read', () => {
+    for (const name of INBOX_BOOKING_EVENTS) {
+      expect(inboxBookingOf(name, null, CUSTOMER)).toBeNull();
+      expect(inboxBookingOf(name, 'confirmed', CUSTOMER)).toBeNull();
+      expect(
+        inboxBookingOf(name, { status: 'confirmed', change: 'confirmed' }, CUSTOMER),
+      ).toBeNull();
+    }
+  });
+
+  it('ships its notice to the customer with no copy, by email and push only', () => {
+    expect(notificationTemplate('business.automatic_reply')).toMatchObject({
+      category: 'business',
+      channels: ['email', 'push'],
+      placeholder: true,
+      transactional: false,
+    });
   });
 });

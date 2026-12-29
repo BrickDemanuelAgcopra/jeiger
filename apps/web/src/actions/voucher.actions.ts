@@ -3,20 +3,23 @@
 /**
  * Buying and holding a merchant voucher (TASK-338 · `PAY-4`).
  *
- * Three acts, each its own action: start the purchase (which answers what the
+ * Four acts, each its own action: start the purchase (which answers what the
  * browser confirms the card with), tell the API the payment is done so the
- * voucher becomes active, and show a code for the counter. Nothing here
- * decides a price: the API copies the offer's terms onto the voucher.
+ * voucher becomes active, show a code for the counter, and ask for a refund
+ * of what is unspent. Nothing here decides a price or a refund: the API copies
+ * the offer's terms onto the voucher, and an administrator answers a request.
  */
 
-import { revalidatePath } from 'next/cache';
+import { refresh, revalidatePath } from 'next/cache';
 import {
   IdSchema,
   VoucherCodeSchema,
   VoucherPurchaseSchema,
   VoucherSchema,
+  VoucherStandingSchema,
   type Voucher,
   type VoucherPurchase,
+  type VoucherStanding,
 } from '@jeiger/contracts';
 
 import { failure, success, type ActionFailure, type ActionResult } from '@/actions/action-result';
@@ -134,5 +137,36 @@ export async function revealVoucherCode(
     );
   } catch (error) {
     return refusalFrom(error, 'The code could not be shown. Try again.');
+  }
+}
+
+/**
+ * Ask for a refund of the paid value not yet spent. Nothing is refunded by
+ * asking: the request waits for an administrator. Whether one may be asked
+ * for is the API's rule, so this sends only the voucher.
+ */
+export async function requestVoucherRefund(
+  _previous: ActionResult<VoucherStanding> | undefined,
+  form: FormData,
+): Promise<ActionResult<VoucherStanding>> {
+  const guarded = await guard(form);
+  if (isFailure(guarded)) return guarded;
+  const voucherId = idOf(form, 'voucherId');
+  if (voucherId === null) return failure('That voucher could not be found.', { code: 'not_found' });
+  try {
+    const standing = VoucherStandingSchema.loose().parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `/me/vouchers/${encodeURIComponent(voucherId)}/refund-request`,
+        accessToken: guarded.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    // The same page shows the request: expire it and re-render it (P85e).
+    revalidatePath(MY_VOUCHERS_PATH);
+    refresh();
+    return success(standing);
+  } catch (error) {
+    return refusalFrom(error, 'Your request could not be sent. Nothing changed; try again.');
   }
 }

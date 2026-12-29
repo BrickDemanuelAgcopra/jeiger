@@ -22,10 +22,12 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   ANALYTICS_DASHBOARDS,
+  ORGANIZATION_BREAKDOWN_CSV_COLUMNS,
   analyticsDaysBetween,
   analyticsMetric,
   computeRatios,
   hourOfDayHistogram,
+  organizationBreakdownCsvRows,
   resultsByLocation,
   summariseMetric,
   toCsv,
@@ -279,7 +281,18 @@ export class AnalyticsReadService {
     };
   }
 
-  /** The dashboard as CSV: one row per metric, currency and day. */
+  /**
+   * The dashboard as CSV: one row per metric, currency and day.
+   *
+   * TASK-337 · an organization's file also carries the page's "By location" and
+   * "By location group" tables. Three columns are **appended** to the six every
+   * analytics CSV has, and the breakdown rows follow the daily ones, so the
+   * first six cells of every existing row are what they always were. A
+   * breakdown row is a total over the range: its `date` is empty and its
+   * `breakdown` cell says what it is, where a daily row leaves that cell empty.
+   * Every cell goes through `toCsv`, so a location's or a group's name is
+   * quoted and made inert like the rest.
+   */
   async csv(
     name: AnalyticsDashboardName,
     subjectId: string | null,
@@ -287,17 +300,28 @@ export class AnalyticsReadService {
     now: Date = new Date(),
   ): Promise<string> {
     const view = await this.dashboard(name, subjectId, rangeInput, now);
-    return toCsv(
-      ['date', 'metric', 'label', 'unit', 'currency', 'value'],
+    const header = ['date', 'metric', 'label', 'unit', 'currency', 'value'];
+    const daily = (pad: readonly string[]): (string | number | null)[][] =>
       view.metrics.flatMap((metric) =>
-        metric.series.map((point) => [
-          point.date,
-          metric.metric,
-          metric.label,
-          metric.unit,
-          metric.currency,
-          point.value,
-        ]),
+        metric.series.map((point) =>
+          [
+            point.date,
+            metric.metric,
+            metric.label,
+            metric.unit,
+            metric.currency,
+            point.value,
+          ].concat(pad),
+        ),
+      );
+    if (name !== 'organization' || subjectId === null) return toCsv(header, daily([]));
+
+    // The range the dashboard resolved, so both halves of the file cover the same days.
+    const results = await this.byLocation(subjectId, { from: view.from, to: view.to }, now);
+    return toCsv(
+      header.concat(ORGANIZATION_BREAKDOWN_CSV_COLUMNS),
+      daily(ORGANIZATION_BREAKDOWN_CSV_COLUMNS.map(() => '')).concat(
+        organizationBreakdownCsvRows(results).map((row) => Array.from(row)),
       ),
     );
   }

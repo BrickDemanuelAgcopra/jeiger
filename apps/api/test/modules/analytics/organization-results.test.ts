@@ -20,6 +20,8 @@ const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
 
 function reader(port: unknown) {
   const store = {
+    // The CSV reads the dashboard first; every source counts as measured on no day.
+    measuredDays: vi.fn(async () => new Map<string, Set<string>>()),
     facts: vi.fn(async (query: { subjectType: string; metrics: string[] }) =>
       query.subjectType !== 'organization'
         ? []
@@ -100,5 +102,71 @@ describe('results by location', () => {
     const asked = store.facts.mock.calls[0]?.[0].metrics ?? [];
     expect(asked.length).toBeGreaterThan(0);
     expect(store.factsOfSubjects.mock.calls[0]?.[0].metrics).toEqual(asked);
+  });
+});
+
+describe('the CSV export of an organization', () => {
+  const HEAD =
+    '"date","metric","label","unit","currency","value","breakdown","breakdown_id","breakdown_name"';
+
+  it('appends the breakdown columns and rows, leaving the daily rows’ six cells as they were', async () => {
+    const csv = await reader(PORT).service.csv('organization', ORG, RANGE, NOW);
+    const lines = csv.trimEnd().split('\r\n');
+    expect(lines[0]).toBe(HEAD);
+
+    const daily = lines.slice(1).filter((line) => line.endsWith(',"","",""'));
+    const breakdown = lines.slice(1).filter((line) => !line.endsWith(',"","",""'));
+    expect(daily.length).toBeGreaterThan(0);
+    // Every daily row comes first, begins with its day, and has nine cells.
+    expect(lines.slice(1, 1 + daily.length)).toEqual(daily);
+    for (const line of daily) {
+      expect(line).toMatch(/^"2026-12-0[12]",/u);
+      expect(line.match(/"(?:[^"]|"")*"/gu)).toHaveLength(9);
+    }
+
+    // One metric has figures in the fake: both locations, largest first, then its total and group.
+    expect(breakdown.some((line) => line.includes(`,"30","location","${B}","Uptown"`))).toBe(true);
+    expect(breakdown.some((line) => line.includes(`,"15","location","${A}","Airport"`))).toBe(true);
+    expect(breakdown.some((line) => line.includes(',"45","total","",""'))).toBe(true);
+    expect(
+      breakdown.some((line) => line.includes(`,"15","location_group","${GROUP}","North"`)),
+    ).toBe(true);
+    // The locations account for the whole total, so nothing is "not attributed".
+    expect(csv).not.toContain('Not attributed to a location');
+    // A breakdown row is a total over the range: no date.
+    for (const line of breakdown) expect(line.startsWith('"",')).toBe(true);
+  });
+
+  it('names what no location accounts for, only when there is any', async () => {
+    const port = {
+      ...PORT,
+      // Only the airport is a location, and only on the first day: 45 - 15 is left over.
+      locationDaysOf: async () => [{ businessId: A, name: 'Airport', days: ['2026-12-01'] }],
+    };
+    const csv = await reader(port).service.csv('organization', ORG, RANGE, NOW);
+    expect(csv).toContain(',"15","location","' + A + '","Airport"');
+    expect(csv).toContain(',"30","unattributed","","Not attributed to a location"');
+    expect(csv).toContain(',"45","total","",""');
+  });
+
+  it('makes a location name that looks like a formula inert', async () => {
+    const port = {
+      ...PORT,
+      locationDaysOf: async () => [
+        { businessId: A, name: '=HYPERLINK("https://x.invalid")', days: ['2026-12-01'] },
+      ],
+      locationGroupsOf: async () => [{ id: GROUP, name: '+North', businessIds: [A] }],
+    };
+    const csv = await reader(port).service.csv('organization', ORG, RANGE, NOW);
+    expect(csv).toContain(`"'=HYPERLINK(""https://x.invalid"")"`);
+    expect(csv).toContain(`"'+North"`);
+    expect(csv).not.toContain(',"=HYPERLINK');
+  });
+
+  it('keeps the six columns, and adds no row, when the range had no location', async () => {
+    const csv = await reader(undefined).service.csv('organization', ORG, RANGE, NOW);
+    const lines = csv.trimEnd().split('\r\n');
+    expect(lines[0]).toBe(HEAD);
+    for (const line of lines.slice(1)) expect(line.endsWith(',"","",""')).toBe(true);
   });
 });

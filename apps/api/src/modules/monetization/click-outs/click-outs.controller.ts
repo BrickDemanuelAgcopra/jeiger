@@ -4,7 +4,9 @@
  * | Route | Gate |
  * | --- | --- |
  * | `POST /businesses/:id/click-outs` | `@Public()`, throttled: a visitor's tap on a booking link |
+ * | `GET /businesses/:id/click-outs` | `permission.business.analytics` at the listing: the newest clicks |
  * | `GET /businesses/:id/click-outs/summary` | `permission.business.analytics` at the listing |
+ * | `GET /admin/click-outs` | `@AdminOnly()` + `permission.analytics.view`: the newest clicks |
  * | `GET /admin/click-outs/summary` | `@AdminOnly()` + `permission.analytics.view` |
  *
  * The write is a beacon: it takes no account, no time and no destination from
@@ -35,13 +37,25 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { ClickOutWriteSchema, clickOutRangeDays, type ClickOutSummary } from '@jeiger/contracts';
+import {
+  ClickOutWriteSchema,
+  REFERRAL_LIST_DEFAULT_LIMIT,
+  clickOutRangeDays,
+  type AdminClickOutList,
+  type ClickOutList,
+  type ClickOutSummary,
+} from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { asSubmitted } from '../../../common/dto/as-submitted.js';
 import { InvitationThrottle } from '../../../security/throttle-buckets.js';
 import { AdminOnly, RequiresPermission } from '../../config/rbac/roles.guard.js';
-import { ClickOutDto, ClickOutSummaryQueryDto } from './click-out.dto.js';
+import {
+  AdminClickOutListQueryDto,
+  ClickOutDto,
+  ClickOutListQueryDto,
+  ClickOutSummaryQueryDto,
+} from './click-out.dto.js';
 import { ClickOutService } from './click-out.service.js';
 
 @ApiTags('click-outs')
@@ -70,6 +84,21 @@ export class ClickOutsController {
     await this.clicks.record(businessId, parsed.data);
   }
 
+  @Get()
+  @ApiBearerAuth()
+  @RequiresPermission('permission.business.analytics', { scopeParam: 'businessId' })
+  @ApiOperation({
+    summary: 'This listing’s newest click-outs: which link, from which surface, when.',
+    description: 'Names nobody: a click stores no account. `total` counts every click recorded.',
+  })
+  @ApiOkResponse({ description: '`ClickOutList`.' })
+  list(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Query() query: ClickOutListQueryDto,
+  ): Promise<ClickOutList> {
+    return this.clicks.list(businessId, query.limit ?? REFERRAL_LIST_DEFAULT_LIMIT);
+  }
+
   @Get('summary')
   @ApiBearerAuth()
   @RequiresPermission('permission.business.analytics', { scopeParam: 'businessId' })
@@ -91,6 +120,20 @@ export class ClickOutsController {
 @Controller({ path: 'admin/click-outs', version: '1' })
 export class AdminClickOutsController {
   constructor(private readonly clicks: ClickOutService) {}
+
+  @Get()
+  @RequiresPermission('permission.analytics.view')
+  @ApiOperation({
+    summary: 'The newest click-outs across every listing, or one listing’s.',
+    description: 'Each row names its listing and nobody else.',
+  })
+  @ApiOkResponse({ description: '`AdminClickOutList`.' })
+  list(@Query() query: AdminClickOutListQueryDto): Promise<AdminClickOutList> {
+    return this.clicks.adminList(
+      query.businessId ?? null,
+      query.limit ?? REFERRAL_LIST_DEFAULT_LIMIT,
+    );
+  }
 
   @Get('summary')
   @RequiresPermission('permission.analytics.view')

@@ -11,16 +11,18 @@
  * | **Follow-ups** | the business wrote last and the customer has not answered | up to a few lines, hours apart |
  *
  * Every automatic line is written **into the thread**, marked as automatic, so
- * the customer and the team read the same conversation. It reaches the
- * customer as any message in that thread does (inbox, and the email and push
- * their own notification settings allow). **No SMS is sent** by this feature:
+ * the customer and the team read the same conversation. The customer is also
+ * told by email and push (`business.automatic_reply`, under their own
+ * notification settings; the template ships with no copy and switched off, so
+ * nothing leaves until an administrator writes it). **No SMS is sent** by this feature:
  * a text needs a registered sender and quiet hours, and neither is set up
  * (PRD §12 q1340), so the channel is not offered rather than offered and
  * silently dropped.
  *
  * A follow-up sequence **stops** the moment the customer writes anything, opts
- * out (`isInboxOptOut`), or the thread is closed — judged again at the instant
- * a line is due, never only when it was scheduled.
+ * out (`isInboxOptOut`), books with the business (`inboxBookingOf`), or the
+ * thread is closed — judged again at the instant a line is due, never only
+ * when it was scheduled.
  *
  * The limits are `inbox.automation_rules`, which has **no default**: until an
  * administrator writes them the feature is closed everywhere.
@@ -214,6 +216,7 @@ export type InboxFollowUpStatus = (typeof INBOX_FOLLOW_UP_STATUSES)[number];
 export const INBOX_FOLLOW_UP_STOPS = [
   'customer_replied',
   'opted_out',
+  'customer_booked',
   'thread_closed',
   'business_wrote_again',
   'switched_off',
@@ -237,6 +240,8 @@ export function followUpVerdict(facts: {
   readonly anchorAt: Date;
   /** The customer's newest message in the thread, if any. */
   readonly customerLastAt: Date | null;
+  /** The customer's newest booking with the business that the inbox has heard of, if any. */
+  readonly customerBookedAt: Date | null;
   /** The business's newest message in the thread. */
   readonly businessLastAt: Date | null;
   readonly optedOut: boolean;
@@ -249,6 +254,13 @@ export function followUpVerdict(facts: {
   if (facts.customerLastAt !== null && facts.customerLastAt.getTime() > facts.anchorAt.getTime()) {
     return 'customer_replied';
   }
+  // They booked: what the sequence was asking for has happened.
+  if (
+    facts.customerBookedAt !== null &&
+    facts.customerBookedAt.getTime() > facts.anchorAt.getTime()
+  ) {
+    return 'customer_booked';
+  }
   if (!facts.threadOpen) return 'thread_closed';
   // A newer message from the business started a new sequence of its own.
   if (facts.businessLastAt !== null && facts.businessLastAt.getTime() > facts.anchorAt.getTime()) {
@@ -256,6 +268,51 @@ export function followUpVerdict(facts: {
   }
   if (!facts.stillConfigured) return 'switched_off';
   return 'send';
+}
+
+/** The domain events that can say a customer booked with a business. */
+export const INBOX_BOOKING_EVENTS = [
+  'reservation.updated',
+  'service_appointment.updated',
+  'venue.booking.updated',
+] as const;
+export type InboxBookingEvent = (typeof INBOX_BOOKING_EVENTS)[number];
+
+/**
+ * Which state of each event is "they booked". A reservation that is only
+ * `held` is a slot kept while its form is filled in, and expires on its own;
+ * an appointment or a venue booking the customer has asked for is their act
+ * whether or not the business has answered yet.
+ */
+const INBOX_BOOKING_STATES: Readonly<Record<InboxBookingEvent, readonly string[]>> = {
+  'reservation.updated': ['confirmed'],
+  'service_appointment.updated': ['requested', 'confirmed'],
+  'venue.booking.updated': ['requested', 'accepted'],
+};
+
+/**
+ * Who booked with which business, as one of the booking events says it — or
+ * `null` when the event is not a booking (a cancellation, a hold, a guest with
+ * no account).
+ *
+ * A reservation and an appointment name their customer (`userId`). A venue
+ * booking names only its event, so its customer is the **person who acted**
+ * (`actorId`: the organizer asking); the caller must still set aside an actor
+ * who works at the business, whose "accepted" is the venue's answer.
+ */
+export function inboxBookingOf(
+  name: InboxBookingEvent,
+  payload: unknown,
+  actorId: string | null,
+): { readonly businessId: string; readonly userId: string } | null {
+  if (typeof payload !== 'object' || payload === null) return null;
+  const fields = payload as Readonly<Record<string, unknown>>;
+  const state = name === 'reservation.updated' ? fields['change'] : fields['status'];
+  if (typeof state !== 'string' || !INBOX_BOOKING_STATES[name].includes(state)) return null;
+  const userId = name === 'venue.booking.updated' ? actorId : fields['userId'];
+  const businessId = fields['businessId'];
+  if (typeof businessId !== 'string' || typeof userId !== 'string') return null;
+  return { businessId, userId };
 }
 
 /** An automatic line as it is written into the thread: said to be automatic, then the words. */

@@ -29,3 +29,14 @@ per visit to the screen, no session sent, and the link opens whether or not the 
 yet checked: on a phone. Needs the next app build.
 
 - Evidence for the phone screens: commits 8184909e and 77d4db10; full CI run 52562375399 green on 77d4db10 (50 jobs; the phone's Jest suite is "Unit tests (native)"). Run 52550969324 on 8184909e was red on one test only, the solid-fill list, which 77d4db10 corrected.
+
+- Built (2026-12-29): the lists. A business sees its Order taps, the orders providers reported from them
+  (pending, approved, rejected or reversed) and the booking links visitors followed, on Analytics ▸
+  Referrals and reported orders, linked from the click-out counts. An administrator sees the same rows for
+  every listing or one, with each order's commission, on Partnerships/Affiliates ▸ Ordering referrals,
+  linked from Ordering statements. Six read routes, no migration. Decided: the business's routes ask
+  `permission.business.analytics` (the key of the page they hang off); the business is not shown the
+  commission, which is what the provider owes JEIGER; the lists show the newest 50 with the count of all,
+  with no paging; nobody is named because nothing stores who. Not built: the "paid link" mark (PRD §12
+  q1519), paging past the newest rows, and these lists on the phone. Not yet run: its tests (CI only), and
+  no browser walk.

@@ -8,14 +8,19 @@ import { describe, expect, it } from 'vitest';
 import { configKey } from '../src/config-keys.js';
 import {
   VOUCHER_OFFER_STATUSES,
+  VOUCHER_STATUSES,
   VoucherRulesSchema,
+  VoucherSchema,
+  VoucherStandingListSchema,
   canTransitionVoucherOffer,
   splitVoucherRedemption,
   voucherBalance,
   voucherOfferEditable,
   voucherOfferOnSale,
   voucherOfferProblems,
+  voucherRefundAskVerdict,
   voucherRefundableMinor,
+  type VoucherHold,
   type VoucherOfferWrite,
   type VoucherStatus,
 } from '../src/vouchers.js';
@@ -263,5 +268,101 @@ describe('a refund', () => {
       promoLeftMinor: 0,
       redeemableMinor: 0,
     });
+  });
+});
+
+describe('asking for a refund', () => {
+  const ask = (over: Record<string, unknown> = {}) => ({
+    ...voucher(),
+    hold: null as VoucherHold | null,
+    createdAt: NOW,
+    asked: false,
+    ...over,
+  });
+  const OPEN = { refundRequestDays: 14 };
+
+  it('is closed with no rules, and with rules that state no window', () => {
+    expect(voucherRefundAskVerdict(ask(), null, NOW)).toBe('closed');
+    expect(voucherRefundAskVerdict(ask(), {}, NOW)).toBe('closed');
+    expect(VoucherRulesSchema.parse(RULES).refundRequestDays).toBeUndefined();
+    expect(VoucherRulesSchema.safeParse({ ...RULES, refundRequestDays: 14 }).success).toBe(true);
+    expect(VoucherRulesSchema.safeParse({ ...RULES, refundRequestDays: 0 }).success).toBe(false);
+  });
+
+  it('is open through the last day of the window and not after it', () => {
+    expect(voucherRefundAskVerdict(ask(), OPEN, NOW)).toBe('ok');
+    expect(voucherRefundAskVerdict(ask(), OPEN, inDays(14))).toBe('ok');
+    expect(voucherRefundAskVerdict(ask(), OPEN, new Date(inDays(14).getTime() + 1))).toBe(
+      'too_late',
+    );
+  });
+
+  it('is refused for a voucher that is not active, held, spent, or already asked about', () => {
+    expect(voucherRefundAskVerdict(ask({ status: 'redeemed' }), OPEN, NOW)).toBe('not_active');
+    expect(voucherRefundAskVerdict(ask({ hold: 'dispute' }), OPEN, NOW)).toBe('on_hold');
+    expect(voucherRefundAskVerdict(ask({ hold: 'charged_back' }), OPEN, NOW)).toBe('on_hold');
+    // Paid value spent; only the merchant's own discount is left, which is never money.
+    expect(voucherRefundAskVerdict(ask({ redeemedMinor: 3000 }), OPEN, NOW)).toBe(
+      'nothing_to_refund',
+    );
+    expect(voucherRefundAskVerdict(ask({ asked: true }), OPEN, NOW)).toBe('already_asked');
+  });
+
+  it('is never allowed where a refund would return nothing', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...VOUCHER_STATUSES),
+        fc.integer({ min: 0, max: 5000 }),
+        fc.constantFrom<VoucherHold | null>(null, 'dispute', 'charged_back'),
+        fc.integer({ min: 0, max: 30 }),
+        (status, redeemedMinor, hold, days) => {
+          const subject = ask({ status, redeemedMinor, hold });
+          if (voucherRefundAskVerdict(subject, OPEN, inDays(days)) !== 'ok') return;
+          expect(hold).toBeNull();
+          expect(days).toBeLessThanOrEqual(14);
+          expect(voucherRefundableMinor(subject)).toBeGreaterThan(0);
+        },
+      ),
+    );
+  });
+});
+
+describe('a voucher’s standing', () => {
+  it('is a read of its own: the voucher shape the phone parses gains no field', () => {
+    // The installed phone app reads these keys and this status list as they are.
+    expect(Object.keys(VoucherSchema.shape).toSorted()).toEqual([
+      'balance',
+      'businessId',
+      'createdAt',
+      'currency',
+      'faceMinor',
+      'finePrint',
+      'id',
+      'kind',
+      'paidMinor',
+      'promoEndsAt',
+      'redeemedMinor',
+      'refundedMinor',
+      'status',
+      'title',
+    ]);
+    expect([...VOUCHER_STATUSES]).toEqual([
+      'pending',
+      'active',
+      'redeemed',
+      'refunded',
+      'cancelled',
+    ]);
+    const standing = {
+      voucherId: '11111111-1111-4111-8111-111111111111',
+      hold: 'dispute',
+      refundRequest: null,
+      mayAskRefund: false,
+      refundableMinor: 0,
+    };
+    expect(VoucherStandingListSchema.safeParse({ items: [standing] }).success).toBe(true);
+    expect(
+      VoucherStandingListSchema.safeParse({ items: [{ ...standing, hold: 'frozen' }] }).success,
+    ).toBe(false);
   });
 });

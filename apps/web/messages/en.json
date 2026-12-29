@@ -1193,7 +1193,18 @@
       "refunded": "{amount} was refunded to you.",
       "showCode": "Show the code",
       "newCode": "Make a new code",
-      "codeIs": "Show this at the counter:"
+      "codeIs": "Show this at the counter:",
+      "hold": {
+        "dispute": "This voucher is on hold while your card issuer reviews its payment. It cannot be used until that is decided.",
+        "charged_back": "The payment for this voucher was reversed by your card issuer, so it can no longer be used."
+      },
+      "refund": {
+        "ask": "Ask for a refund of {amount}",
+        "askHint": "Only the paid value you have not spent can be refunded. We review each request; nothing is refunded until it is approved.",
+        "sent": "We have your refund request. You will see the answer here.",
+        "waiting": "You asked for a refund on {date}. We are reviewing it; you can still use the voucher until it is approved.",
+        "declined": "Your refund request was declined."
+      }
     }
   },
   "events": {

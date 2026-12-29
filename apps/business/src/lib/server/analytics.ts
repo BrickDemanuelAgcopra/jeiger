@@ -15,11 +15,17 @@ import 'server-only';
 
 import {
   AnalyticsDashboardResponseSchema,
+  ClickOutListSchema,
   ClickOutSummarySchema,
+  OrderingReferralListSchema,
   OrganizationLocationResultsSchema,
+  ReportedOrderListSchema,
   type AnalyticsDashboardResponse,
+  type ClickOutList,
   type ClickOutSummary,
+  type OrderingReferralList,
   type OrganizationLocationResults,
+  type ReportedOrderList,
 } from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
@@ -89,5 +95,34 @@ export async function clickOutSummary(
   return readApi(
     `/businesses/${encodeURIComponent(businessId)}/click-outs/summary${queryString({ days })}`,
     ClickOutSummarySchema.loose(),
+  );
+}
+
+/** TASK-339 · how many rows each of the referral lists asks for. */
+export const REFERRAL_LIST_SIZE = 50;
+
+/** TASK-339 · this listing's newest Order taps. They name nobody. */
+export async function orderingReferrals(
+  businessId: string,
+): Promise<ReadResult<OrderingReferralList>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/ordering/referrals${queryString({ limit: REFERRAL_LIST_SIZE })}`,
+    OrderingReferralListSchema,
+  );
+}
+
+/** TASK-339 · the orders providers reported from those taps, with where each claim stands. */
+export async function reportedOrders(businessId: string): Promise<ReadResult<ReportedOrderList>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/ordering/orders${queryString({ limit: REFERRAL_LIST_SIZE })}`,
+    ReportedOrderListSchema,
+  );
+}
+
+/** TASK-339 · this listing's newest booking click-outs, one row a tap. */
+export async function clickOutList(businessId: string): Promise<ReadResult<ClickOutList>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/click-outs${queryString({ limit: REFERRAL_LIST_SIZE })}`,
+    ClickOutListSchema,
   );
 }

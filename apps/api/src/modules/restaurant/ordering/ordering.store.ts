@@ -56,6 +56,19 @@ export interface RestaurantOrderRow {
   readonly reconciliation: OrderingReconciliation;
 }
 
+/** TASK-339 · a referral as a list draws it: has a provider reported an order from it? */
+export interface ListedReferralRow extends OrderReferralRow {
+  readonly reported: boolean;
+}
+
+/** TASK-339 · a reported order with the columns only a list reads. */
+export interface ListedOrderRow extends RestaurantOrderRow {
+  readonly mode: OrderingMode;
+  readonly surface: OrderReferralSurface;
+  readonly completedAt: Date;
+  readonly cancelledAt: Date | null;
+}
+
 export interface OrderingStatementRow {
   readonly id: string;
   readonly provider: string;
@@ -167,6 +180,26 @@ const orderOf = (row: OrderRecord): RestaurantOrderRow => ({
   status: row.status,
   reconciliation: row.reconciliation,
 });
+
+type ListedOrderRecord = OrderRecord & {
+  mode: OrderingMode;
+  surface: OrderReferralSurface;
+  completed_at: Date | string;
+  cancelled_at: Date | string | null;
+};
+
+function listedReferralOf(row: ReferralRecord & { reported: boolean }): ListedReferralRow {
+  return Object.assign(referralOf(row), { reported: row.reported });
+}
+
+function listedOrderOf(row: ListedOrderRecord): ListedOrderRow {
+  return Object.assign(orderOf(row), {
+    mode: row.mode,
+    surface: row.surface,
+    completedAt: new Date(row.completed_at),
+    cancelledAt: row.cancelled_at === null ? null : new Date(row.cancelled_at),
+  });
+}
 
 type Raw = Record<string, unknown>;
 
@@ -320,6 +353,70 @@ export class OrderingStore {
       [orderId, at],
     );
     return rows.length > 0;
+  }
+
+  /* ------------------------------------------------------- lists (TASK-339) */
+
+  /**
+   * Order taps, newest first, for one restaurant or (`null`) for every one,
+   * with the count of all of them. No row names anybody: the table has no
+   * column for it.
+   */
+  async referralPage(
+    businessId: string | null,
+    limit: number,
+  ): Promise<{ items: ListedReferralRow[]; total: number }> {
+    const [rows, counted] = await Promise.all([
+      this.dataSource.query<(ReferralRecord & { reported: boolean })[]>(
+        `WITH page AS (
+           SELECT ${REFERRAL_COLUMNS} FROM restaurant_order_referrals
+            WHERE ($1::uuid IS NULL OR business_id = $1)
+            ORDER BY created_at DESC, id DESC
+            LIMIT $2)
+         SELECT page.*,
+                EXISTS (SELECT 1 FROM restaurant_orders o
+                         WHERE o.business_id = page.business_id AND o.referral_id = page.id)
+                  AS reported
+           FROM page
+          ORDER BY page.created_at DESC, page.id DESC`,
+        [businessId, limit],
+      ),
+      this.dataSource.query<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM restaurant_order_referrals
+          WHERE ($1::uuid IS NULL OR business_id = $1)`,
+        [businessId],
+      ),
+    ]);
+    return {
+      items: rows.map((row) => listedReferralOf(row)),
+      total: counted[0]?.total ?? 0,
+    };
+  }
+
+  /** Reported orders, newest first, for one restaurant or (`null`) for every one. */
+  async orderPage(
+    businessId: string | null,
+    limit: number,
+  ): Promise<{ items: ListedOrderRow[]; total: number }> {
+    const [rows, counted] = await Promise.all([
+      this.dataSource.query<ListedOrderRecord[]>(
+        `SELECT ${ORDER_COLUMNS}, mode, surface, completed_at, cancelled_at
+           FROM restaurant_orders
+          WHERE ($1::uuid IS NULL OR business_id = $1)
+          ORDER BY completed_at DESC, id DESC
+          LIMIT $2`,
+        [businessId, limit],
+      ),
+      this.dataSource.query<{ total: number }[]>(
+        `SELECT count(*)::int AS total FROM restaurant_orders
+          WHERE ($1::uuid IS NULL OR business_id = $1)`,
+        [businessId],
+      ),
+    ]);
+    return {
+      items: rows.map((row) => listedOrderOf(row)),
+      total: counted[0]?.total ?? 0,
+    };
   }
 
   /* ---------------------------------------------------- reconciliation (106i) */

@@ -5,6 +5,12 @@
  * promotional part with its end date — and a button that shows a code for the
  * counter. Reading this list also asks about any voucher whose payment was
  * still pending, so closing the tab after paying strands nothing.
+ *
+ * A second read (`/me/vouchers/standing`) says what the voucher shape does
+ * not: a voucher held while its payment is disputed draws a sentence where
+ * the code button would be, and a refund request draws where it stands. A
+ * refund is asked for here and answered by an administrator; whether it may
+ * be asked is the API's answer (`mayAskRefund`), never this page's.
  */
 
 import type { Metadata } from 'next';
@@ -12,9 +18,11 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { Badge, formatMoney } from '@jeiger/ui';
 
 import { VoucherCode } from '@/components/vouchers/voucher-code';
+import { VoucherRefundAsk } from '@/components/vouchers/voucher-refund-ask';
 import { glassPanel } from '@/lib/glass';
 import { csrfToken } from '@/lib/server/csrf';
-import { myVouchers } from '@/lib/server/vouchers';
+import { myVoucherStanding, myVouchers } from '@/lib/server/vouchers';
+import { voucherNoticeOf } from '@/lib/voucher-view';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('vouchers.mine');
@@ -22,8 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MyVouchersPage(): Promise<React.JSX.Element> {
-  const [vouchers, t, locale, csrf] = await Promise.all([
+  const [vouchers, standing, t, locale, csrf] = await Promise.all([
     myVouchers(),
+    myVoucherStanding(),
     getTranslations('vouchers.mine'),
     getLocale(),
     csrfToken(),
@@ -46,6 +55,9 @@ export default async function MyVouchersPage(): Promise<React.JSX.Element> {
         <ul className="grid gap-4 sm:grid-cols-2" data-testid="my-vouchers">
           {vouchers.map((voucher) => {
             const money = (minor: number): string => formatMoney(minor, voucher.currency, locale);
+            const mine = standing.get(voucher.id);
+            const notice = voucherNoticeOf(mine);
+            const request = mine?.refundRequest ?? null;
             return (
               <li key={voucher.id} className={glassPanel('flex flex-col gap-3 p-5')}>
                 <div className="flex flex-wrap items-center gap-2">
@@ -70,9 +82,39 @@ export default async function MyVouchersPage(): Promise<React.JSX.Element> {
                           ? t('promoEnded')
                           : t('promoEnds', { date: day(voucher.promoEndsAt) })}
                     </p>
-                    {voucher.balance.redeemableMinor === 0 ? null : (
+                    {notice.hold !== null ? (
+                      <p className="text-sm text-foreground-muted" data-testid="voucher-hold">
+                        {t(`hold.${notice.hold}`)}
+                      </p>
+                    ) : voucher.balance.redeemableMinor === 0 ? null : (
                       <VoucherCode csrf={csrf} voucherId={voucher.id} />
                     )}
+                    {notice.ask === 'waiting' && request !== null ? (
+                      <p
+                        className="text-sm text-foreground-muted"
+                        data-testid="voucher-refund-waiting"
+                      >
+                        {t('refund.waiting', { date: day(request.createdAt) })}
+                      </p>
+                    ) : null}
+                    {notice.ask === 'declined' && request !== null ? (
+                      <div
+                        className="text-sm text-foreground-muted"
+                        data-testid="voucher-refund-declined"
+                      >
+                        <p>{t('refund.declined')}</p>
+                        {request.decisionNote === null ? null : (
+                          <p className="whitespace-pre-line">{request.decisionNote}</p>
+                        )}
+                      </div>
+                    ) : null}
+                    {notice.mayAsk && mine !== undefined ? (
+                      <VoucherRefundAsk
+                        csrf={csrf}
+                        voucherId={voucher.id}
+                        amount={money(mine.refundableMinor)}
+                      />
+                    ) : null}
                   </>
                 ) : voucher.status === 'pending' ? (
                   <p className="text-sm text-foreground-muted">{t('pending')}</p>

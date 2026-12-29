@@ -16,7 +16,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import { IdSchema } from '@jeiger/contracts';
+import { IdSchema, VoucherRefundDecisionSchema } from '@jeiger/contracts';
 
 import { failure, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
@@ -120,4 +120,131 @@ export async function rejectVoucherOfferAction(
   form: FormData,
 ): Promise<ActionResult<{ id: string }>> {
   return decideVoucherOffer(form, false);
+}
+
+/**
+ * TASK-338 · the money controls of a sold voucher.
+ *
+ * - **Refund** — `permission.refund.issue`: closes the voucher and returns the
+ *   paid value not yet redeemed; on a voucher already closed whose refund did
+ *   not go through, it retries that refund. Audited by the API.
+ * - **Retry payouts** — `permission.finance.manage`: sends the transfers of
+ *   its redemptions that did not go out; each reuses its own key.
+ * - **A buyer's refund request** — `permission.refund.issue`: approving is the
+ *   refund above; declining needs the reason the buyer reads and moves no
+ *   money. Each answer is its own action.
+ */
+async function voucherMoney(
+  form: FormData,
+  permission: 'permission.refund.issue' | 'permission.finance.manage',
+  path: 'refund' | 'payouts',
+  fallback: string,
+): Promise<ActionResult<{ id: string }>> {
+  const guard = await authorise(form, permission);
+  if (!guard.ok) return guard;
+
+  const voucherId = IdSchema.safeParse(form.get('voucherId'));
+  if (!voucherId.success) return failure('That voucher could not be identified.');
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/admin/vouchers/${encodeURIComponent(voucherId.data)}/${path}`,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      // A deliberate 503 arrives without its reason (q680): word the status.
+      if (error.status >= 500) return failure(fallback, { code: error.code });
+      return failure(error.envelope.message, { code: error.code });
+    }
+    return failure(fallback);
+  }
+  revalidatePath(GIFTS_PATH);
+  return success({ id: voucherId.data });
+}
+
+export async function refundVoucherAction(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  return voucherMoney(
+    form,
+    'permission.refund.issue',
+    'refund',
+    'The refund did not go through. If the voucher now reads refunded, press Refund again to retry it.',
+  );
+}
+
+export async function retryVoucherPayoutsAction(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  return voucherMoney(
+    form,
+    'permission.finance.manage',
+    'payouts',
+    'The payouts could not be retried.',
+  );
+}
+
+async function decideVoucherRefundRequest(
+  form: FormData,
+  approve: boolean,
+): Promise<ActionResult<{ id: string }>> {
+  const guard = await authorise(form, 'permission.refund.issue');
+  if (!guard.ok) return guard;
+
+  const requestId = IdSchema.safeParse(form.get('requestId'));
+  if (!requestId.success) return failure('That request could not be identified.');
+  const decision = VoucherRefundDecisionSchema.safeParse({
+    approve,
+    ...(approve ? {} : { note: String(form.get('note') ?? '') }),
+  });
+  if (!decision.success) {
+    return failure('Say why, so the buyer knows.', {
+      code: 'validation_failed',
+      fieldErrors: [{ path: 'note', code: 'required', message: 'Required.' }],
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/admin/vouchers/refund-requests/${encodeURIComponent(requestId.data)}/decision`,
+      body: decision.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      if (error.status >= 500) {
+        return failure(
+          approve
+            ? 'The request was approved, but the refund did not go through. Find the voucher under “money owed” and press Refund to retry it.'
+            : 'That answer could not be recorded.',
+          { code: error.code },
+        );
+      }
+      return failure(error.envelope.message, { code: error.code });
+    }
+    return failure('That answer could not be recorded.');
+  }
+  revalidatePath(GIFTS_PATH);
+  return success({ id: requestId.data });
+}
+
+export async function approveVoucherRefundRequestAction(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  return decideVoucherRefundRequest(form, true);
+}
+
+export async function declineVoucherRefundRequestAction(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  return decideVoucherRefundRequest(form, false);
 }

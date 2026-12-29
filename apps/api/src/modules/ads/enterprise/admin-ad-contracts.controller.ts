@@ -13,6 +13,11 @@
  * `GET /admin/ads/enterprise-products` is the catalogue: what each product
  * serves, where and how it may be priced, and the four placeholders that serve
  * nothing until an adapter exists (q974).
+ *
+ * TASK-335 · `GET /admin/ads/campaigns/:campaignId/location-budgets` is the
+ * operator's read of a brand campaign's budget per location. It is a read of
+ * its own, never a field on the campaign: the phone parses a campaign strictly.
+ * Stating a budget stays the organization's.
  */
 
 import {
@@ -33,6 +38,7 @@ import {
   AdContractWriteSchema,
   enterpriseAdProductCatalogue,
   type AdContract,
+  type CampaignLocationBudgets,
   type EnterpriseAdProductCatalogue,
 } from '@jeiger/contracts';
 
@@ -48,6 +54,7 @@ import {
   AdContractWriteDto,
   AdminContractListQueryDto,
 } from './enterprise-ads.dto.js';
+import { EnterpriseCampaignService } from './enterprise-campaign.service.js';
 
 const READ = 'permission.ad.read';
 const MANAGE = 'permission.ad.manage';
@@ -57,7 +64,10 @@ const MANAGE = 'permission.ad.manage';
 @AdminOnly()
 @Controller({ path: 'admin/ads', version: '1' })
 export class AdminAdContractsController {
-  constructor(private readonly contracts: AdContractService) {}
+  constructor(
+    private readonly contracts: AdContractService,
+    private readonly campaigns: EnterpriseCampaignService,
+  ) {}
 
   @Get('enterprise-products')
   @RequiresPermission(READ)
@@ -149,5 +159,22 @@ export class AdminAdContractsController {
       const { contract, lines } = await this.contracts.end(contractId, note, principal.id);
       return toContract(contract, lines);
     });
+  }
+
+  @Get('campaigns/:campaignId/location-budgets')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'A campaign’s daily budget per location, as its organization stated it.',
+    description:
+      'Empty for a campaign that states none, which is every campaign but a brand one. ' +
+      'Read-only: the budgets are the organization’s to state.',
+  })
+  @ApiOkResponse({ description: '`{ budgets: [{ businessId, dailyBudgetMinor }] }`.' })
+  async locationBudgets(
+    @Param('campaignId', ParseUUIDPipe) campaignId: string,
+  ): Promise<CampaignLocationBudgets> {
+    return answer(async () => ({
+      budgets: await this.campaigns.locationBudgetsOfCampaign(campaignId),
+    }));
   }
 }

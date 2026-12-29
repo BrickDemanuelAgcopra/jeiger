@@ -8,8 +8,11 @@ import 'server-only';
 
 import {
   AdminGiftListSchema,
+  AdminVoucherSchema,
   VoucherOfferSchema,
   type AdminGiftList,
+  type AdminVoucher,
+  type AdminVoucherView,
   type GiftStatus,
   type VoucherOffer,
 } from '@jeiger/contracts';
@@ -37,6 +40,25 @@ export async function voucherOffersInReview(): Promise<ReadResult<readonly Vouch
   );
   if (!result.ok) return result;
   const parsed = VoucherQueueSchema.safeParse(result.data);
+  return parsed.success
+    ? { ok: true, data: parsed.data.items }
+    : { ok: false, reason: 'unavailable' };
+}
+
+const SoldVouchersSchema = z.object({ items: z.array(AdminVoucherSchema.loose()) }).loose();
+
+/**
+ * TASK-338 · sold vouchers for one of the console's views: refund requests
+ * waiting, money owed (a transfer or a refund that has not gone out), held by
+ * a dispute, or the newest. `GET /admin/vouchers` under
+ * `permission.finance.manage`; the rows name no buyer.
+ */
+export async function soldVouchers(
+  view: AdminVoucherView,
+): Promise<ReadResult<readonly AdminVoucher[]>> {
+  const result = await readApi<unknown>(`/admin/vouchers${queryString({ view })}`);
+  if (!result.ok) return result;
+  const parsed = SoldVouchersSchema.safeParse(result.data);
   return parsed.success
     ? { ok: true, data: parsed.data.items }
     : { ok: false, reason: 'unavailable' };

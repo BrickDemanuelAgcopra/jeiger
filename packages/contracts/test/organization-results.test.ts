@@ -5,7 +5,12 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { groupValue, resultsByLocation } from '../src/organization-results.js';
+import {
+  groupValue,
+  organizationBreakdownCsvRows,
+  resultsByLocation,
+  type OrganizationLocationResults,
+} from '../src/organization-results.js';
 
 const A = '10c10c10-0000-4000-8000-000000000011';
 const B = '10c10c10-0000-4000-8000-000000000012';
@@ -134,5 +139,90 @@ describe('a group’s figure', () => {
     expect(groupValue(byLocation, [A, B])).toBe(42);
     expect(groupValue(byLocation, [B])).toBe(12);
     expect(groupValue(byLocation, [])).toBe(0);
+  });
+});
+
+describe('the breakdown rows of the CSV export', () => {
+  const G = '10c10c10-0000-4000-8000-000000000021';
+  const results = (
+    metric: Partial<OrganizationLocationResults['metrics'][number]>,
+  ): OrganizationLocationResults => ({
+    from: D1,
+    to: D2,
+    locations: [
+      { businessId: A, name: 'Airport' },
+      { businessId: B, name: null },
+    ],
+    groups: [{ id: G, name: 'North', businessIds: [A] }],
+    metrics: [
+      {
+        key: 'page.views',
+        label: 'Page views',
+        unit: 'count',
+        currency: null,
+        total: 40,
+        byLocation: [{ businessId: A, value: 40 }],
+        unattributed: 0,
+        ...metric,
+      },
+    ],
+  });
+
+  it('gives every location a row, a zero included, then the total and the groups', () => {
+    expect(organizationBreakdownCsvRows(results({}))).toEqual([
+      ['', 'page.views', 'Page views', 'count', null, 40, 'location', A, 'Airport'],
+      ['', 'page.views', 'Page views', 'count', null, 0, 'location', B, null],
+      ['', 'page.views', 'Page views', 'count', null, 40, 'total', null, null],
+      ['', 'page.views', 'Page views', 'count', null, 40, 'location_group', G, 'North'],
+    ]);
+  });
+
+  it('names what no location accounts for only when there is any', () => {
+    const rows = organizationBreakdownCsvRows(results({ total: 50, unattributed: 10 }));
+    expect(rows.filter((row) => row[6] === 'unattributed')).toEqual([
+      [
+        '',
+        'page.views',
+        'Page views',
+        'count',
+        null,
+        10,
+        'unattributed',
+        null,
+        'Not attributed to a location',
+      ],
+    ]);
+    expect(organizationBreakdownCsvRows(results({})).some((row) => row[6] === 'unattributed')).toBe(
+      false,
+    );
+  });
+
+  it('is empty when the range had no location, as the page shows no table', () => {
+    expect(organizationBreakdownCsvRows({ ...results({}), locations: [] })).toEqual([]);
+  });
+
+  it('always adds up: the location rows and the unattributed row sum to the total row', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 10_000 }),
+        fc.integer({ min: 0, max: 10_000 }),
+        fc.integer({ min: -500, max: 500 }),
+        (a, b, rest) => {
+          const rows = organizationBreakdownCsvRows(
+            results({
+              total: a + b + rest,
+              byLocation: [
+                { businessId: A, value: a },
+                { businessId: B, value: b },
+              ],
+              unattributed: rest,
+            }),
+          );
+          const sumOf = (kinds: readonly string[]): number =>
+            rows.reduce((sum, row) => (kinds.includes(row[6]) ? sum + row[5] : sum), 0);
+          expect(sumOf(['location', 'unattributed'])).toBe(sumOf(['total']));
+        },
+      ),
+    );
   });
 });

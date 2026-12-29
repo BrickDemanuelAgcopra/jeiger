@@ -162,6 +162,23 @@
       }
     }
   },
+  "/api/v1/admin/ads/campaigns/{campaignId}/location-budgets": {
+    "get": {
+      "operationId": "AdminAdContractsController_locationBudgets_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/campaigns/{campaignId}/quality": {
     "put": {
       "operationId": "AdminAdsController_quality_v1",
@@ -3105,6 +3122,24 @@
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/click-outs": {
+    "get": {
+      "operationId": "AdminClickOutsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -6557,6 +6592,42 @@
       }
     }
   },
+  "/api/v1/admin/ordering-referrals": {
+    "get": {
+      "operationId": "AdminOrderingReferralsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ordering-referrals/orders": {
+    "get": {
+      "operationId": "AdminOrderingReferralsController_orders_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ordering-statements": {
     "get": {
       "operationId": "AdminOrderingStatementsController_list_v1",
@@ -9705,6 +9776,23 @@
       }
     }
   },
+  "/api/v1/admin/vouchers": {
+    "get": {
+      "operationId": "AdminVouchersController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:view?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/vouchers/{voucherId}/payouts": {
     "post": {
       "operationId": "AdminVouchersController_retryPayouts_v1",
@@ -9735,6 +9823,27 @@
       "requestBody": null,
       "responses": {
         "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/vouchers/refund-requests/{requestId}/decision": {
+    "post": {
+      "operationId": "AdminVouchersController_decideRefundRequest_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:requestId!:string"
+      ],
+      "requestBody": "application/json:VoucherRefundDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
@@ -11757,6 +11866,22 @@
       "responses": {
         "204": "empty",
         "400": "application/json:ErrorResponseDto"
+      }
+    },
+    "get": {
+      "operationId": "ClickOutsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -13880,6 +14005,42 @@
       "requestBody": null,
       "responses": {
         "204": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ordering/orders": {
+    "get": {
+      "operationId": "OrderingReferralsController_orders_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/ordering/referrals": {
+    "get": {
+      "operationId": "OrderingReferralsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:limit?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -17097,7 +17258,8 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
-        "404": "application/json:ErrorResponseDto"
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -26624,6 +26786,38 @@
         "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/vouchers/{voucherId}/refund-request": {
+    "post": {
+      "operationId": "VouchersController_requestRefund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:voucherId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "201": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/vouchers/standing": {
+    "get": {
+      "operationId": "VouchersController_standing_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
       }
     }
   },

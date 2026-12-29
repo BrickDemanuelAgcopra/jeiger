@@ -22,6 +22,18 @@
  *   the money goes back; a refund that did not go through is retried with the
  *   same key.
  *
+ * - **Hold.** A card dispute on a voucher's charge holds it (`vouchers.hold`,
+ *   the gift rule of PRD §12 q467): no code, no redemption, no refund and no
+ *   payout retry while the bank decides. Won, the hold is lifted; lost, it
+ *   stays (`charged_back`). The hold is a column beside `status` and is never
+ *   a status: the phone app already installed reads `status` against the list
+ *   it was built with. A held voucher is refused with `not_active`, a reason
+ *   every client already words.
+ * - **A buyer's ask.** A buyer may ask for the refund of what is unspent of
+ *   the paid value, inside `voucher.rules.refundRequestDays` (absent: closed).
+ *   Asking refunds nothing: an administrator approves it — which is the
+ *   ordinary `refund` — or declines it with a reason (PRD §12 q1522).
+ *
  * A code is a random value, stored only as its hash, shown to the buyer on
  * request and rotated each time it is shown (the gift rule).
  */
@@ -33,13 +45,19 @@ import {
   splitVoucherRedemption,
   voucherBalance,
   voucherOfferOnSale,
+  voucherRefundAskVerdict,
   voucherRefundableMinor,
+  type AdminVoucher,
+  type AdminVoucherView,
   type Voucher,
   type VoucherAtCounter,
+  type VoucherHold,
   type VoucherOnSale,
   type VoucherPurchase,
   type VoucherRedemption,
+  type VoucherRefundRequest,
   type VoucherRefusal,
+  type VoucherStanding,
 } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
@@ -48,7 +66,7 @@ import { hashRedeemCode, mintRedeemCode } from '../gifts/gift.service.js';
 import { VoucherBillingError, VoucherBillingService } from './voucher-billing.service.js';
 import { VoucherOfferService, toOffer } from './voucher-offer.service.js';
 import { VoucherOfferStore, type VoucherOfferRow } from './voucher-offer.store.js';
-import { VoucherStore, type VoucherRow } from './voucher.store.js';
+import { VoucherStore, type RefundRequestRow, type VoucherRow } from './voucher.store.js';
 
 export class VoucherRefusedError extends Error {
   constructor(
@@ -75,7 +93,12 @@ const MESSAGES: Readonly<Record<VoucherRefusal, string>> = {
   over_balance: 'That is more than the voucher has left.',
   nothing_to_refund: 'There is nothing on that voucher to refund.',
   refund_failed: 'The refund could not be made. It can be tried again.',
+  refund_not_open: 'A refund cannot be asked for on that voucher here.',
+  refund_request_decided: 'That request has already been answered.',
 };
+
+/** The most sold vouchers one admin view lists. */
+const ADMIN_LIST_LIMIT = 100;
 
 const refused = (reason: VoucherRefusal): VoucherRefusedError =>
   new VoucherRefusedError(reason, MESSAGES[reason]);
@@ -198,7 +221,8 @@ export class VoucherService {
     await this.store.transaction(async (manager) => {
       const row = await this.store.findForUpdate(manager, voucherId);
       if (row === null || row.buyerUserId !== buyerUserId) throw refused('not_found');
-      if (row.status !== 'active') throw refused('not_active');
+      // Held while its charge is disputed, or for good once the charge was lost.
+      if (row.status !== 'active' || holdOf(row) !== null) throw refused('not_active');
       if (voucherBalance(valueOf(row), now).redeemableMinor === 0) throw refused('nothing_left');
       await this.store.setCodeHash(manager, voucherId, hashRedeemCode(code));
     });
@@ -215,6 +239,8 @@ export class VoucherService {
         ? null
         : await this.store.findByCode(null, businessId, hashRedeemCode(canonical));
     if (row === null) throw refused('not_found');
+    // A hold empties the code, so this is a hold that raced the read: say what redeeming would.
+    if (holdOf(row) !== null) throw refused('not_active');
     return atCounter(row, now);
   }
 
@@ -233,6 +259,8 @@ export class VoucherService {
       // A code for another business finds nothing: the same answer as no such code.
       const row = await this.store.findByCode(manager, businessId, hash);
       if (row === null) return 'not_found' as const;
+      // Nothing is handed over for a charge the bank may take back, or has.
+      if (holdOf(row) !== null) return 'not_active' as const;
       const split = splitVoucherRedemption(
         {
           ...valueOf(row),
@@ -285,6 +313,8 @@ export class VoucherService {
   async retryPayouts(voucherId: string): Promise<number> {
     const row = await this.store.find(voucherId);
     if (row === null) throw refused('not_found');
+    // No transfer while the charge is disputed or lost: it would only have to be taken back (q467).
+    if (holdOf(row) !== null) return 0;
     let paid = 0;
     for (const redemption of await this.store.unpaidRedemptions(voucherId)) {
       // Sequential: each is its own transfer, and a provider that is down fails the first.
@@ -313,16 +343,30 @@ export class VoucherService {
    * after. Called again on a voucher already closed whose refund did not go
    * through, it retries that refund and decides nothing new.
    */
-  async refund(voucherId: string, adminId: string, now = new Date()): Promise<Voucher> {
+  async refund(
+    voucherId: string,
+    adminId: string,
+    now = new Date(),
+    /** Set when this refund answers a buyer's ask: the ask must still be open under the lock. */
+    forRequestId?: string,
+  ): Promise<Voucher> {
     const decided = await this.store.transaction(async (manager) => {
       const row = await this.store.findForUpdate(manager, voucherId);
       if (row === null) return 'not_found' as const;
+      // The bank holds a disputed charge's money, or has kept it: refunding would pay it twice.
+      if (holdOf(row) !== null) return 'nothing_to_refund' as const;
+      if (forRequestId !== undefined) {
+        const open = await this.store.openRefundRequest(manager, voucherId);
+        if (open?.id !== forRequestId) return 'refund_request_decided' as const;
+      }
       if (row.status === 'refunded' && row.refundTransactionId === null) {
         return { row, amount: Number(row.refundedMinor) };
       }
       const amount = voucherRefundableMinor({ ...valueOf(row), status: row.status });
       if (amount === 0) return 'nothing_to_refund' as const;
       await this.store.applyRefund(manager, voucherId, amount);
+      // A buyer's ask waiting on this voucher is answered by the refund itself.
+      await this.store.decideRefundRequests(manager, voucherId, 'approved', adminId, null);
       await this.audit.record(
         {
           actorId: adminId,
@@ -361,7 +405,163 @@ export class VoucherService {
     return toVoucher(after, now);
   }
 
+  /** Sold vouchers for the console: asks waiting, money owed, held, or the newest. Names nobody. */
+  async adminList(view: AdminVoucherView): Promise<AdminVoucher[]> {
+    const rows = await this.store.adminList(view, ADMIN_LIST_LIMIT);
+    const asks = await this.latestAsks(rows.map((row) => row.id));
+    return rows.map((row) => toAdminVoucher(row, row.unpaidRedemptions, asks.get(row.id) ?? null));
+  }
+
+  /**
+   * Answer a buyer's ask. Approving **is** the refund: the voucher is closed,
+   * the ask marked approved in the same transaction, and the money goes back
+   * after. Declining needs the reason the buyer reads, and moves no money.
+   */
+  async decideRefundRequest(
+    requestId: string,
+    decision: { readonly approve: boolean; readonly note?: string | undefined },
+    adminId: string,
+    now = new Date(),
+  ): Promise<AdminVoucher> {
+    const seen = await this.store.findRefundRequest(requestId);
+    if (seen === null) throw refused('not_found');
+    if (seen.status !== 'open') throw refused('refund_request_decided');
+
+    if (decision.approve) {
+      await this.refund(seen.voucherId, adminId, now, requestId);
+    } else {
+      const done = await this.store.transaction(async (manager) => {
+        // The voucher's lock first, as everywhere else, then the ask.
+        await this.store.findForUpdate(manager, seen.voucherId);
+        const request = await this.store.findRefundRequestForUpdate(manager, requestId);
+        if (request?.status !== 'open') return 'refund_request_decided' as const;
+        await this.store.decideRefundRequests(
+          manager,
+          seen.voucherId,
+          'declined',
+          adminId,
+          decision.note ?? null,
+        );
+        await this.audit.record(
+          {
+            actorId: adminId,
+            action: 'voucher.refund_request.decline',
+            entityType: 'voucher',
+            entityId: seen.voucherId,
+            before: { requestId, status: 'open' },
+            after: { requestId, status: 'declined', note: decision.note ?? null },
+          },
+          manager,
+        );
+        return 'ok' as const;
+      });
+      if (done !== 'ok') throw refused(done);
+    }
+    return this.adminView(seen.voucherId);
+  }
+
+  /* ----------------------------------------------------- the buyer's ask */
+
+  /**
+   * What `Voucher` does not say about each of a buyer's vouchers: its hold,
+   * its newest refund ask, and whether one may be made now.
+   */
+  async standing(buyerUserId: string, now = new Date()): Promise<VoucherStanding[]> {
+    const [rules, rows] = await Promise.all([
+      this.offerService.rules(),
+      this.store.listForBuyer(buyerUserId),
+    ]);
+    const asks = await this.latestAsks(rows.map((row) => row.id));
+    return rows.map((row) => toStanding(row, asks.get(row.id) ?? null, rules, now));
+  }
+
+  /**
+   * Ask for the refund of what is unspent of the paid value. Nothing is
+   * refunded here: an administrator answers. Asking again while one ask waits
+   * answers that ask.
+   */
+  async requestRefund(
+    voucherId: string,
+    buyerUserId: string,
+    now = new Date(),
+  ): Promise<VoucherStanding> {
+    await this.ownedBy(voucherId, buyerUserId);
+    const rules = await this.offerService.rules();
+    const verdict = await this.store.transaction(async (manager) => {
+      const row = await this.store.findForUpdate(manager, voucherId);
+      if (row === null || row.buyerUserId !== buyerUserId) return 'not_found' as const;
+      const open = await this.store.openRefundRequest(manager, voucherId);
+      const asked = voucherRefundAskVerdict(askOf(row, open !== null), rules, now);
+      if (asked === 'ok') {
+        await this.store.insertRefundRequest(
+          manager,
+          voucherId,
+          voucherRefundableMinor({ ...valueOf(row), status: row.status }),
+        );
+      }
+      return asked;
+    });
+    // Refusals are raised after the transaction, so nothing is rolled back by them.
+    if (verdict === 'not_found') throw refused('not_found');
+    if (verdict === 'closed' || verdict === 'too_late') throw refused('refund_not_open');
+    if (verdict !== 'ok' && verdict !== 'already_asked') throw refused('nothing_to_refund');
+    const after = await this.store.find(voucherId);
+    if (after === null) throw refused('not_found');
+    const asks = await this.latestAsks([voucherId]);
+    return toStanding(after, asks.get(voucherId) ?? null, rules, now);
+  }
+
+  /* ------------------------------------------------------------ disputes */
+
+  /**
+   * A card dispute opened on a voucher's charge: the voucher is held, so
+   * nothing more is handed over, refunded or paid out for money the bank has
+   * taken back and may keep. Whatever was redeemed before stays redeemed.
+   */
+  async disputeOpened(transactionId: string, disputeId: string): Promise<void> {
+    const held = await this.store.transaction(async (manager) => {
+      const row = await this.store.findByTransactionForUpdate(manager, transactionId);
+      // `charged_back` is final: webhooks are not ordered, and a late `created` must not reopen it.
+      if (row === null || holdOf(row) !== null) return null;
+      await this.store.setHold(manager, row.id, 'dispute', disputeId);
+      return row;
+    });
+    if (held !== null) {
+      this.logger.warn(`voucher ${held.id}: held while dispute ${disputeId} on its charge is open`);
+    }
+  }
+
+  /** The dispute closed: won lifts the hold, lost keeps the voucher held for good. */
+  async disputeClosed(transactionId: string, won: boolean): Promise<void> {
+    await this.store.transaction(async (manager) => {
+      const row = await this.store.findByTransactionForUpdate(manager, transactionId);
+      if (row === null) return;
+      const hold = holdOf(row);
+      if (won) {
+        if (hold === 'dispute') await this.store.setHold(manager, row.id, null, null);
+        return;
+      }
+      // A `closed` that beat its `created` finds no hold yet, and sets the final one.
+      if (hold !== 'charged_back') await this.store.setHold(manager, row.id, 'charged_back', null);
+    });
+  }
+
   /* -------------------------------------------------------------- inside */
+
+  private async latestAsks(voucherIds: readonly string[]): Promise<Map<string, RefundRequestRow>> {
+    const rows = await this.store.latestRefundRequests(voucherIds);
+    return new Map(rows.map((row) => [row.voucherId, row]));
+  }
+
+  private async adminView(voucherId: string): Promise<AdminVoucher> {
+    const row = await this.store.find(voucherId);
+    if (row === null) throw refused('not_found');
+    const [unpaid, asks] = await Promise.all([
+      this.store.countUnpaidRedemptions(voucherId),
+      this.latestAsks([voucherId]),
+    ]);
+    return toAdminVoucher(row, unpaid, asks.get(voucherId) ?? null);
+  }
 
   private notOnSale(offer: VoucherOfferRow | null): VoucherRefusedError {
     if (offer === null) return refused('not_found');
@@ -436,6 +636,80 @@ function valueOf(row: VoucherRow) {
     redeemedMinor: Number(row.redeemedMinor),
     refundedMinor: Number(row.refundedMinor),
     promoEndsAt: row.promoEndsAt === null ? null : new Date(row.promoEndsAt),
+  };
+}
+
+/** A row's hold. A row read before the column existed, or built without it, is not held. */
+function holdOf(row: Pick<VoucherRow, 'hold'>): VoucherHold | null {
+  return row.hold ?? null;
+}
+
+function askOf(row: VoucherRow, asked: boolean) {
+  return {
+    ...valueOf(row),
+    status: row.status,
+    hold: holdOf(row),
+    createdAt: new Date(row.createdAt),
+    asked,
+  };
+}
+
+function toRefundRequest(row: RefundRequestRow): VoucherRefundRequest {
+  return {
+    id: row.id,
+    status: row.status,
+    amountMinor: Number(row.amountMinor),
+    decisionNote: row.decisionNote,
+    createdAt: new Date(row.createdAt).toISOString(),
+    decidedAt: row.decidedAt === null ? null : new Date(row.decidedAt).toISOString(),
+  };
+}
+
+/** What a refund would give back now: nothing while the voucher is held. */
+function refundableOf(row: VoucherRow): number {
+  return holdOf(row) === null ? voucherRefundableMinor({ ...valueOf(row), status: row.status }) : 0;
+}
+
+function toStanding(
+  row: VoucherRow,
+  ask: RefundRequestRow | null,
+  rules: Parameters<typeof voucherRefundAskVerdict>[1],
+  now: Date,
+): VoucherStanding {
+  return {
+    voucherId: row.id,
+    hold: holdOf(row),
+    refundRequest: ask === null ? null : toRefundRequest(ask),
+    mayAskRefund: voucherRefundAskVerdict(askOf(row, ask?.status === 'open'), rules, now) === 'ok',
+    refundableMinor: refundableOf(row),
+  };
+}
+
+function toAdminVoucher(
+  row: VoucherRow,
+  unpaidRedemptions: number,
+  ask: RefundRequestRow | null,
+): AdminVoucher {
+  const value = valueOf(row);
+  const hold = holdOf(row);
+  return {
+    id: row.id,
+    businessId: row.businessId,
+    kind: row.kind,
+    title: row.title,
+    currency: row.currency,
+    paidMinor: value.paidMinor,
+    faceMinor: value.faceMinor,
+    redeemedMinor: value.redeemedMinor,
+    refundedMinor: value.refundedMinor,
+    status: row.status,
+    hold,
+    refundableMinor: refundableOf(row),
+    refundOwed: hold === null && row.status === 'refunded' && row.refundTransactionId === null,
+    unpaidRedemptions,
+    // Only an ask still waiting is the console's business.
+    refundRequest: ask?.status === 'open' ? toRefundRequest(ask) : null,
+    createdAt: new Date(row.createdAt).toISOString(),
   };
 }
 

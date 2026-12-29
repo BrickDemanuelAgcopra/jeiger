@@ -14,6 +14,8 @@
  */
 
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { analyticsDaysBetween, analyticsRangeOf, analyticsRangePresetOf } from '@jeiger/contracts';
@@ -24,6 +26,7 @@ import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { analyticsExportHref } from '@/lib/analytics-view';
 import { can } from '@/lib/membership';
+import { REFERRALS_SECTION } from '@/lib/referral-lists';
 import { businessPath } from '@/lib/routes';
 import { businessAnalytics, clickOutSummary } from '@/lib/server/analytics';
 import { membership } from '@/lib/server/memberships';
@@ -90,6 +93,16 @@ export default async function BusinessAnalyticsPage({
             ))}
           </dl>
         )}
+        {/* TASK-339 · the rows behind the counts, and the orders providers reported. */}
+        <p className="pt-3 text-sm">
+          <Link
+            className="text-link underline underline-offset-2"
+            href={businessPath(businessId, REFERRALS_SECTION) as Route}
+            data-testid="referral-lists-link"
+          >
+            {t('referrals.link')}
+          </Link>
+        </p>
       </Panel>
       <AnalyticsExportPanel
         href={analyticsExportHref('business', businessId, range)}

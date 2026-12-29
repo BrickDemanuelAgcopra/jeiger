@@ -6,7 +6,9 @@
  * claim, the unique schedule, "only a pending row moves") runs against
  * PostgreSQL in `inbox-automation.integration.test.ts`. Here the store is a small fake
  * that keeps the same promises, and what is under test is the order of
- * things: record, stop, claim, then write — and never write twice.
+ * things: record, stop, claim, then write — and never write twice. A line
+ * that was written is announced to the customer once, and a booking heard
+ * from another module's event stops what was waiting.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -41,9 +43,17 @@ interface Activity {
   businessId: string;
   customerLastAt: Date | null;
   businessLastAt: Date | null;
+  customerBookedAt: Date | null;
   optedOutAt: Date | null;
   instantSentAt: Date | null;
   awaySentAt: Date | null;
+}
+
+interface Notice {
+  templateKey: string;
+  recipients: { userId: string }[];
+  variables: Record<string, unknown>;
+  idempotencyKey: string;
 }
 
 interface FollowUp {
@@ -64,9 +74,16 @@ function build(
     settings?: Partial<InboxAutomationWrite>;
     status?: string | null;
     bodies?: Record<string, string>;
+    /** The customer muted the thread until then. */
+    mutedUntil?: Date | null;
+    /** The thread cannot be written into: `appendSystem` throws. */
+    unwritable?: boolean;
+    /** The notification queue is down: `trigger` throws. */
+    queueDown?: boolean;
   } = {},
 ) {
   const lines: string[] = [];
+  const notices: Notice[] = [];
   const state = {
     settings: { ...EMPTY_INBOX_AUTOMATION, ...options.settings } as InboxAutomationWrite,
     activity: new Map<string, Activity>(),
@@ -111,6 +128,7 @@ function build(
         businessId: input.businessId,
         customerLastAt: null,
         businessLastAt: null,
+        customerBookedAt: null,
         optedOutAt: null,
         instantSentAt: null,
         awaySentAt: null,
@@ -120,6 +138,15 @@ function build(
       if (input.optOut) next.optedOutAt ??= input.at;
       state.activity.set(input.conversationId, next);
       return snapshot;
+    },
+    recordBooking: async (ids: readonly string[], at: Date) => {
+      for (const id of ids) {
+        const row = state.activity.get(id);
+        if (row === undefined) continue;
+        if (row.customerBookedAt === null || row.customerBookedAt.getTime() < at.getTime()) {
+          row.customerBookedAt = at;
+        }
+      }
     },
     activityOf: async (id: string) => state.activity.get(id) ?? null,
     claimLine: async (id: string, line: 'instant' | 'away', at: Date, notSince: Date | null) => {
@@ -192,15 +219,35 @@ function build(
               createdAt: T0,
             }
           : null,
+      businessThreadIdsOf: async (businessId: string, customerId: string) =>
+        businessId === BUSINESS && customerId === CUSTOMER ? [THREAD] : [],
+      activeParticipantsOf: async () => [
+        { userId: CUSTOMER, role: 'member', mutedUntil: options.mutedUntil ?? null },
+        { userId: STAFF, role: 'business', mutedUntil: null },
+      ],
     } as never,
-    { appendSystem: async (_id: string, body: string) => void lines.push(body) } as never,
+    {
+      appendSystem: async (_id: string, body: string) => {
+        if (options.unwritable === true) throw new Error('cassandra is down');
+        lines.push(body);
+      },
+    } as never,
     {
       page: async () => Object.entries(options.bodies ?? {}).map(([id, body]) => ({ id, body })),
+    } as never,
+    {
+      trigger: async (notice: Notice) => {
+        if (options.queueDown === true) throw new Error('redis is down');
+        // The queue's promise, kept: one idempotency key enqueues once.
+        if (!notices.some((entry) => entry.idempotencyKey === notice.idempotencyKey)) {
+          notices.push(notice);
+        }
+      },
     } as never,
   );
   const from = (senderId: string, at: Date, messageId = `m-${String(at.getTime())}`) =>
     service.onMessage({ conversationId: THREAD, messageId, senderId, at });
-  return { service, state, lines, from };
+  return { service, state, lines, notices, from };
 }
 
 const INSTANT = { instantReply: { enabled: true, body: 'Thanks — we will reply shortly.' } };
@@ -368,6 +415,122 @@ describe('a follow-up sequence', () => {
   });
 });
 
+const booked = (h: ReturnType<typeof build>, at: Date, userId = CUSTOMER) =>
+  h.service.onBooking({ businessId: BUSINESS, userId, at });
+
+describe('a booking', () => {
+  it('stops the follow-ups that were waiting, and says why', async () => {
+    const h = build({ settings: SEQUENCE });
+    await h.from(STAFF, T0);
+    expect(await booked(h, hours(3))).toBe('recorded');
+    expect(h.state.followUps.map((row) => [row.status, row.stopReason])).toEqual([
+      ['stopped', 'customer_booked'],
+      ['stopped', 'customer_booked'],
+    ]);
+    expect(await h.service.sweep(hours(100))).toEqual({ sent: 0, stopped: 0 });
+    expect(h.lines).toEqual([]);
+  });
+
+  it('is judged again when a line is due, from what the thread remembers', async () => {
+    const h = build({ settings: SEQUENCE });
+    await h.from(STAFF, T0);
+    // The booking was recorded, but the rows were not stopped (a crash between the two).
+    const activity = h.state.activity.get(THREAD);
+    if (activity !== undefined) activity.customerBookedAt = hours(3);
+    expect(await h.service.sweep(hours(25))).toEqual({ sent: 0, stopped: 1 });
+    expect(h.state.followUps[0]?.stopReason).toBe('customer_booked');
+    expect(h.lines).toEqual([]);
+  });
+
+  it('does not stop a sequence the business began after it', async () => {
+    const h = build({ settings: SEQUENCE });
+    await h.from(STAFF, T0);
+    await booked(h, hours(3));
+    await h.from(STAFF, hours(10));
+    // The same booking heard again, late.
+    await booked(h, hours(3));
+    expect(await h.service.sweep(hours(35))).toEqual({ sent: 1, stopped: 0 });
+    expect(h.lines).toEqual(['Automatic follow-up: Still interested?']);
+  });
+
+  it('is nobody’s when a team member made it, or the person has no thread here', async () => {
+    const h = build({ settings: SEQUENCE });
+    await h.from(STAFF, T0);
+    // The venue's own "accepted" names whoever pressed it.
+    expect(await booked(h, hours(3), STAFF)).toBe('ignored');
+    expect(await booked(h, hours(3), '99999999-9999-4999-8999-999999999999')).toBe('ignored');
+    expect(h.state.followUps.every((row) => row.status === 'pending')).toBe(true);
+    expect(h.state.activity.get(THREAD)?.customerBookedAt).toBeNull();
+  });
+});
+
+describe('the notice to the customer', () => {
+  it('follows each automatic line, to the customer alone, with ids and never the words', async () => {
+    const h = build({ settings: { ...INSTANT, ...SEQUENCE } });
+    await h.from(CUSTOMER, T0);
+    await h.from(STAFF, hours(1));
+    await h.service.sweep(hours(26));
+
+    expect(h.lines).toHaveLength(2);
+    expect(h.notices).toEqual([
+      {
+        templateKey: 'business.automatic_reply',
+        recipients: [{ userId: CUSTOMER }],
+        variables: { businessId: BUSINESS, conversationId: THREAD, line: 'instant' },
+        idempotencyKey: `inbox-automatic:instant:${THREAD}`,
+      },
+      {
+        templateKey: 'business.automatic_reply',
+        recipients: [{ userId: CUSTOMER }],
+        variables: { businessId: BUSINESS, conversationId: THREAD, line: 'follow_up' },
+        idempotencyKey: 'inbox-automatic:follow-up:fu-1',
+      },
+    ]);
+    expect(JSON.stringify(h.notices)).not.toContain('Still interested?');
+  });
+
+  it('is sent once however often the message or the sweep is delivered', async () => {
+    const h = build({
+      settings: { ...SEQUENCE, away: { enabled: true, body: 'Back Monday.', until: null } },
+    });
+    await h.from(CUSTOMER, T0);
+    await h.from(CUSTOMER, T0);
+    await h.from(STAFF, hours(1));
+    await h.service.sweep(hours(26));
+    await h.service.sweep(hours(26));
+    expect(h.notices.map((notice) => notice.variables['line'])).toEqual(['away', 'follow_up']);
+    expect(h.notices[0]?.idempotencyKey).toBe(
+      `inbox-automatic:away:${THREAD}:${String(T0.getTime())}`,
+    );
+  });
+
+  it('is not sent to somebody who muted the thread, until the mute has passed', async () => {
+    const muted = build({ settings: INSTANT, mutedUntil: new Date(Date.now() + 3_600_000) });
+    await muted.from(CUSTOMER, T0);
+    expect(muted.lines).toHaveLength(1);
+    expect(muted.notices).toEqual([]);
+
+    const lapsed = build({ settings: INSTANT, mutedUntil: new Date(Date.now() - 3_600_000) });
+    await lapsed.from(CUSTOMER, T0);
+    expect(lapsed.notices).toHaveLength(1);
+  });
+
+  it('is not sent for a line that could not be written', async () => {
+    const h = build({ settings: INSTANT, unwritable: true });
+    expect(await h.from(CUSTOMER, T0)).toBe('customer');
+    expect(h.lines).toEqual([]);
+    expect(h.notices).toEqual([]);
+  });
+
+  it('never fails the line when the notice cannot be enqueued', async () => {
+    const h = build({ settings: { ...INSTANT, ...SEQUENCE }, queueDown: true });
+    expect(await h.from(CUSTOMER, T0)).toBe('customer');
+    await h.from(STAFF, hours(1));
+    expect(await h.service.sweep(hours(26))).toEqual({ sent: 1, stopped: 0 });
+    expect(h.lines).toHaveLength(2);
+  });
+});
+
 describe('settings and saved replies', () => {
   it('saves what passes the limits, and names each box that does not', async () => {
     const h = build();
@@ -445,6 +608,71 @@ describe('the listener', () => {
       'ignored',
     );
     expect(h.lines).toHaveLength(1);
+  });
+
+  it('hears a booking from each of the three events, and nothing else in them', async () => {
+    const h = build({ settings: SEQUENCE });
+    const listener = new InboxAutomationListener(h.service);
+    const at = hours(3).toISOString();
+    const heard = (
+      name: Parameters<InboxAutomationListener['booked']>[0],
+      payload: Record<string, unknown>,
+      actor: Record<string, unknown> = { type: 'system' },
+    ) => listener.booked(name, { id: 'evt', occurredAt: at, actor, payload } as never);
+    const who = { businessId: BUSINESS, userId: CUSTOMER };
+
+    await h.from(STAFF, T0);
+    expect(await heard('reservation.updated', { ...who, change: 'held' })).toBe('ignored');
+    expect(await heard('service_appointment.updated', { ...who, status: 'declined' })).toBe(
+      'ignored',
+    );
+    expect(
+      await heard(
+        'venue.booking.updated',
+        { businessId: BUSINESS, status: 'accepted' },
+        { type: 'user', id: STAFF },
+      ),
+    ).toBe('ignored');
+    expect(h.state.followUps.every((row) => row.status === 'pending')).toBe(true);
+
+    expect(await heard('reservation.updated', { ...who, change: 'confirmed' })).toBe('recorded');
+    expect(h.state.followUps.every((row) => row.stopReason === 'customer_booked')).toBe(true);
+
+    await h.from(STAFF, hours(4));
+    expect(
+      await listener.booked('venue.booking.updated', {
+        id: 'evt',
+        occurredAt: hours(5).toISOString(),
+        actor: { type: 'user', id: CUSTOMER },
+        payload: { businessId: BUSINESS, status: 'requested' },
+      } as never),
+    ).toBe('recorded');
+    await h.from(STAFF, hours(6));
+    expect(
+      await listener.booked('service_appointment.updated', {
+        id: 'evt',
+        occurredAt: hours(7).toISOString(),
+        actor: { type: 'user', id: CUSTOMER },
+        payload: { ...who, status: 'requested' },
+      } as never),
+    ).toBe('recorded');
+    expect(h.state.followUps.filter((row) => row.status === 'pending')).toEqual([]);
+  });
+
+  it('fails a booking event it could not record, so the bus delivers it again', async () => {
+    const listener = new InboxAutomationListener({
+      onBooking: async () => {
+        throw new Error('postgres is down');
+      },
+    } as never);
+    await expect(
+      listener.booked('reservation.updated', {
+        id: 'evt',
+        occurredAt: T0.toISOString(),
+        actor: { type: 'system' },
+        payload: { businessId: BUSINESS, userId: CUSTOMER, change: 'confirmed' },
+      } as never),
+    ).rejects.toThrow('postgres is down');
   });
 
   it('does not fail the event when the automation cannot be worked out', async () => {

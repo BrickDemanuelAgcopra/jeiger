@@ -508,6 +508,23 @@ const businessTemplates = [
     transactional: false,
     placeholder: false,
   }),
+  /*
+   * TASK-332 · `INB-2` (PRD §12 q1520, "go by inbox, email and push"). To the
+   * customer, when a business's inbox automation writes a line into their
+   * thread. No `inbox` channel: the line is already in the thread, and an
+   * inbox item beside it would be the same news twice. No SMS (q1340). Sent
+   * with `businessId`, `conversationId` and `line` (`instant`, `away` or
+   * `follow_up`); never the words, for `business.message`'s reason.
+   */
+  define({
+    key: 'business.automatic_reply',
+    category: 'business',
+    description:
+      'A business’s inbox automation wrote an automatic reply, away message or follow-up into the customer’s thread.',
+    source: 'PRD INB-2, §12 q1520; TASK-332',
+    channels: ['email', 'push'],
+    ...pending,
+  }),
   /* TASK-309 · `BIZ-14`: what a business's own members hear, never the guest. */
   define({
     key: 'business.gift_purchased',

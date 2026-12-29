@@ -4797,7 +4797,7 @@ const restaurantKeys = [
     scope: 'region',
     source: 'PRD PAY-4; §12 q1517; TASK-338',
     description:
-      'The limits on merchant vouchers (deals and gift certificates): the most one may be worth, the largest discount, and how soon and how late a deal’s promotional value may end. Unset, vouchers are closed.',
+      'The limits on merchant vouchers (deals and gift certificates): the most one may be worth, the largest discount, and how soon and how late a deal’s promotional value may end. `refundRequestDays` is for how many days after buying a buyer may ask for a refund of unspent paid value, which an administrator then decides; without it buyers cannot ask. Unset, vouchers are closed.',
   }),
   define({
     key: 'inbox.reply_draft_prompt_key',

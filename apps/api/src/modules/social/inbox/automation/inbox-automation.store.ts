@@ -26,6 +26,8 @@ export interface ThreadActivityRow {
   readonly businessId: string;
   readonly customerLastAt: Date | null;
   readonly businessLastAt: Date | null;
+  /** The customer's newest booking with the business that an event told the inbox of. */
+  readonly customerBookedAt: Date | null;
   readonly optedOutAt: Date | null;
   readonly instantSentAt: Date | null;
   readonly awaySentAt: Date | null;
@@ -46,6 +48,7 @@ const ACTIVITY = `
   business_id      AS "businessId",
   customer_last_at AS "customerLastAt",
   business_last_at AS "businessLastAt",
+  customer_booked_at AS "customerBookedAt",
   opted_out_at     AS "optedOutAt",
   instant_sent_at  AS "instantSentAt",
   away_sent_at     AS "awaySentAt"`;
@@ -186,6 +189,23 @@ export class InboxAutomationStore {
     return before === undefined || before.conversationId === null
       ? null
       : (before as ThreadActivityRow);
+  }
+
+  /**
+   * Record that the customer of these threads booked with the business
+   * (TASK-332). Only a thread the automation already knows has a row to stamp,
+   * and only such a thread can have a follow-up waiting. `GREATEST` keeps a
+   * redelivered or late event from moving the clock backwards.
+   */
+  async recordBooking(conversationIds: readonly string[], at: Date): Promise<void> {
+    if (conversationIds.length === 0) return;
+    await this.dataSource.query(
+      `UPDATE inbox_thread_activity
+          SET customer_booked_at = GREATEST(customer_booked_at, $2::timestamptz),
+              updated_at = now()
+        WHERE conversation_id = ANY($1::uuid[])`,
+      [[...conversationIds], at],
+    );
   }
 
   async activityOf(conversationId: string): Promise<ThreadActivityRow | null> {

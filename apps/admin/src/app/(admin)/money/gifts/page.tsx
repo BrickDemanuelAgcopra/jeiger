@@ -22,19 +22,28 @@ import Link from 'next/link';
 import type { Route } from 'next';
 import { Badge, formatMoney } from '@jeiger/ui';
 import {
+  ADMIN_VOUCHER_VIEWS,
+  AdminVoucherViewSchema,
   GIFT_STATUSES,
   GiftStatusSchema,
   giftAwaitsRefund,
   type AdminGift,
+  type AdminVoucher,
+  type AdminVoucherView,
 } from '@jeiger/contracts';
 
 import { CsrfField } from '@/components/csrf-field';
 import { RefundGiftButton, RetryPayoutButton } from '@/components/money/gift-controls';
+import {
+  RefundVoucherButton,
+  RetryVoucherPayoutsButton,
+  VoucherRefundRequestDecision,
+} from '@/components/money/voucher-controls';
 import { VoucherOfferDecision } from '@/components/money/voucher-offer-decision';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import { can } from '@/lib/operator';
-import { adminGifts, voucherOffersInReview } from '@/lib/server/gifts';
+import { adminGifts, soldVouchers, voucherOffersInReview } from '@/lib/server/gifts';
 import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'Gifts' };
@@ -47,6 +56,21 @@ const GIFT_KEYS = [
   'gift.dispute_report_reason',
 ] as const;
 
+/** TASK-338 · the sold-voucher views, in the API's own vocabulary; the label is the console's. */
+const VOUCHER_VIEW_LABELS = {
+  refund_requests: 'refund requests',
+  money_owed: 'money owed',
+  held: 'held by a dispute',
+  recent: 'newest',
+} as const satisfies Record<AdminVoucherView, string>;
+
+const VOUCHER_VIEW_EMPTY = {
+  refund_requests: 'No buyer is waiting for an answer.',
+  money_owed: 'No transfer and no refund is waiting to go out.',
+  held: 'No voucher is held.',
+  recent: 'No voucher has been sold.',
+} as const satisfies Record<AdminVoucherView, string>;
+
 export default async function GiftsPage({
   searchParams,
 }: {
@@ -54,11 +78,15 @@ export default async function GiftsPage({
 }): Promise<React.JSX.Element> {
   const query = await searchParams;
   const status = GiftStatusSchema.safeParse(query['status']);
-  const [session, gifts, offers] = await Promise.all([
+  // A hand-edited address reads as the default view, never as an error.
+  const asked = AdminVoucherViewSchema.safeParse(query['vouchers']);
+  const voucherView: AdminVoucherView = asked.success ? asked.data : 'refund_requests';
+  const [session, gifts, offers, vouchers] = await Promise.all([
     currentSession(),
     adminGifts(status.success ? { status: status.data } : {}),
     // TASK-338 · merchant vouchers are sold on the gift plumbing; their review queue lives here.
     voucherOffersInReview(),
+    soldVouchers(voucherView),
   ]);
   const canRefund = session !== undefined && can(session, 'permission.refund.issue');
   const canRetry = session !== undefined && can(session, 'permission.finance.manage');
@@ -206,6 +234,84 @@ export default async function GiftsPage({
         </p>
       </Panel>
 
+      <Panel
+        title="Sold vouchers"
+        description="What buyers hold: a refund somebody asked for, a transfer or a refund that has not gone out, and vouchers held because their payment is disputed. The newest 100 of each; no buyer is named."
+      >
+        <nav aria-label="Sold vouchers to list" className="mb-3 flex flex-wrap gap-2 text-sm">
+          {ADMIN_VOUCHER_VIEWS.map((view) => (
+            <Link
+              key={view}
+              href={`/money/gifts?vouchers=${view}` as Route}
+              aria-current={view === voucherView ? 'page' : undefined}
+              className="text-link underline-offset-2 hover:underline aria-[current=page]:font-semibold"
+            >
+              {VOUCHER_VIEW_LABELS[view]}
+            </Link>
+          ))}
+        </nav>
+        {vouchers.ok ? (
+          <DataTable
+            caption="Sold vouchers, newest first: what it is, its status and any hold, what was paid and what it is worth, what was redeemed and refunded, what is owed, and the refund, payout or request control when you hold its permission."
+            empty={VOUCHER_VIEW_EMPTY[voucherView]}
+            columns={[
+              { key: 'voucher', header: 'Voucher' },
+              { key: 'status', header: 'Status' },
+              { key: 'paid', header: 'Paid', numeric: true },
+              { key: 'face', header: 'Worth', numeric: true },
+              { key: 'redeemed', header: 'Redeemed', numeric: true },
+              { key: 'refunded', header: 'Refunded', numeric: true },
+              { key: 'owed', header: 'Owed' },
+              { key: 'actions', header: 'Actions' },
+            ]}
+            rows={vouchers.data.map((voucher) => ({
+              key: voucher.id,
+              cells: {
+                voucher: (
+                  <span className="flex flex-col">
+                    <span>{voucher.title}</span>
+                    <span className="text-xs text-foreground-muted">
+                      {voucher.kind === 'deal' ? 'Deal' : 'Gift certificate'}
+                    </span>
+                  </span>
+                ),
+                status: (
+                  <span
+                    className="flex flex-wrap gap-1"
+                    data-testid={`voucher-state-${voucher.id}`}
+                  >
+                    <Badge mono size="sm">
+                      {voucher.status}
+                    </Badge>
+                    {voucher.hold === null ? null : (
+                      <Badge mono size="sm">
+                        {voucher.hold === 'dispute' ? 'held: dispute open' : 'held: dispute lost'}
+                      </Badge>
+                    )}
+                  </span>
+                ),
+                paid: formatMoney(voucher.paidMinor, voucher.currency),
+                face: formatMoney(voucher.faceMinor, voucher.currency),
+                redeemed: formatMoney(voucher.redeemedMinor, voucher.currency),
+                refunded: formatMoney(voucher.refundedMinor, voucher.currency),
+                owed: voucherOwed(voucher),
+                actions: voucherControls(voucher, canRefund, canRetry),
+              },
+            }))}
+          />
+        ) : (
+          <ReadNotice reason={vouchers.reason} />
+        )}
+        <p className="mt-3 text-sm text-foreground-muted">
+          A refund returns only the paid value not yet redeemed and closes the voucher; promotional
+          value is never money. A buyer may ask for one only while{' '}
+          <span className="font-mono">voucher.rules</span> states{' '}
+          <span className="font-mono">refundRequestDays</span>, and nothing is refunded until a
+          request is approved here. A held voucher cannot be redeemed, refunded or paid out: a
+          dispute that is won lifts the hold, and one that is lost keeps it.
+        </p>
+      </Panel>
+
       <Panel title="Rules" description="Edited in Central Settings, not here.">
         <p className="text-sm text-foreground-muted">
           Expiry, limits, the refund policy, breakage and the dispute reason are the config rows{' '}
@@ -244,6 +350,69 @@ function controls(gift: AdminGift, canRefund: boolean, canRetry: boolean): React
         <RetryPayoutButton
           giftId={gift.id}
           productName={gift.productName}
+          csrfField={<CsrfField />}
+        />
+      ) : null}
+    </span>
+  );
+}
+
+/** What has not gone out for a voucher, in words: a refund, transfers, both or neither. */
+function voucherOwed(voucher: AdminVoucher): string {
+  const owed: string[] = [];
+  if (voucher.refundOwed) owed.push('refund not issued');
+  if (voucher.unpaidRedemptions > 0) {
+    owed.push(
+      voucher.unpaidRedemptions === 1
+        ? '1 payout not sent'
+        : `${voucher.unpaidRedemptions} payouts not sent`,
+    );
+  }
+  return owed.length === 0 ? '—' : owed.join(', ');
+}
+
+/**
+ * The controls a voucher's state allows, for the permissions held. A held
+ * voucher draws none: the API refuses each of them while the bank decides.
+ */
+function voucherControls(
+  voucher: AdminVoucher,
+  canRefund: boolean,
+  canRetry: boolean,
+): React.ReactNode {
+  if (voucher.hold !== null) return <span className="text-foreground-subtle">—</span>;
+  const request = voucher.refundRequest;
+  const refundable = voucher.refundableMinor > 0 || voucher.refundOwed;
+  const retryable = voucher.unpaidRedemptions > 0;
+  const draws = (canRefund && (request !== null || refundable)) || (canRetry && retryable);
+  if (!draws) return <span className="text-foreground-subtle">—</span>;
+  const amount = formatMoney(
+    voucher.refundOwed ? voucher.refundedMinor : voucher.refundableMinor,
+    voucher.currency,
+  );
+  return (
+    <span className="flex flex-col gap-2">
+      {canRefund && request !== null ? (
+        <VoucherRefundRequestDecision
+          requestId={request.id}
+          title={voucher.title}
+          amount={amount}
+          csrfField={<CsrfField />}
+        />
+      ) : null}
+      {canRefund && request === null && refundable ? (
+        <RefundVoucherButton
+          voucherId={voucher.id}
+          title={voucher.title}
+          amount={amount}
+          retry={voucher.refundOwed}
+          csrfField={<CsrfField />}
+        />
+      ) : null}
+      {canRetry && retryable ? (
+        <RetryVoucherPayoutsButton
+          voucherId={voucher.id}
+          title={voucher.title}
           csrfField={<CsrfField />}
         />
       ) : null}

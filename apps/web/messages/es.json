@@ -1193,7 +1193,18 @@
       "refunded": "Se te reembolsaron {amount}.",
       "showCode": "Mostrar el código",
       "newCode": "Crear un código nuevo",
-      "codeIs": "Muestra esto en el mostrador:"
+      "codeIs": "Muestra esto en el mostrador:",
+      "hold": {
+        "dispute": "Este vale está retenido mientras el emisor de tu tarjeta revisa su pago. No se puede usar hasta que se decida.",
+        "charged_back": "El emisor de tu tarjeta revirtió el pago de este vale, así que ya no se puede usar."
+      },
+      "refund": {
+        "ask": "Pedir un reembolso de {amount}",
+        "askHint": "Solo se puede reembolsar el valor pagado que no has gastado. Revisamos cada solicitud; no se reembolsa nada hasta que se aprueba.",
+        "sent": "Tenemos tu solicitud de reembolso. Verás la respuesta aquí.",
+        "waiting": "Pediste un reembolso el {date}. La estamos revisando; puedes seguir usando el vale hasta que se apruebe.",
+        "declined": "Tu solicitud de reembolso fue rechazada."
+      }
     }
   },
   "events": {

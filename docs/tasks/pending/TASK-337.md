@@ -17,3 +17,13 @@ Part: Part K
 - Not yet checked: a signed-in browser walk on the deployed site.
 
 **Released (2026-12-29):** v0.7.141 (commit 251ca473; full CI run 52465514907 green; deploy run 52470812704, smoke 29 of 29). On production `GET /organizations/<id>/analytics/locations` answers 401 signed out.
+
+- Built (2026-12-29): the breakdown in the organization's CSV export. Three columns are appended
+  (`breakdown`, `breakdown_id`, `breakdown_name`) and, after the daily rows, one row per metric for each
+  location, for "Not attributed to a location" (only when the locations do not account for the total, the
+  page's rule), for the total and for each location group. Decided: appended, never reordered, so the first
+  six cells of every existing row are unchanged; a breakdown row has an empty `date` because it is a total
+  over the range; every metric is in the file (the page shows one at a time); the business, group and
+  network exports are unchanged. A reader that sums `value` without reading `breakdown` would double count,
+  which the PDD says. Not built: the breakdown on the phone (the phone has no organization console), and a
+  per-day breakdown. Not yet run: its tests (CI only), and no browser walk.

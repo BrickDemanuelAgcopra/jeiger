@@ -7,7 +7,13 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import { clickOutRange, type ClickOutSummary, type ClickOutWrite } from '@jeiger/contracts';
+import {
+  clickOutRange,
+  type AdminClickOutList,
+  type ClickOutList,
+  type ClickOutSummary,
+  type ClickOutWrite,
+} from '@jeiger/contracts';
 
 import { ClickOutStore } from './click-out.store.js';
 
@@ -37,6 +43,35 @@ export class ClickOutService {
       kinds,
       days: byDay,
       total: kinds.reduce((sum, row) => sum + row.clicks, 0),
+    };
+  }
+
+  /** One listing's newest clicks: which link, from where, when. Nobody is on a row. */
+  async list(businessId: string, limit: number): Promise<ClickOutList> {
+    const { items, total } = await this.store.page(businessId, limit);
+    return {
+      items: items.map((row) => ({
+        id: row.id,
+        kind: row.kind,
+        surface: row.surface,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+    };
+  }
+
+  /** The same for an administrator: every listing's, or one's, each row naming its listing. */
+  async adminList(businessId: string | null, limit: number): Promise<AdminClickOutList> {
+    const { items, total } = await this.store.page(businessId, limit);
+    return {
+      items: items.map((row) => ({
+        id: row.id,
+        businessId: row.businessId,
+        kind: row.kind,
+        surface: row.surface,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
     };
   }
 }

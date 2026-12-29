@@ -6,6 +6,7 @@
  * The table refers to nothing, so the schema is its migration alone.
  */
 
+import { AdminClickOutListSchema, ClickOutListSchema } from '@jeiger/contracts';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -132,5 +133,40 @@ describe('a summary', () => {
     expect((await clicks.summary(null, 7, NOW)).total).toBe(4);
     expect(await clicks.summary(id(9), 7, NOW)).toMatchObject({ kinds: [], days: [], total: 0 });
     expect((await clicks.summary(BUSINESS, 30, NOW)).total).toBe(4);
+  });
+});
+
+describe('a list', () => {
+  beforeEach(async () => {
+    await at(BUSINESS, 'appointment_booking', '2026-12-29T01:00:00Z', id(301));
+    await at(BUSINESS, 'venue_booking', '2026-12-28T23:30:00Z', id(302));
+    await at(BUSINESS, 'venue_booking', '2026-12-20T00:00:00Z', id(303));
+    await at(OTHER, 'appointment_booking', '2026-12-29T02:00:00Z', id(304));
+  });
+
+  it('answers one listing’s clicks newest first, with the count of all of them', async () => {
+    const list = ClickOutListSchema.parse(await clicks.list(BUSINESS, 2));
+    expect(list.total).toBe(3);
+    expect(list.items.map((item) => [item.kind, item.surface, item.createdAt])).toEqual([
+      ['appointment_booking', 'web', '2026-12-29T01:00:00.000Z'],
+      ['venue_booking', 'web', '2026-12-28T23:30:00.000Z'],
+    ]);
+    // A row is a link, a surface and an instant: no listing, no token, nobody.
+    expect(Object.keys(list.items[0] ?? {}).toSorted()).toEqual([
+      'createdAt',
+      'id',
+      'kind',
+      'surface',
+    ]);
+    expect(await clicks.list(id(9), 50)).toEqual({ items: [], total: 0 });
+  });
+
+  it('answers every listing’s for an administrator, each row naming its listing', async () => {
+    const all = AdminClickOutListSchema.parse(await clicks.adminList(null, 50));
+    expect(all.total).toBe(4);
+    expect(all.items.map((item) => item.businessId)).toEqual([OTHER, BUSINESS, BUSINESS, BUSINESS]);
+    const one = await clicks.adminList(OTHER, 50);
+    expect(one.total).toBe(1);
+    expect(one.items.map((item) => item.businessId)).toEqual([OTHER]);
   });
 });

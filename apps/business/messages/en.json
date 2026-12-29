@@ -3080,6 +3080,65 @@
         "appointment_booking": "Appointment booking link",
         "venue_booking": "Venue booking link"
       }
+    },
+    "referrals": {
+      "link": "See each referral and reported order",
+      "title": "Referrals and reported orders",
+      "subtitle": "The Order taps and booking links visitors followed from your listing, and the orders a provider reported from them. Nobody is named: a tap records where it happened and when, never who.",
+      "back": "Back to Analytics",
+      "when": "When",
+      "provider": "Provider",
+      "surface": "Where",
+      "all": "{total, plural, =0 {None yet.} one {# in all.} other {# in all.}}",
+      "newest": "The newest {count} of {total}.",
+      "mode": {
+        "delivery": "Delivery",
+        "takeout": "Takeout",
+        "catering": "Catering"
+      },
+      "surfaces": {
+        "business_page": "Your page",
+        "search": "Search results",
+        "product_page": "A product page",
+        "phone": "A phone call"
+      },
+      "clickSurfaces": {
+        "web": "Website",
+        "phone": "Phone app"
+      },
+      "standing": {
+        "pending": "Pending",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "reversed": "Reversed"
+      },
+      "orders": {
+        "title": "Reported orders",
+        "hint": "An order a delivery, takeout or catering provider reported as coming from an Order tap on JEIGER. Pending until the provider’s statement confirms it; reversed when the provider cancelled the order.",
+        "none": "No provider has reported an order from your listing.",
+        "completed": "Completed",
+        "providerOrder": "Provider’s order number",
+        "subtotal": "Order subtotal",
+        "standing": "Status"
+      },
+      "taps": {
+        "title": "Order taps",
+        "hint": "Each time a visitor tapped Order and was sent to your provider.",
+        "none": "Nobody has tapped Order on your listing.",
+        "reported": "Order reported",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "clicks": {
+        "title": "Booking links followed",
+        "hint": "Each time a visitor followed your booking link to your own site.",
+        "none": "Nobody has followed a booking link.",
+        "link": "Link",
+        "kind": {
+          "appointment_booking": "Appointment booking link",
+          "venue_booking": "Venue booking link"
+        }
+      }
     }
   },
   "ads": {
