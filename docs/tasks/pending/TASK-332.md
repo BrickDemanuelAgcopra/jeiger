@@ -23,3 +23,5 @@ Part: Part K
   failed write loses one line; it never sends two.
 - The routes are `/inbox-automation` and `/saved-replies`, not under `/inbox/`, where
   `GET /inbox/:conversationId` would answer them.
+
+**Released (2026-12-29):** v0.7.140 (commit 60d6ac0d; full CI run 52462309921 green; deploy run 52465495227, smoke 29 of 29). On production `GET /businesses/<id>/inbox-automation` and `/saved-replies` answer 401 signed out, and an unknown route 404.

@@ -14,3 +14,5 @@ Part: Part K
   the call.
 - Not built: drafts on the phone.
 - Not yet checked: a signed-in browser walk on the deployed site, and a real model's answer.
+
+**Released (2026-12-29):** v0.7.140 (commit 60d6ac0d; full CI run 52462309921 green; deploy run 52465495227, smoke 29 of 29). On production `POST /businesses/<id>/inbox/<id>/reply-draft` and `POST /reviews/<id>/reply-draft` answer 401 signed out, and an unknown route 404.

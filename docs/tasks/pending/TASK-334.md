@@ -20,3 +20,5 @@ Part: Part K
 - The quota is counted against the listing owner's account, as every quota is, so an owner with several
   listings shares one count across them.
 - Not yet checked: a signed-in browser walk on the deployed site, and a real call.
+
+**Released (2026-12-29):** v0.7.140 (commit 60d6ac0d; full CI run 52462309921 green; deploy run 52465495227, smoke 29 of 29). On production `GET /businesses/<id>/receptionist/minutes` answers 401 signed out, and an unknown route 404.
