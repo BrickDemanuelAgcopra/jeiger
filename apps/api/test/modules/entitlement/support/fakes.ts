@@ -99,9 +99,19 @@ export class FakeMatrix {
   /** Whose plans step 4 read, in order (ADR-176). */
   readonly resolvedFor: { userId: string; audience: string }[] = [];
 
-  async resolveKey(userId: string, audience: string, key: FeatureKey): Promise<MatrixResolution> {
+  /** TASK-324 · the listing each read named, `undefined` when it named none. */
+  readonly listingsAsked: (string | undefined)[] = [];
+  invalidatedListings: string[] = [];
+
+  async resolveKey(
+    userId: string,
+    audience: string,
+    key: FeatureKey,
+    businessId?: string,
+  ): Promise<MatrixResolution> {
     this.log.record('plan');
     this.resolvedFor.push({ userId, audience });
+    this.listingsAsked.push(businessId);
     if (this.throws) throw new Error('PostgreSQL is unreachable');
     return this.byKey.get(key) ?? this.resolution;
   }
@@ -112,6 +122,10 @@ export class FakeMatrix {
 
   async invalidate(userId: string): Promise<void> {
     this.invalidated.push(userId);
+  }
+
+  async invalidateListing(businessId: string): Promise<void> {
+    this.invalidatedListings.push(businessId);
   }
 }
 

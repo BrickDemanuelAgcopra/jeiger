@@ -80,6 +80,22 @@ describe('SubscriptionWriterService.project', () => {
     );
   });
 
+  it('fixes the listing an add-on was bought for, and names it in the announcement', async () => {
+    // TASK-324 · the matrix drops that listing's entry on this payload.
+    const SHOP = '55555555-5555-4555-8555-555555555555';
+    const h = build();
+    await h.writer.project({ ...STATE, businessId: SHOP });
+    expect(argOf(h.manager.create, 0, 1)).toMatchObject({ businessId: SHOP });
+    expect(h.events.publish).toHaveBeenCalledWith(
+      expect.objectContaining({ payload: { userId: USER, businessId: SHOP } }),
+    );
+
+    // An account plan is written with no listing.
+    const account = build();
+    await account.writer.project(STATE);
+    expect(argOf(account.manager.create, 0, 1)).toMatchObject({ businessId: null });
+  });
+
   it('writes and announces nothing when nothing an entitlement reads moved', async () => {
     const h = build(EXISTING);
     expect((await h.writer.project(STATE)).outcome).toBe('unchanged');
@@ -145,6 +161,18 @@ describe('SubscriptionWriterService.endByExternalId', () => {
   });
 });
 
+/** One `plans` row as the add-on read selects it: active, business, naming no add-ons. */
+function row(id: string, extra: object = {}) {
+  return {
+    id,
+    audience: 'business',
+    status: 'active',
+    is_default: false,
+    addons_json: [],
+    ...extra,
+  };
+}
+
 function buildPlanInForceService(answers: unknown[][]) {
   const query = vi.fn(async () => answers.shift() ?? []);
   const matrix = { planGrants: vi.fn(async () => true) };
@@ -190,6 +218,24 @@ describe('PlanInForceService', () => {
   it('answers null when no audience has a default', async () => {
     const h = buildPlanInForceService([[], [{ id: 'x', audience: 'organizer' }]]);
     expect(await h.service.planInForce(USER, ['consumer'])).toBeNull();
+  });
+
+  it('names as listing add-ons the active plans an active plan lists, never the default', async () => {
+    const h = buildPlanInForceService([
+      [
+        row('free', { is_default: true, addons_json: ['branded', 'free', 'retired', 'draft'] }),
+        row('pro', { addons_json: ['enhanced'] }),
+        row('branded'),
+        row('enhanced'),
+        row('retired', { status: 'retired' }),
+        row('unlisted'),
+        // Named only by a plan that is not on sale.
+        row('old-pro', { status: 'retired', addons_json: ['orphan'] }),
+        row('orphan'),
+      ],
+    ]);
+    expect(await h.service.listingAddOnPlanIds('business')).toEqual(['branded', 'enhanced']);
+    expect(argOf(h.query, 0, 1)).toEqual(['business']);
   });
 
   it('reads a plan’s audience, null for an unknown plan', async () => {

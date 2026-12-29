@@ -796,6 +796,36 @@
     "documentsAdded": "{count, plural, one {# document added} other {# documents added}}"
   },
   "billing": {
+    "addOns": {
+      "title": "Add-ons for this listing",
+      "description": "Extras bought for this listing only. Each is billed and cancelled on its own, and applies to no other listing you own.",
+      "none": "This listing has no add-ons.",
+      "noneToAdd": "There is nothing more to add to this listing.",
+      "choose": "Add-on",
+      "add": "Add to this listing",
+      "added": "Added to this listing.",
+      "chargeHint": "Charged to your saved card. It renews until you cancel it.",
+      "price": "{name} — {price} {every}",
+      "priceWithDay": "{name} — {price} {every} (about {day} a day)",
+      "per": {
+        "weekly": "a week",
+        "monthly": "a month",
+        "quarterly": "every three months",
+        "semiannual": "every six months",
+        "annual": "a year"
+      },
+      "renewsOn": "Renews",
+      "endsOn": "Ends",
+      "paidByYou": "Charged to your card",
+      "paidByAnother": "Charged to another member’s card",
+      "cancel": "Cancel",
+      "cancelNamed": "Cancel {name}",
+      "cancelReason": "Why are you cancelling it?",
+      "cancelComment": "Anything else?",
+      "cancelConfirm": "Cancel this add-on",
+      "cancelled": "Cancelled. It stays until the end of the period already paid for.",
+      "unnamed": "Add-on"
+    },
     "title": "Billing",
     "subtitle": "Your plan, your card and your invoices.",
     "plan": "Plan",

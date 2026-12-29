@@ -142,7 +142,7 @@ export class MeCanController {
               ? undefined
               : {
                   categoryIds: subject.categoryIds,
-                  planHolder: { userId: subject.ownerUserId, audience: 'business' },
+                  planHolder: { userId: subject.ownerUserId, audience: 'business', businessId },
                 };
           },
         }),

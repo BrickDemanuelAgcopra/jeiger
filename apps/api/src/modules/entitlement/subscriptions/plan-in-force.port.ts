@@ -50,6 +50,13 @@ export interface PlanInForcePort {
   audienceOf(planId: string): Promise<FeatureAudience | null>;
 
   /**
+   * TASK-324 · the plans of an audience that may be bought for one listing:
+   * active, not the default, and named as an add-on by an active plan
+   * (`listingAddOnPlanIds` in contracts is the rule).
+   */
+  listingAddOnPlanIds(audience: FeatureAudience): Promise<string[]>;
+
+  /**
    * TASK-092g · whether `planId` itself grants `featureKey` — "is this an
    * ad-free plan?" for attributing an upgrade to the prompt that sold it.
    * `false` for an unknown plan or a cell that grants nothing. May throw.

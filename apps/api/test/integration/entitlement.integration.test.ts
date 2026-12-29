@@ -25,6 +25,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
+import { ListingUserSubscriptions1789019300000 } from '../../src/migrations/1789019300000-ListingUserSubscriptions.js';
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { PlanEntitlementRow } from '../../src/modules/entitlement/entities/plan-entitlement.entity.js';
 import { Plan } from '../../src/modules/entitlement/entities/plan.entity.js';
@@ -81,6 +82,7 @@ describe('plans, entitlements and quotas', () => {
       // does not create it.
       await new CreateConfigAndAdminAudit1789000000000().up(runner);
       await new CreatePlansAndQuotas1789000700000().up(runner);
+      await new ListingUserSubscriptions1789019300000().up(runner);
       // TASK-092f · the plan columns the `Plan` entity maps.
       await new OrganizerPlanPricing1789008800000().up(runner);
     } finally {
@@ -193,6 +195,29 @@ describe('plans, entitlements and quotas', () => {
       );
     });
 
+    it('lets one add-on be held on two listings, and refuses it twice on one (TASK-324)', async () => {
+      const plan = await planIdOf(dataSource, 'premium');
+      const SHOP = '55555555-5555-4555-8555-555555555555';
+      const OTHER_SHOP = '66666666-6666-4666-8666-666666666666';
+      const OTHER_PAYER = '77777777-7777-4777-8777-777777777777';
+      const insert = `INSERT INTO user_subscriptions (user_id, plan_id, status, business_id)
+                      VALUES ($1, $2, 'active', $3)`;
+
+      // The account's own plan, and the same plan as an add-on on two listings.
+      await dataSource.query(insert, [USER, plan, null]);
+      await dataSource.query(insert, [USER, plan, SHOP]);
+      await dataSource.query(insert, [USER, plan, OTHER_SHOP]);
+
+      // A listing holds a plan once, whoever pays for the second.
+      await expect(dataSource.query(insert, [OTHER_PAYER, plan, SHOP])).rejects.toThrow(
+        /user_subscriptions_listing_live_unique/u,
+      );
+      // And the account still holds its own plan once.
+      await expect(dataSource.query(insert, [USER, plan, null])).rejects.toThrow(
+        /user_subscriptions_live_unique/u,
+      );
+    });
+
     it('allows a second subscription once the first has ended', async () => {
       // Subscribe, cancel, come back: two rows for one plan, and both are real
       // history.
@@ -289,6 +314,51 @@ describe('plans, entitlements and quotas', () => {
         limit: 5,
         period: 'weekly',
       });
+    });
+
+    it('grants an add-on at the listing it was bought for and nowhere else (TASK-324)', async () => {
+      const premium = await planIdOf(dataSource, 'premium');
+      const plus = await planIdOf(dataSource, 'plus');
+      const SHOP = '55555555-5555-4555-8555-555555555555';
+      const OTHER_SHOP = '66666666-6666-4666-8666-666666666666';
+      const PAYER = '77777777-7777-4777-8777-777777777777';
+
+      await dataSource.query(
+        `INSERT INTO entitlements (plan_id, feature_key, value_json) VALUES
+           ($1, 'gift.send', 'true'::jsonb),
+           ($2, 'event.create.meetup', 'true'::jsonb)`,
+        [premium, plus],
+      );
+      // The owner's own plan, and an add-on a different member paid for.
+      await dataSource.query(
+        `INSERT INTO user_subscriptions (user_id, plan_id, status) VALUES ($1, $2, 'active')`,
+        [USER, plus],
+      );
+      await dataSource.query(
+        `INSERT INTO user_subscriptions (user_id, plan_id, status, business_id)
+         VALUES ($1, $2, 'active', $3)`,
+        [PAYER, premium, SHOP],
+      );
+
+      const here = await build().resolve(USER, 'consumer', SHOP);
+      expect(here.grants['gift.send']?.granted).toBe(true);
+      expect(here.grants['event.create.meetup']?.granted).toBe(true);
+
+      // Not at the owner's other listing, not for the owner's account, and not
+      // as the payer's own plan either.
+      expect((await build().resolve(USER, 'consumer', OTHER_SHOP)).grants['gift.send']).toBe(
+        undefined,
+      );
+      expect((await build().resolve(USER, 'consumer')).grants['gift.send']).toBeUndefined();
+      expect((await build().resolve(PAYER, 'consumer')).grants['gift.send']).toBeUndefined();
+
+      // Ended, it stops there too, once the listing's entry is dropped.
+      await dataSource.query(
+        `UPDATE user_subscriptions SET ends_at = now() - interval '1 minute' WHERE business_id = $1`,
+        [SHOP],
+      );
+      await build().invalidateListing(SHOP);
+      expect((await build().resolve(USER, 'consumer', SHOP)).grants['gift.send']).toBeUndefined();
     });
 
     it('ignores a subscription whose ends_at has passed, whatever its status says', async () => {

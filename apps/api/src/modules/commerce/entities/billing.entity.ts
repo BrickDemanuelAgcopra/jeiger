@@ -270,6 +270,10 @@ export class BillingSubscriptionRow {
   @Column({ name: 'free_grant', type: 'text', nullable: true })
   freeGrant!: FreeGrant | null;
 
+  /** TASK-324 · the listing an add-on was bought for; `null` is the account's own plan. */
+  @Column({ name: 'business_id', type: 'uuid', nullable: true })
+  businessId!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

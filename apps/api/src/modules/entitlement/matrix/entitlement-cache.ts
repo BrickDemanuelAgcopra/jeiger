@@ -41,6 +41,7 @@ import {
   type FeatureAudience,
   type ResolvedMatrix,
 } from '@jeiger/contracts';
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 import { ENTITLEMENT_CACHE_PREFIX } from '../entitlement.constants.js';
@@ -79,5 +80,70 @@ export function decodeMatrixEntry(
 
   const entry = MatrixEntrySchema.safeParse(parsed);
   if (!entry.success || entry.data.audience !== audience) return undefined;
+  return entry.data.matrix;
+}
+
+/*
+ * ---------------------------------------------------------------------------
+ * A listing's matrix (TASK-324 · `PLAN-4`)
+ *
+ * What a listing may do is its owner's account plans **plus** the add-ons
+ * bought for that listing. The merged matrix is cached under the listing, and
+ * each entry records the account matrix it was built on (`basis`): when the
+ * owner's own entry is dropped or rebuilt differently — a plan change, a new
+ * owner — the listing's entry no longer matches and is rebuilt, with no second
+ * key to remember to delete. A change to the listing's own add-ons deletes the
+ * listing's key.
+ * ---------------------------------------------------------------------------
+ */
+
+export function listingEntitlementCacheKey(businessId: string): string {
+  return `${ENTITLEMENT_CACHE_PREFIX}:b:${businessId}`;
+}
+
+/** A digest of whose account matrix a listing's entry was merged with, and what it said. */
+export function listingBasisOf(userId: string, account: ResolvedMatrix): string {
+  const grants = Object.keys(account.grants)
+    .toSorted()
+    .map((key) => {
+      const grant = account.grants[key as keyof typeof account.grants];
+      return [key, grant?.granted, grant?.limit, grant?.period, grant?.planIds];
+    });
+  return createHash('sha256')
+    .update(JSON.stringify([userId, account.planIds, grants]))
+    .digest('hex');
+}
+
+const ListingEntrySchema = z.object({
+  audience: z.enum(FEATURE_AUDIENCES),
+  basis: z.string(),
+  matrix: ResolvedMatrixSchema,
+});
+
+export function encodeListingEntry(
+  audience: FeatureAudience,
+  basis: string,
+  matrix: ResolvedMatrix,
+): string {
+  return JSON.stringify({ audience, basis, matrix });
+}
+
+/** The cached matrix, or `undefined` when it is absent, unreadable or built on another basis. */
+export function decodeListingEntry(
+  raw: string | null,
+  audience: FeatureAudience,
+  basis: string,
+): ResolvedMatrix | undefined {
+  if (raw === null) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  const entry = ListingEntrySchema.safeParse(parsed);
+  if (!entry.success || entry.data.audience !== audience || entry.data.basis !== basis) {
+    return undefined;
+  }
   return entry.data.matrix;
 }

@@ -17,6 +17,7 @@ import type {
   BillingSubscription,
   CurrencyCode,
   FreeGrant,
+  ListingSubscription,
   StoreEnvironment,
   SubscriptionCancelReason,
   SubscriptionStatus,
@@ -57,10 +58,33 @@ export class SubscriptionStore {
     return this.rows.find({ where: { userId }, order: { createdAt: 'DESC' } });
   }
 
+  /** The account's own live subscription to a plan — never an add-on bought for a listing. */
   findLive(userId: string, planId: string): Promise<BillingSubscriptionRow | null> {
     return this.rows.findOne({
-      where: { userId, planId, status: In([...LIVE_SUBSCRIPTION_STATUSES]) },
+      where: { userId, planId, businessId: IsNull(), status: In([...LIVE_SUBSCRIPTION_STATUSES]) },
     });
+  }
+
+  /* ---------------------------------------------- TASK-324 · one listing's add-ons */
+
+  /** A listing's live subscription to a plan, whoever pays for it. */
+  findLiveForListing(businessId: string, planId: string): Promise<BillingSubscriptionRow | null> {
+    return this.rows.findOne({
+      where: { businessId, planId, status: In([...LIVE_SUBSCRIPTION_STATUSES]) },
+    });
+  }
+
+  /** Every add-on of a listing that has not ended, newest first. */
+  listLiveForListing(businessId: string): Promise<BillingSubscriptionRow[]> {
+    return this.rows.find({
+      where: { businessId, status: In([...LIVE_SUBSCRIPTION_STATUSES]) },
+      order: { createdAt: 'DESC' },
+    });
+  }
+
+  /** One subscription, only as that listing's. */
+  findForListing(id: string, businessId: string): Promise<BillingSubscriptionRow | null> {
+    return this.rows.findOne({ where: { id, businessId } });
   }
 
   async create(
@@ -85,6 +109,8 @@ export class SubscriptionStore {
       readonly quantity?: number;
       /** TASK-092f · a row that costs nothing, and why. */
       readonly freeGrant?: FreeGrant | null;
+      /** TASK-324 · the listing an add-on is bought for; absent is the account's own plan. */
+      readonly businessId?: string | null;
     },
     manager?: EntityManager,
   ): Promise<BillingSubscriptionRow> {
@@ -229,7 +255,13 @@ export class SubscriptionStore {
     const live =
       bought === null
         ? await repository.findOne({
-            where: { userId, planId, store: 'web', status: In([...LIVE_SUBSCRIPTION_STATUSES]) },
+            where: {
+              userId,
+              planId,
+              businessId: IsNull(),
+              store: 'web',
+              status: In([...LIVE_SUBSCRIPTION_STATUSES]),
+            },
           })
         : null;
     return { bought, live };
@@ -390,6 +422,23 @@ export class SubscriptionStore {
 }
 
 /** The row as `@jeiger/contracts` states it. */
+/** TASK-324 · a listing's add-on, as the dashboard reads it. Names no payer, only "is it you". */
+export function toListingSubscription(
+  row: BillingSubscriptionRow,
+  callerId: string,
+): ListingSubscription {
+  return {
+    id: row.id,
+    planId: row.planId,
+    status: row.status,
+    currentPeriodEnd: row.currentPeriodEnd?.toISOString() ?? null,
+    cancelAtPeriodEnd: row.cancelAtPeriodEnd,
+    currency: row.currency,
+    paidByCaller: row.userId === callerId,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
 export function toBillingSubscription(row: BillingSubscriptionRow): BillingSubscription {
   return {
     id: row.id,

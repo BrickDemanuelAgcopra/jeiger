@@ -32,17 +32,20 @@ import {
   PayoutPanel,
   PlanPicker,
 } from '@/components/billing/plan-controls';
+import { AddOnPicker, HeldAddOn } from '@/components/billing/listing-add-ons';
 import { CsrfField } from '@/components/csrf-field';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { adsTabPath } from '@/lib/ads-nav';
 import { certifiedTabPath } from '@/lib/certified-nav';
 import { businessDeveloper, developerTabPath } from '@/lib/developer-nav';
+import { addablePlans, basePlans } from '@/lib/billing-form';
 import { can } from '@/lib/membership';
 import {
   businessPlans,
   currentSubscription,
   invoices,
+  listingPlans,
   paymentMethods,
   payoutAccount,
   subscriptions,
@@ -74,15 +77,26 @@ export default async function BillingPage({
   if (mine === undefined) notFound();
   if (!can(mine, BILLING)) return <PermissionRequired permission={BILLING} />;
 
-  const [plans, subs, cards, bills, payouts] = await Promise.all([
+  const [plans, subs, addOns, cards, bills, payouts] = await Promise.all([
     businessPlans(),
     subscriptions(),
+    // TASK-324 · what this listing holds of its own, and what may be added to it.
+    listingPlans(businessId),
     paymentMethods(),
     invoices(),
     payoutAccount(businessId),
   ]);
 
-  const current = subs.ok ? currentSubscription(subs.data.items) : undefined;
+  // An add-on is a subscription of a listing, never "the plan": it is kept out
+  // of the account's plan and its picker, and shown in the panel below.
+  const addOnPlanIds = addOns.ok ? addOns.data.addOnPlanIds : [];
+  const current = subs.ok
+    ? currentSubscription(subs.data.items.filter((row) => !addOnPlanIds.includes(row.planId)))
+    : undefined;
+  const allPlans = plans.ok ? plans.data : [];
+  const held = addOns.ok ? addOns.data.held : [];
+  const nameOf = (planId: string): string =>
+    allPlans.find((plan) => plan.id === planId)?.name ?? t('addOns.unnamed');
 
   return (
     <>
@@ -107,7 +121,7 @@ export default async function BillingPage({
           {plans.ok ? (
             <PlanPicker
               businessId={businessId}
-              plans={plans.data}
+              plans={basePlans(plans.data, addOnPlanIds)}
               subscription={current}
               locale={locale}
               csrfField={<CsrfField />}
@@ -121,6 +135,43 @@ export default async function BillingPage({
           )}
         </div>
       </Panel>
+
+      {/*
+       * TASK-324 · `PLAN-4`. Drawn only when a plan can be added to a listing or
+       * this one holds one — until an administrator names add-ons in the plan
+       * builder there is nothing to say here.
+       */}
+      {addOns.ok && (addOnPlanIds.length > 0 || held.length > 0) ? (
+        <Panel title={t('addOns.title')} description={t('addOns.description')}>
+          <div className="space-y-4" data-testid="listing-add-ons">
+            {held.length === 0 ? (
+              <p className="text-sm text-foreground-muted">{t('addOns.none')}</p>
+            ) : (
+              <ul className="space-y-2">
+                {held.map((row) => (
+                  <HeldAddOn
+                    key={row.id}
+                    businessId={businessId}
+                    held={row}
+                    planName={nameOf(row.planId)}
+                    csrfField={<CsrfField />}
+                  />
+                ))}
+              </ul>
+            )}
+            <AddOnPicker
+              businessId={businessId}
+              addable={addablePlans(
+                allPlans,
+                addOnPlanIds,
+                held.map((row) => row.planId),
+              )}
+              locale={locale}
+              csrfField={<CsrfField />}
+            />
+          </div>
+        </Panel>
+      ) : null}
 
       <Panel title={t('card')}>
         <div className="space-y-4">

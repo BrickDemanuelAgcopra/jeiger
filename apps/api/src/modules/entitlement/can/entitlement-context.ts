@@ -66,6 +66,12 @@ export interface PlanHolder {
    * it is read from the holder.
    */
   readonly audience: FeatureAudience;
+  /**
+   * TASK-324 · the listing the request is about, when it is about one. The
+   * add-ons bought for it are read beside the holder's own plans. An
+   * organization, a group and a network name none.
+   */
+  readonly businessId?: string | undefined;
 }
 
 /**

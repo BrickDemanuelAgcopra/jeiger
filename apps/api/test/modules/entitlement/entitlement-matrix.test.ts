@@ -19,7 +19,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ResolvedMatrix } from '@jeiger/contracts';
 
-import { entitlementCacheKey } from '../../../src/modules/entitlement/matrix/entitlement-cache.js';
+import {
+  entitlementCacheKey,
+  listingEntitlementCacheKey,
+} from '../../../src/modules/entitlement/matrix/entitlement-cache.js';
 import { EntitlementMatrixService } from '../../../src/modules/entitlement/matrix/entitlement-matrix.service.js';
 import { SubscriptionChangedListener } from '../../../src/modules/entitlement/matrix/subscription-changed.listener.js';
 import type { PlanEntitlementRow } from '../../../src/modules/entitlement/entities/plan-entitlement.entity.js';
@@ -36,6 +39,8 @@ const ADDON = '44444444-4444-4444-8444-444444444444';
 interface Fixtures {
   cells: Partial<PlanEntitlementRow>[];
   subscribedPlanIds: string[];
+  /** TASK-324 · the add-ons bought for each listing. */
+  listingPlanIds: Record<string, string[]>;
   defaultPlan: Partial<Plan> | null;
   upgradeRows: Record<string, unknown>[];
 }
@@ -45,6 +50,7 @@ let cache: FakeCache;
 let config: FakeConfigStore;
 let matrix: EntitlementMatrixService;
 let cellQueries: number;
+let subscriptionQueries: string[];
 
 /**
  * The three repositories the service takes, backed by `fixtures`.
@@ -55,6 +61,7 @@ let cellQueries: number;
  */
 function build(): EntitlementMatrixService {
   cellQueries = 0;
+  subscriptionQueries = [];
 
   const plans = {
     async findOne(): Promise<Partial<Plan> | null> {
@@ -76,8 +83,12 @@ function build(): EntitlementMatrixService {
 
   const subscriptions = {
     manager: {
-      async query(): Promise<{ plan_id: string }[]> {
-        return fixtures.subscribedPlanIds.map((plan_id) => ({ plan_id }));
+      async query(sql: string, params: string[]): Promise<{ plan_id: string }[]> {
+        const ids = sql.includes('business_id = $1')
+          ? (fixtures.listingPlanIds[params[0] ?? ''] ?? [])
+          : fixtures.subscribedPlanIds;
+        subscriptionQueries.push(sql);
+        return ids.map((plan_id) => ({ plan_id }));
       },
     },
   };
@@ -95,6 +106,7 @@ beforeEach(() => {
   fixtures = {
     cells: [],
     subscribedPlanIds: [],
+    listingPlanIds: {},
     defaultPlan: { id: FREE },
     upgradeRows: [],
   };
@@ -449,5 +461,110 @@ describe('entitlement cache entries', () => {
     const second = await matrix.resolve(USER, 'consumer');
 
     expect(second).toEqual<ResolvedMatrix>(first);
+  });
+});
+
+/*
+ * TASK-324 · `PLAN-4`. What a listing may do is its owner's account plans plus
+ * the add-ons bought for that listing — there, and nowhere else.
+ */
+describe('EntitlementMatrixService — one listing’s add-ons', () => {
+  const SHOP = '55555555-5555-4555-8555-555555555555';
+  const OTHER_SHOP = '66666666-6666-4666-8666-666666666666';
+
+  beforeEach(() => {
+    fixtures.defaultPlan = { id: FREE };
+    fixtures.listingPlanIds = { [SHOP]: [ADDON] };
+    fixtures.cells = [
+      { planId: FREE, featureKey: 'reservations', valueJson: true },
+      { planId: ADDON, featureKey: 'branding', valueJson: true },
+    ];
+  });
+
+  it('grants an add-on at the listing it was bought for, beside the account’s plans', async () => {
+    const resolved = await matrix.resolve(USER, 'business', SHOP);
+    expect(resolved.planIds).toEqual([FREE, ADDON].toSorted());
+    expect(resolved.grants['branding']?.granted).toBe(true);
+    expect(resolved.grants['reservations']?.granted).toBe(true);
+  });
+
+  it('grants it at no other listing, and not to the account', async () => {
+    // The cells fake answers every plan asked for, so what is asked is the proof.
+    const elsewhere = await matrix.resolve(USER, 'business', OTHER_SHOP);
+    expect(elsewhere.planIds).toEqual([FREE]);
+    const account = await matrix.resolve(USER, 'business');
+    expect(account.planIds).toEqual([FREE]);
+    // The account's own read names no listing and excludes listing rows.
+    expect(subscriptionQueries.some((sql) => sql.includes('business_id IS NULL'))).toBe(true);
+  });
+
+  it('answers one capability for the listing', async () => {
+    fixtures.cells = [{ planId: ADDON, featureKey: 'branding', valueJson: true }];
+    expect((await matrix.resolveKey(USER, 'business', 'branding', SHOP)).granted).toBe(true);
+  });
+
+  it('reads both entries in one round trip and serves the second ask from the cache', async () => {
+    await matrix.resolve(USER, 'business', SHOP);
+    const queriesAfterFirst = subscriptionQueries.length;
+    cache.calls.length = 0;
+
+    await matrix.resolve(USER, 'business', SHOP);
+    expect(cache.calls).toEqual([
+      { op: 'mget', keys: [entitlementCacheKey(USER), listingEntitlementCacheKey(SHOP)] },
+    ]);
+    expect(subscriptionQueries).toHaveLength(queriesAfterFirst);
+  });
+
+  it('drops the listing’s entry when one of its add-ons changes', async () => {
+    await matrix.resolve(USER, 'business', SHOP);
+    fixtures.listingPlanIds = {};
+
+    // Still cached: the change has not been announced.
+    expect((await matrix.resolve(USER, 'business', SHOP)).planIds).toContain(ADDON);
+
+    await new SubscriptionChangedListener(matrix).onSubscriptionChanged({
+      id: 'evt-1',
+      subject: { type: 'user', id: USER },
+      payload: { userId: USER, businessId: SHOP },
+    } as never);
+    expect(cache.store.has(listingEntitlementCacheKey(SHOP))).toBe(false);
+    expect((await matrix.resolve(USER, 'business', SHOP)).planIds).toEqual([FREE]);
+  });
+
+  it('never answers from a listing entry merged with plans its owner no longer holds', async () => {
+    fixtures.subscribedPlanIds = [PREMIUM];
+    fixtures.cells = [
+      { planId: PREMIUM, featureKey: 'guest_manager', valueJson: true },
+      { planId: ADDON, featureKey: 'branding', valueJson: true },
+    ];
+    const before = await matrix.resolve(USER, 'business', SHOP);
+    expect(before.grants['guest_manager']?.granted).toBe(true);
+
+    // The owner's plan ends; only the account's entry is dropped, as today.
+    fixtures.subscribedPlanIds = [];
+    fixtures.cells = [{ planId: ADDON, featureKey: 'branding', valueJson: true }];
+    await matrix.invalidate(USER);
+
+    const after = await matrix.resolve(USER, 'business', SHOP);
+    expect(after.grants['guest_manager']).toBeUndefined();
+    expect(after.grants['branding']?.granted).toBe(true);
+  });
+
+  it('does not serve one owner’s merged entry to a listing’s next owner', async () => {
+    const NEXT_OWNER = '77777777-7777-4777-8777-777777777777';
+    fixtures.subscribedPlanIds = [PREMIUM];
+    fixtures.cells = [{ planId: PREMIUM, featureKey: 'guest_manager', valueJson: true }];
+    await matrix.resolve(USER, 'business', SHOP);
+
+    fixtures.subscribedPlanIds = [];
+    fixtures.cells = [];
+    const next = await matrix.resolve(NEXT_OWNER, 'business', SHOP);
+    expect(next.grants['guest_manager']).toBeUndefined();
+  });
+
+  it('falls back to PostgreSQL when Redis is down, for a listing too', async () => {
+    cache.failing = true;
+    const resolved = await matrix.resolve(USER, 'business', SHOP);
+    expect(resolved.grants['branding']?.granted).toBe(true);
   });
 });

@@ -51,9 +51,16 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
             endsAt,
             store: state.store,
             externalId: state.externalId,
+            // TASK-324 · fixed when the row is made: a subscription never moves listing.
+            businessId: state.businessId ?? null,
           }),
         );
-        return { subscriptionId: created.id, outcome: 'created' as const, userId: created.userId };
+        return {
+          subscriptionId: created.id,
+          outcome: 'created' as const,
+          userId: created.userId,
+          businessId: created.businessId,
+        };
       }
 
       /*
@@ -73,6 +80,7 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
           subscriptionId: existing.id,
           outcome: 'unchanged' as const,
           userId: existing.userId,
+          businessId: existing.businessId,
         };
       }
 
@@ -81,10 +89,15 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
         { id: existing.id },
         { planId: state.planId, status: state.status, renewsAt, endsAt },
       );
-      return { subscriptionId: existing.id, outcome: 'updated' as const, userId: existing.userId };
+      return {
+        subscriptionId: existing.id,
+        outcome: 'updated' as const,
+        userId: existing.userId,
+        businessId: existing.businessId,
+      };
     });
 
-    if (outcome.outcome !== 'unchanged') await this.announce(outcome.userId);
+    if (outcome.outcome !== 'unchanged') await this.announce(outcome.userId, outcome.businessId);
     return { subscriptionId: outcome.subscriptionId, outcome: outcome.outcome };
   }
 
@@ -105,6 +118,7 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
           subscriptionId: existing.id,
           outcome: 'unchanged' as const,
           userId: existing.userId,
+          businessId: existing.businessId,
         };
       }
 
@@ -113,11 +127,16 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
         { id: existing.id },
         { status: 'cancelled', endsAt },
       );
-      return { subscriptionId: existing.id, outcome: 'updated' as const, userId: existing.userId };
+      return {
+        subscriptionId: existing.id,
+        outcome: 'updated' as const,
+        userId: existing.userId,
+        businessId: existing.businessId,
+      };
     });
 
     if (outcome === null) return null;
-    if (outcome.outcome !== 'unchanged') await this.announce(outcome.userId);
+    if (outcome.outcome !== 'unchanged') await this.announce(outcome.userId, outcome.businessId);
     return { subscriptionId: outcome.subscriptionId, outcome: outcome.outcome };
   }
 
@@ -128,7 +147,7 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
    * point, so a failed publish costs a stale cache entry for at most
    * `entitlement.cache_ttl_seconds`, not a wrong authorization decision.
    */
-  private async announce(userId: string): Promise<void> {
+  private async announce(userId: string, businessId: string | null): Promise<void> {
     try {
       await this.events.publish({
         name: 'subscription.changed',
@@ -136,7 +155,8 @@ export class SubscriptionWriterService implements SubscriptionWriterPort {
         // the provider telling us what happened.
         actor: { type: 'system' },
         subject: { type: 'user', id: userId },
-        payload: { userId },
+        // TASK-324 · the listing whose add-ons changed, so its entry is dropped too.
+        payload: businessId === null ? { userId } : { userId, businessId },
       });
     } catch (error) {
       this.logger.error(

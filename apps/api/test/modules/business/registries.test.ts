@@ -355,7 +355,12 @@ describe('request.categoryIds — PDD §6 step 3’s input', () => {
 
     const request: Record<string, unknown> = { params: { businessId: BUSINESS } };
     await guardOver(store).canActivate(contextOf(request));
-    expect(request['planHolder']).toEqual({ userId: OWNER, audience: 'business' });
+    // TASK-324 · and the listing itself, whose own add-ons apply beside the owner's plans.
+    expect(request['planHolder']).toEqual({
+      userId: OWNER,
+      audience: 'business',
+      businessId: BUSINESS,
+    });
     expect(request['categoryIds']).toEqual([RESTAURANT]);
     expect(store.subjectReads).toBe(1);
   });

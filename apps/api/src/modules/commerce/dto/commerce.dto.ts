@@ -155,6 +155,28 @@ export class ChangeSubscriptionDto {
   planId!: string;
 }
 
+/** TASK-324 · `POST /businesses/:id/plan-subscriptions`. */
+export class ListingSubscribeDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  planId!: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'A saved method of the caller’s. Omitted uses their default.',
+  })
+  @IsOptional()
+  @IsUUID()
+  paymentMethodId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  couponCode?: string | null;
+}
+
 export class CancelSubscriptionDto {
   @ApiProperty({ enum: SUBSCRIPTION_CANCEL_REASONS })
   @IsIn(SUBSCRIPTION_CANCEL_REASONS)

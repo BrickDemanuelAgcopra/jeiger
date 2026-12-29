@@ -243,6 +243,72 @@ export async function cancelSubscriptionAction(
 }
 
 /**
+ * TASK-324 · add a plan to **this listing** (`PLAN-4`).
+ *
+ * `POST /businesses/:id/plan-subscriptions`: the API decides whether the plan
+ * may be bought for one listing and whether the listing already holds it. The
+ * card charged is the saved card of the member pressing the button.
+ */
+export async function addListingPlanAction(
+  _previous: ActionResult<{ added: true }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ added: true }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const planId = String(form.get('planId') ?? '');
+  const allowed = await authorise(form, businessId, BILLING);
+  if (!allowed.ok) return allowed;
+  if (planId.length === 0) return failure('Pick an add-on first.', { code: 'validation_failed' });
+
+  try {
+    await apiFetch({
+      method: 'POST',
+      path: `/businesses/${encodeURIComponent(businessId)}/plan-subscriptions`,
+      body: { planId },
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+      idempotencyKey: crypto.randomUUID(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+
+  revalidatePath(businessPath(businessId, 'billing'));
+  return success({ added: true });
+}
+
+/** TASK-324 · cancel one add-on of this listing, with a reason. The others are untouched. */
+export async function cancelListingPlanAction(
+  _previous: ActionResult<{ cancelled: true }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ cancelled: true }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const subscriptionId = String(form.get('subscriptionId') ?? '');
+  const allowed = await authorise(form, businessId, BILLING);
+  if (!allowed.ok) return allowed;
+
+  const parsed = CancelFormSchema.safeParse({
+    reason: form.get('reason'),
+    comment: emptyToNull(String(form.get('comment') ?? '')),
+  });
+  if (!parsed.success) return fromZod(parsed.error, 'That cancellation could not be recorded.');
+
+  try {
+    await apiFetch({
+      method: 'DELETE',
+      path: `/businesses/${encodeURIComponent(businessId)}/plan-subscriptions/${encodeURIComponent(subscriptionId)}`,
+      body: parsed.data,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+
+  revalidatePath(businessPath(businessId, 'billing'));
+  return success({ cancelled: true });
+}
+
+/**
  * Stripe Connect onboarding for this listing (feature map §28's "Payout
  * account").
  *

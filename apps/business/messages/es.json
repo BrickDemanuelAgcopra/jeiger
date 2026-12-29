@@ -796,6 +796,36 @@
     "documentsAdded": "{count, plural, one {# documento añadido} other {# documentos añadidos}}"
   },
   "billing": {
+    "addOns": {
+      "title": "Complementos de esta ficha",
+      "description": "Extras comprados solo para esta ficha. Cada uno se factura y se cancela por separado, y no se aplica a ninguna otra ficha tuya.",
+      "none": "Esta ficha no tiene complementos.",
+      "noneToAdd": "No hay nada más que añadir a esta ficha.",
+      "choose": "Complemento",
+      "add": "Añadir a esta ficha",
+      "added": "Añadido a esta ficha.",
+      "chargeHint": "Se cobra a tu tarjeta guardada. Se renueva hasta que lo canceles.",
+      "price": "{name} — {price} {every}",
+      "priceWithDay": "{name} — {price} {every} (unos {day} al día)",
+      "per": {
+        "weekly": "a la semana",
+        "monthly": "al mes",
+        "quarterly": "cada tres meses",
+        "semiannual": "cada seis meses",
+        "annual": "al año"
+      },
+      "renewsOn": "Se renueva",
+      "endsOn": "Termina",
+      "paidByYou": "Se cobra a tu tarjeta",
+      "paidByAnother": "Se cobra a la tarjeta de otro miembro",
+      "cancel": "Cancelar",
+      "cancelNamed": "Cancelar {name}",
+      "cancelReason": "¿Por qué lo cancelas?",
+      "cancelComment": "¿Algo más?",
+      "cancelConfirm": "Cancelar este complemento",
+      "cancelled": "Cancelado. Sigue activo hasta el final del periodo ya pagado.",
+      "unnamed": "Complemento"
+    },
     "title": "Facturación",
     "subtitle": "Tu plan, tu tarjeta y tus facturas.",
     "plan": "Plan",

@@ -33,6 +33,8 @@ import { EntitlementMatrixService } from './entitlement-matrix.service.js';
 /** What the listener reads out of the payload, when the subject is not the account. */
 interface SubscriptionChangedPayload {
   readonly userId?: unknown;
+  /** TASK-324 · the listing an add-on was bought for, when the change was to one. */
+  readonly businessId?: unknown;
 }
 
 @Injectable()
@@ -43,6 +45,12 @@ export class SubscriptionChangedListener {
 
   @OnDomainEvent('subscription.changed')
   async onSubscriptionChanged(envelope: DomainEventEnvelope): Promise<void> {
+    const businessId = (envelope.payload as SubscriptionChangedPayload | null | undefined)
+      ?.businessId;
+    if (typeof businessId === 'string' && businessId.length > 0) {
+      await this.matrix.invalidateListing(businessId);
+    }
+
     const userId = accountOf(envelope);
     if (userId === undefined) {
       this.logger.warn(

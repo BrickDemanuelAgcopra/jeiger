@@ -35,6 +35,7 @@ import { CreateIdentityTables1789000300000 } from '../../src/migrations/17890003
 import { CreatePhoneOauthAndProfiles1789000400000 } from '../../src/migrations/1789000400000-CreatePhoneOauthAndProfiles.js';
 import { CreateRbacAndEligibility1789000600000 } from '../../src/migrations/1789000600000-CreateRbacAndEligibility.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
+import { ListingUserSubscriptions1789019300000 } from '../../src/migrations/1789019300000-ListingUserSubscriptions.js';
 import { CreateGeoHierarchy1789000800000 } from '../../src/migrations/1789000800000-CreateGeoHierarchy.js';
 import { CreateTaxonomyAndCatalogs1789000900000 } from '../../src/migrations/1789000900000-CreateTaxonomyAndCatalogs.js';
 import { CreateMediaTables1789001000000 } from '../../src/migrations/1789001000000-CreateMediaTables.js';
@@ -155,6 +156,7 @@ describe('dating swipes against PostgreSQL, Cassandra and Redis', () => {
       await new CreatePhoneOauthAndProfiles1789000400000().up(runner);
       await new CreateRbacAndEligibility1789000600000().up(runner);
       await new CreatePlansAndQuotas1789000700000().up(runner);
+      await new ListingUserSubscriptions1789019300000().up(runner);
       await new CreateGeoHierarchy1789000800000().up(runner);
       await new CreateTaxonomyAndCatalogs1789000900000().up(runner);
       await new CreateMediaTables1789001000000().up(runner);

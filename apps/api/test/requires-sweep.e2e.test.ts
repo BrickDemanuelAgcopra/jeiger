@@ -431,6 +431,8 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
   { controller: 'MeBillingController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MePayoutsController', handlers: 'all', reason: 'acquisition' },
   { controller: 'MeSubscriptionsController', handlers: 'all', reason: 'acquisition' },
+  // TASK-324 · the same act for one listing: adding or cancelling an add-on.
+  { controller: 'BusinessPlanSubscriptionsController', handlers: 'all', reason: 'acquisition' },
   // P78: recording what the App Store or Play already sold — a plan or a pack.
   { controller: 'MeStoreController', handlers: 'all', reason: 'acquisition' },
   // P70 · `VER-2`. Being verified as an organizer is standing an account

@@ -30,6 +30,7 @@ import { CreateNotificationTables1789000200000 } from '../../src/migrations/1789
 import { CreateRsvpTables1789003000000 } from '../../src/migrations/1789003000000-CreateRsvpTables.js';
 import { CreateEventWaitlistAndCheckIns1789007100000 } from '../../src/migrations/1789007100000-CreateEventWaitlistAndCheckIns.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
+import { ListingUserSubscriptions1789019300000 } from '../../src/migrations/1789019300000-ListingUserSubscriptions.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { CreateEventTickets1789007200000 } from '../../src/migrations/1789007200000-CreateEventTickets.js';
 import { applyMeetupRsvpColumns } from './support/meetup-rsvp-columns.js';
@@ -97,6 +98,7 @@ describe('rsvps', () => {
        * list `tickets.integration.test.ts` already carries.
        */
       await new CreatePlansAndQuotas1789000700000().up(runner);
+      await new ListingUserSubscriptions1789019300000().up(runner);
       await new CreateCommerceTables1789001900000().up(runner);
       await new CreateRsvpTables1789003000000().up(runner);
       // P86a · `RSVP-2`, `RSVP-3`.

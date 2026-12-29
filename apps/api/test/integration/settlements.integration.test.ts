@@ -44,6 +44,7 @@ import {
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { CreateConfigAndAdminAudit1789000000000 } from '../../src/migrations/1789000000000-CreateConfigAndAdminAudit.js';
 import { CreatePlansAndQuotas1789000700000 } from '../../src/migrations/1789000700000-CreatePlansAndQuotas.js';
+import { ListingUserSubscriptions1789019300000 } from '../../src/migrations/1789019300000-ListingUserSubscriptions.js';
 import { CreateCommerceTables1789001900000 } from '../../src/migrations/1789001900000-CreateCommerceTables.js';
 import { TransactionAttribution1789008500000 } from '../../src/migrations/1789008500000-TransactionAttribution.js';
 import { TransactionBrand1789011610000 } from '../../src/migrations/1789011610000-TransactionBrand.js';
@@ -52,6 +53,7 @@ import { LifetimePlans1789008600000 } from '../../src/migrations/1789008600000-L
 import { PriceBooks1789008700000 } from '../../src/migrations/1789008700000-PriceBooks.js';
 import { OrganizerPlanPricing1789008800000 } from '../../src/migrations/1789008800000-OrganizerPlanPricing.js';
 import { OrganizerSubscriptionQuantity1789008810000 } from '../../src/migrations/1789008810000-OrganizerSubscriptionQuantity.js';
+import { ListingBillingSubscriptions1789019310000 } from '../../src/migrations/1789019310000-ListingBillingSubscriptions.js';
 import { CreateSettlements1789005800000 } from '../../src/migrations/1789005800000-CreateSettlements.js';
 import { SettlementOrganizerPayee1789012850000 } from '../../src/migrations/1789012850000-SettlementOrganizerPayee.js';
 import { AuditService } from '../../src/modules/config/audit.service.js';
@@ -278,6 +280,7 @@ beforeAll(async () => {
   for (const Migration of [
     CreateConfigAndAdminAudit1789000000000,
     CreatePlansAndQuotas1789000700000,
+    ListingUserSubscriptions1789019300000,
     CreateCommerceTables1789001900000,
     CreateSettlements1789005800000,
     // TASK-222 · `payee_user_id`, which `SettlementRow` declares (run 45028008687).
@@ -294,6 +297,7 @@ beforeAll(async () => {
     PriceBooks1789008700000,
     OrganizerPlanPricing1789008800000,
     OrganizerSubscriptionQuantity1789008810000,
+    ListingBillingSubscriptions1789019310000,
   ]) {
     await new Migration().up(runner);
   }

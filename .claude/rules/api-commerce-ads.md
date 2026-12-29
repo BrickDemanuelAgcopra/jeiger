@@ -512,3 +512,19 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   charge where the later credit is decided from (`service_sponsored_leads`), run it after the commit, and let
   no failure of it fail the act. A second new placement in one release means the first one's migration must
   leave it out of its "before" list by name, because both read the live catalogue.
+- **A subscription that belongs to one listing, and a cache built on another cache (`entitlement/matrix`,
+  `commerce/subscriptions`, TASK-324).** When something an account buys must apply to **one** of the things it
+  owns, add a nullable subject column beside the buyer on both subscription tables (null = the account, as
+  before) and split the "one live per plan" index in two partial ones — the account's, and one per subject
+  **without the buyer in the key**, so a second member cannot buy the same add-on for the same listing. Every
+  existing read of "the account's plans" then needs `subject IS NULL`, or the add-on leaks to everything the
+  account owns: grep every `FROM user_subscriptions` (`activePlanIds`, `planInForce`, `findLive`,
+  `lockPurchase`). The subject reaches the matrix on the `PlanHolder` the subject guard already writes. A
+  merged cache entry (account plans + the listing's) is kept under the listing with a **digest of the account
+  entry it was merged with**, read in one `MGET` beside it: dropping the account's key — the invalidation
+  that already exists — makes every merged entry stale by construction, with no list of listings to delete
+  and no new Redis command on the port. Anybody with the billing permission may cancel, so a purchase does
+  not outlive its buyer leaving; the wire shape says "is it you who pays", never who. An entity column on a
+  borrowed table goes in **one migration per owning table** and into every suite that hand-lists that
+  table's migrations (twelve for `user_subscriptions`, seven for `billing_subscriptions`; five of them run
+  migrations one `.up()` at a time rather than from a list).

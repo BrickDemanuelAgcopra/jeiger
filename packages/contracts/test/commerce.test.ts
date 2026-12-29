@@ -27,6 +27,9 @@ import {
   isHandledStripeEvent,
   LedgerEntryInputSchema,
   ledgerViolations,
+  listingAddOnPlanIds,
+  ListingPlansSchema,
+  ProviderSubscriptionStateSchema,
   refundedStatusFor,
   subscriptionStatusFromStripe,
   TRANSACTION_STATUSES,
@@ -392,5 +395,59 @@ describe('webhook routing', () => {
     for (const prefix of FRAUD_ALERT_EVENT_PREFIXES) {
       expect(isHandledStripeEvent(`${prefix}anything`)).toBe(true);
     }
+  });
+});
+
+/** One plan as `listingAddOnPlanIds` reads it: active, business, naming no add-ons. */
+function plan(id: string, extra: object = {}) {
+  return {
+    id,
+    audience: 'business',
+    status: 'active',
+    isDefault: false,
+    addons: [] as string[],
+    ...extra,
+  };
+}
+
+describe('plans bought for one listing (TASK-324)', () => {
+  it('names the active plans an active plan of the audience lists, sorted, never the default', () => {
+    const plans = [
+      plan('free', { isDefault: true, addons: ['b', 'a', 'free', 'retired', 'c-consumer'] }),
+      plan('a'),
+      plan('b'),
+      plan('unlisted'),
+      plan('retired', { status: 'retired' }),
+      plan('c-consumer', { audience: 'consumer' }),
+      // Named only by a plan that is off sale, or by another audience's plan.
+      plan('old', { status: 'retired', addons: ['orphan'] }),
+      plan('orphan'),
+      plan('consumer-base', { audience: 'consumer', addons: ['unlisted'] }),
+    ];
+    expect(listingAddOnPlanIds(plans, 'business')).toEqual(['a', 'b']);
+    expect(listingAddOnPlanIds(plans, 'organizer')).toEqual([]);
+    expect(listingAddOnPlanIds([], 'business')).toEqual([]);
+  });
+
+  it('lets a projection name a listing or none, and keeps the listing read strict', () => {
+    const state = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      planId: '22222222-2222-4222-8222-222222222222',
+      status: 'active',
+      renewsAt: null,
+      endsAt: null,
+      store: 'web',
+      externalId: 'sub_1',
+    };
+    expect(ProviderSubscriptionStateSchema.safeParse(state).success).toBe(true);
+    expect(ProviderSubscriptionStateSchema.safeParse({ ...state, businessId: null }).success).toBe(
+      true,
+    );
+    expect(
+      ProviderSubscriptionStateSchema.safeParse({ ...state, businessId: 'not-an-id' }).success,
+    ).toBe(false);
+    expect(ListingPlansSchema.safeParse({ addOnPlanIds: [], held: [], payer: 'x' }).success).toBe(
+      false,
+    );
   });
 });

@@ -74,6 +74,31 @@ describe('the plan holder (ADR-176)', () => {
     expect(matrix.resolvedFor).toEqual([{ userId: OWNER, audience: 'business' }]);
   });
 
+  it('reads the listing’s own add-ons beside its owner’s plans (TASK-324)', async () => {
+    const SHOP = '55555555-5555-4555-8555-555555555555';
+    await resolver.can(
+      { ...ON_THE_FLOOR, planHolder: { userId: OWNER, audience: 'business', businessId: SHOP } },
+      'reservations',
+    );
+    expect(matrix.listingsAsked).toEqual([SHOP]);
+
+    // A consumer key on the same route is the caller's, and names no listing.
+    await resolver.can(
+      { ...ON_THE_FLOOR, planHolder: { userId: OWNER, audience: 'business', businessId: SHOP } },
+      'gift.send',
+    );
+    expect(matrix.listingsAsked).toEqual([SHOP, undefined]);
+  });
+
+  it('names no listing while the plan-holder switch is off', async () => {
+    flags.planHolderOn = false;
+    await resolver.can(
+      { ...ON_THE_FLOOR, planHolder: { userId: OWNER, audience: 'business', businessId: 'shop' } },
+      'reservations',
+    );
+    expect(matrix.listingsAsked).toEqual([undefined]);
+  });
+
   it('offers the upgrade path the business audience resolved', async () => {
     matrix.resolution = {
       granted: false,

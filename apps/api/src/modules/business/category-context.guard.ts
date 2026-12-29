@@ -81,7 +81,12 @@ export class BusinessCategoryContextGuard implements CanActivate {
     try {
       const subject = await this.businesses.subjectOf(businessId);
       request.categoryIds = subject?.categoryIds ?? [];
-      request.planHolder = { userId: subject?.ownerUserId ?? null, audience: 'business' };
+      request.planHolder = {
+        userId: subject?.ownerUserId ?? null,
+        audience: 'business',
+        // TASK-324 · this listing's own add-ons apply beside its owner's plans.
+        ...(subject === undefined ? {} : { businessId }),
+      };
     } catch (error) {
       // Left absent, which denies exactly as the empty list does. See the header.
       this.logger.debug?.(

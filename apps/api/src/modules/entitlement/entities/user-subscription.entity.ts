@@ -55,6 +55,13 @@ export class UserSubscriptionRow {
   @Column({ name: 'plan_id', type: 'uuid' })
   planId!: string;
 
+  /**
+   * TASK-324 · the one listing this was bought for; `null` is the account's own
+   * plan. A listing's row is read at that listing whoever paid for it.
+   */
+  @Column({ name: 'business_id', type: 'uuid', nullable: true })
+  businessId!: string | null;
+
   /** `trialing | active | grace | past_due | cancelled | expired`; CHECK-constrained. */
   @Column({ type: 'text' })
   status!: SubscriptionStatus;

@@ -164,6 +164,7 @@ import { OrganizerSeatSweepScheduler } from './subscriptions/organizer-seats.job
 import { OrganizerSeatsListener } from './subscriptions/organizer-seats.listener.js';
 import { OrganizerSeatsService } from './subscriptions/organizer-seats.service.js';
 import { DunningService } from './subscriptions/dunning.service.js';
+import { BusinessPlanSubscriptionsController } from './subscriptions/business-plan-subscriptions.controller.js';
 import { MeSubscriptionsController } from './subscriptions/me-subscriptions.controller.js';
 import { LifetimePurchaseService } from './subscriptions/lifetime-purchase.service.js';
 import { SubscriptionAttributionService } from './subscriptions/subscription-attribution.service.js';
@@ -309,6 +310,7 @@ export class CommerceModule {
       controllers: [
         MeBillingController,
         MeSubscriptionsController,
+        BusinessPlanSubscriptionsController,
         MePayoutsController,
         BusinessPayoutsController,
         StripeWebhookController,

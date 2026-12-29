@@ -237,15 +237,18 @@ export class EntitlementResolver {
 
     let audience: FeatureAudience = context.audience;
     let userId = context.userId;
+    // TASK-324 · the listing whose own add-ons are read beside the holder's plans.
+    let listingId: string | undefined;
     const holder = context.planHolder;
     if (holder !== undefined && (await this.usesPlanHolder(context, featureKey))) {
       if (holder.userId === null) return { decision: deny('plan') };
       userId = holder.userId;
       audience = holder.audience;
+      listingId = holder.businessId;
     }
 
     const entitlement = await this.stepOr('plan', undefined, () =>
-      this.matrix.resolveKey(userId, audience, featureKey),
+      this.matrix.resolveKey(userId, audience, featureKey, listingId),
     );
     if (entitlement === undefined || !entitlement.granted) {
       const upgradePath = entitlement?.upgradePath;

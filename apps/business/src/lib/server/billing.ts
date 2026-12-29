@@ -25,8 +25,10 @@ import 'server-only';
  */
 
 import {
+  ListingPlansSchema,
   liveSubscriptionOf,
   type BillingSubscription,
+  type ListingPlans,
   type PaymentMethod,
 } from '@jeiger/contracts';
 
@@ -85,6 +87,16 @@ export interface PayoutAccount {
 
 export async function businessPlans(): Promise<ReadResult<PublicPlan[]>> {
   return readApi<PublicPlan[]>(`/plans${queryString({ audience: 'business' })}`);
+}
+
+/** TASK-324 · the add-ons this listing holds and the plans that may be added to it. */
+export async function listingPlans(businessId: string): Promise<ReadResult<ListingPlans>> {
+  const read = await readApi<unknown>(
+    `/businesses/${encodeURIComponent(businessId)}/plan-subscriptions`,
+  );
+  if (!read.ok) return read;
+  const parsed = ListingPlansSchema.safeParse(read.data);
+  return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
 }
 
 export async function subscriptions(): Promise<ReadResult<{ items: BillingSubscription[] }>> {

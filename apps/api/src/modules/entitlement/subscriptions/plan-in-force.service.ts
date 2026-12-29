@@ -13,7 +13,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { FeatureAudience, FeatureKey } from '@jeiger/contracts';
+import { listingAddOnPlanIds, type FeatureAudience, type FeatureKey } from '@jeiger/contracts';
 import type { DataSource } from 'typeorm';
 
 import { EntitlementMatrixService } from '../matrix/entitlement-matrix.service.js';
@@ -42,6 +42,8 @@ export class PlanInForceService implements PlanInForcePort {
          FROM user_subscriptions us
          JOIN plans p ON p.id = us.plan_id
         WHERE us.user_id = $1
+          -- TASK-324: an add-on bought for one listing is not the account's plan.
+          AND us.business_id IS NULL
           AND p.audience = ANY($2::text[])
           AND us.status IN ('trialing', 'active', 'grace')
           AND us.created_at <= COALESCE($3::timestamptz, now())
@@ -64,6 +66,24 @@ export class PlanInForceService implements PlanInForcePort {
       if (found !== undefined) return found.id;
     }
     return null;
+  }
+
+  async listingAddOnPlanIds(audience: FeatureAudience): Promise<string[]> {
+    const rows = await this.dataSource.query<
+      { id: string; audience: string; status: string; is_default: boolean; addons_json: string[] }[]
+    >(`SELECT id, audience, status, is_default, addons_json FROM plans WHERE audience = $1`, [
+      audience,
+    ]);
+    return listingAddOnPlanIds(
+      rows.map((row) => ({
+        id: row.id,
+        audience: row.audience,
+        status: row.status,
+        isDefault: row.is_default,
+        addons: row.addons_json,
+      })),
+      audience,
+    );
   }
 
   async audienceOf(planId: string): Promise<FeatureAudience | null> {

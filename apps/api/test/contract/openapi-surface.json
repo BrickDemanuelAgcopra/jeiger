@@ -13841,6 +13841,60 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/plan-subscriptions": {
+    "get": {
+      "operationId": "BusinessPlanSubscriptionsController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessPlanSubscriptionsController_add_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ListingSubscribeDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/plan-subscriptions/{subscriptionId}": {
+    "delete": {
+      "operationId": "BusinessPlanSubscriptionsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:subscriptionId!:string"
+      ],
+      "requestBody": "application/json:CancelSubscriptionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/portfolio": {
     "post": {
       "operationId": "BusinessPageController_createAlbum_v1",

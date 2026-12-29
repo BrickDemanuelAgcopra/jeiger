@@ -644,9 +644,90 @@ export const ProviderSubscriptionStateSchema = z
     /** `web` for Stripe; P78 supplies `apple` and `google`. */
     store: z.enum(['web', 'apple', 'google', 'admin']),
     externalId: z.string().min(1),
+    /**
+     * TASK-324 · the one listing this subscription was bought for. Absent or
+     * `null` is the account's own plan, which every listing it owns reads.
+     */
+    businessId: IdSchema.nullish(),
   })
   .strict();
 export type ProviderSubscriptionState = z.infer<typeof ProviderSubscriptionStateSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * Plans bought for one listing (TASK-324 · `PLAN-4`, PRD §12 q867, q1513)
+ *
+ * An add-on is a plan (PDD §5.3) that some other plan names in its `addons`.
+ * It is bought **for a listing**, several may be held at once, and each is its
+ * own subscription: cancelling one leaves the others. Its rights are read at
+ * that listing and nowhere else.
+ *
+ * These are their own wire shapes. `BillingSubscription` is parsed strictly by
+ * the phone app already on devices, so it is not widened.
+ * ---------------------------------------------------------------------------
+ */
+
+/** One add-on a listing holds, or held until it ended. */
+export const ListingSubscriptionSchema = z
+  .object({
+    id: IdSchema,
+    planId: IdSchema,
+    status: SubscriptionStatusSchema,
+    /** When the paid period ends; the add-on stops there if it will not renew. */
+    currentPeriodEnd: IsoDateTimeSchema.nullable(),
+    cancelAtPeriodEnd: z.boolean(),
+    currency: CurrencyCodeSchema,
+    /** Whether the caller is the member whose card pays for it. */
+    paidByCaller: z.boolean(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type ListingSubscription = z.infer<typeof ListingSubscriptionSchema>;
+
+/** `GET /businesses/:id/plan-subscriptions`. */
+export const ListingPlansSchema = z
+  .object({
+    /** The plans that may be bought for this listing, by id (prices: `GET /plans`). */
+    addOnPlanIds: z.array(IdSchema),
+    /** Every add-on that has not ended, newest first. */
+    held: z.array(ListingSubscriptionSchema),
+  })
+  .strict();
+export type ListingPlans = z.infer<typeof ListingPlansSchema>;
+
+/** `POST /businesses/:id/plan-subscriptions`. */
+export const ListingSubscribeInputSchema = z
+  .object({
+    planId: IdSchema,
+    /** A saved method of the caller's; omitted means their default. */
+    paymentMethodId: IdSchema.nullish(),
+    couponCode: z.string().trim().min(1).max(64).nullish(),
+  })
+  .strict();
+export type ListingSubscribeInput = z.infer<typeof ListingSubscribeInputSchema>;
+
+/**
+ * The plans that may be bought for one listing: every **active, non-default**
+ * plan of the audience that an active plan of the same audience names as an
+ * add-on. A plan nobody names is a base plan and stays the account's.
+ */
+export function listingAddOnPlanIds(
+  plans: readonly {
+    readonly id: string;
+    readonly audience: string;
+    readonly status: string;
+    readonly isDefault: boolean;
+    readonly addons: readonly string[];
+  }[],
+  audience: string,
+): string[] {
+  const live = plans.filter((plan) => plan.audience === audience && plan.status === 'active');
+  const named = new Set(live.flatMap((plan) => plan.addons));
+  return live
+    .filter((plan) => !plan.isDefault && named.has(plan.id))
+    .map((plan) => plan.id)
+    .toSorted();
+}
 
 /** One `billing_subscriptions` row — commerce's own record beside the projection. */
 export const BillingSubscriptionSchema = z

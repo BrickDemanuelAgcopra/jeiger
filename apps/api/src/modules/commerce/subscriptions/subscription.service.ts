@@ -47,6 +47,8 @@ import {
   type BillingSubscription,
   type CancelSubscriptionInput,
   type CreateSubscriptionInput,
+  type ListingPlans,
+  type ListingSubscription,
   type SubscriptionStatus,
 } from '@jeiger/contracts';
 
@@ -69,7 +71,15 @@ import {
 } from '../stripe/stripe.gateway.js';
 import { OrganizerSeatsService } from './organizer-seats.service.js';
 import { SubscriptionAttributionService } from './subscription-attribution.service.js';
-import { SubscriptionStore, toBillingSubscription } from './subscription.store.js';
+import {
+  PLAN_IN_FORCE,
+  type PlanInForcePort,
+} from '../../entitlement/subscriptions/plan-in-force.port.js';
+import {
+  SubscriptionStore,
+  toBillingSubscription,
+  toListingSubscription,
+} from './subscription.store.js';
 
 /** A refusal the controller renders as a 400, 402, 403, 409 or 503. */
 export class SubscriptionRejectedError extends Error {
@@ -118,6 +128,9 @@ export class SubscriptionService {
     // TASK-092g · optional so the suites that build the service by hand keep
     // working; without it nothing is attributed, exactly as before.
     @Optional() private readonly attribution?: SubscriptionAttributionService,
+    // TASK-324 · which plans are add-ons. Optional for the same suites; without
+    // it no plan can be bought for a listing.
+    @Optional() @Inject(PLAN_IN_FORCE) private readonly plans?: PlanInForcePort,
   ) {}
 
   /** Feature map §29's "purchase history" — everything the account has held. */
@@ -139,8 +152,14 @@ export class SubscriptionService {
     readonly input: CreateSubscriptionInput;
     readonly region?: string | undefined;
     readonly idempotencyKey?: string | undefined;
+    /**
+     * TASK-324 · the listing an add-on is bought for. The caller has already
+     * been checked as somebody who may spend for it; the plan is checked here.
+     */
+    readonly businessId?: string | undefined;
   }): Promise<BillingSubscription> {
     const { userId, input } = args;
+    const businessId = args.businessId;
 
     // 1. Enforcement, first and cheapest. `RESTRICTIONS` fails closed.
     await this.billing.assertNotFrozen(userId);
@@ -149,10 +168,15 @@ export class SubscriptionService {
     //    book, including their price-test variant).
     const plan = await this.resolvePlan(input.planId, args.region, userId);
     assertRecurring(plan);
+    if (businessId !== undefined) await this.assertListingAddOn(plan);
 
     // TASK-092f · feature map §39's "Starter free-for-first-time": no provider,
     // no card, no coupon — and so no need for a payment provider to exist.
-    if (plan.firstTimeFree && (await this.seats.isFirstTimeOrganizer(userId))) {
+    if (
+      businessId === undefined &&
+      plan.firstTimeFree &&
+      (await this.seats.isFirstTimeOrganizer(userId))
+    ) {
       return this.grantFree(userId, plan, args.region);
     }
     this.billing.assertConfigured();
@@ -161,10 +185,17 @@ export class SubscriptionService {
     //    too (a partial unique index); this turns the race into a 409 rather
     //    than a constraint violation — but only after Stripe has been asked,
     //    which is why the pre-check exists as well.
-    if ((await this.store.findLive(userId, plan.planId)) !== null) {
+    //    TASK-324: for a listing it is one per listing per plan, whoever pays.
+    const live =
+      businessId === undefined
+        ? await this.store.findLive(userId, plan.planId)
+        : await this.store.findLiveForListing(businessId, plan.planId);
+    if (live !== null) {
       throw new SubscriptionRejectedError(
         'already_subscribed',
-        'That plan is already active on this account.',
+        businessId === undefined
+          ? 'That plan is already active on this account.'
+          : 'That add-on is already active on this listing.',
       );
     }
 
@@ -230,6 +261,7 @@ export class SubscriptionService {
       metadata: {
         jeiger_user_id: userId,
         jeiger_plan_id: plan.planId,
+        ...(businessId === undefined ? {} : { jeiger_business_id: businessId }),
         ...(plan.priceTest === null
           ? {}
           : {
@@ -257,6 +289,7 @@ export class SubscriptionService {
       priceTestId: plan.priceTest?.testId ?? null,
       priceVariant: plan.priceTest?.variant ?? null,
       quantity,
+      businessId: businessId ?? null,
     });
     await this.attribution?.record(row.id, { surface: input.surface, prompt: adPrompt });
 
@@ -322,6 +355,16 @@ export class SubscriptionService {
   }): Promise<BillingSubscription> {
     const existing = await this.ownedAtStripe(args.userId, args.subscriptionId);
     assertBilled(existing);
+    // `!= null`: a row read before the column existed in a fixture has no such field.
+    if (existing.businessId != null) {
+      // TASK-324 · an add-on is one plan on one listing: it is cancelled and
+      // another bought, never turned into a different plan (which could be a
+      // base plan, and a base plan is the account's).
+      throw new SubscriptionRejectedError(
+        'not_sellable',
+        'An add-on cannot be changed to another plan. Cancel it and add the one you want.',
+      );
+    }
     if (existing.planId === args.planId) {
       throw new SubscriptionRejectedError(
         'same_plan',
@@ -529,11 +572,60 @@ export class SubscriptionService {
           row.store === 'web'
             ? (row.stripeSubscriptionId ?? row.id)
             : (row.storeOriginalId ?? row.id),
+        businessId: row.businessId ?? null,
       });
     } catch (error) {
       this.logger.error(
         `failed to project subscription ${subscriptionId} onto user_subscriptions: ` +
           (error instanceof Error ? error.message : String(error)),
+      );
+    }
+  }
+
+  /* ------------------------------------------------ TASK-324 · one listing's add-ons */
+
+  /** The plans that may be bought for a listing, and what it holds now. */
+  async listingPlans(businessId: string, callerId: string): Promise<ListingPlans> {
+    const [addOnPlanIds, held] = await Promise.all([
+      this.plans?.listingAddOnPlanIds('business') ?? [],
+      this.store.listLiveForListing(businessId),
+    ]);
+    return { addOnPlanIds, held: held.map((row) => toListingSubscription(row, callerId)) };
+  }
+
+  /**
+   * Cancel a listing's add-on, by anybody who may spend for the listing — not
+   * only the member whose card pays, who may have left the business.
+   */
+  async cancelForListing(args: {
+    readonly businessId: string;
+    readonly subscriptionId: string;
+    readonly callerId: string;
+    readonly input: CancelSubscriptionInput;
+  }): Promise<ListingSubscription> {
+    const row = await this.store.findForListing(args.subscriptionId, args.businessId);
+    if (row === null) {
+      throw new SubscriptionRejectedError('not_found', 'There is no such add-on on this listing.');
+    }
+    await this.cancel({ userId: row.userId, subscriptionId: row.id, input: args.input });
+    return toListingSubscription((await this.store.findById(row.id)) ?? row, args.callerId);
+  }
+
+  /** One subscription as that listing's, or `null`. The controller's read-back. */
+  listingRow(businessId: string, subscriptionId: string) {
+    return this.store.findForListing(subscriptionId, businessId);
+  }
+
+  /** A plan bought for a listing must be one an active plan names as an add-on. */
+  private async assertListingAddOn(plan: ResolvedPlanPrice): Promise<void> {
+    const allowed =
+      plan.audience === 'business'
+        ? ((await this.plans?.listingAddOnPlanIds('business')) ?? [])
+        : [];
+    if (!allowed.includes(plan.planId)) {
+      throw new SubscriptionRejectedError(
+        'not_sellable',
+        'That plan cannot be added to one listing.',
       );
     }
   }

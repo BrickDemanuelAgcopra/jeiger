@@ -60,7 +60,15 @@ import { ConfigStore } from '../../config/config-store.service.js';
 import { PlanEntitlementRow } from '../entities/plan-entitlement.entity.js';
 import { Plan } from '../entities/plan.entity.js';
 import { UserSubscriptionRow } from '../entities/user-subscription.entity.js';
-import { decodeMatrixEntry, encodeMatrixEntry, entitlementCacheKey } from './entitlement-cache.js';
+import {
+  decodeListingEntry,
+  decodeMatrixEntry,
+  encodeListingEntry,
+  encodeMatrixEntry,
+  entitlementCacheKey,
+  listingBasisOf,
+  listingEntitlementCacheKey,
+} from './entitlement-cache.js';
 import { chooseUpgradePath, type UpgradeCandidate } from './upgrade-path.js';
 
 /** One row of the upgrade-path query. */
@@ -102,8 +110,18 @@ export class EntitlementMatrixService {
    * `audience` decides which default plan applies and is the account's
    * `userType`, which the principal already carries — so this needs no read of
    * `users`.
+   *
+   * TASK-324 · with a `businessId` it is what **that listing** may do: the
+   * account's plans plus the add-ons bought for the listing, whoever paid for
+   * them. Without one, an add-on bought for a listing is not read at all.
    */
-  async resolve(userId: string, audience: FeatureAudience): Promise<ResolvedMatrix> {
+  async resolve(
+    userId: string,
+    audience: FeatureAudience,
+    businessId?: string,
+  ): Promise<ResolvedMatrix> {
+    if (businessId !== undefined) return this.resolveForListing(userId, audience, businessId);
+
     const cacheKey = entitlementCacheKey(userId);
 
     const cached = decodeMatrixEntry(await this.readCache(cacheKey), audience);
@@ -112,6 +130,59 @@ export class EntitlementMatrixService {
     const matrix = await this.readMatrix(userId, audience);
     await this.fillCache(cacheKey, audience, matrix);
     return matrix;
+  }
+
+  /**
+   * The account's matrix merged with one listing's add-ons.
+   *
+   * One round trip reads both entries. The listing's entry is used only when
+   * it was built on the account matrix read beside it (`listingBasisOf`), so a
+   * change to the owner's plans — which drops the owner's entry — can never be
+   * answered from a listing entry merged with the old ones.
+   */
+  private async resolveForListing(
+    userId: string,
+    audience: FeatureAudience,
+    businessId: string,
+  ): Promise<ResolvedMatrix> {
+    const accountKey = entitlementCacheKey(userId);
+    const listingKey = listingEntitlementCacheKey(businessId);
+    const [accountRaw, listingRaw] = await this.readCachePair(accountKey, listingKey);
+
+    let account = decodeMatrixEntry(accountRaw, audience);
+    if (account === undefined) {
+      account = await this.readMatrix(userId, audience);
+      await this.fillCache(accountKey, audience, account);
+    }
+
+    const basis = listingBasisOf(userId, account);
+    const cached = decodeListingEntry(listingRaw, audience, basis);
+    if (cached !== undefined) return cached;
+
+    const addOns = await this.listingPlanIds(businessId);
+    const merged = addOns.every((id) => account.planIds.includes(id))
+      ? account
+      : await this.matrixOf([...new Set([...account.planIds, ...addOns])].toSorted());
+    try {
+      const ttl = await this.config.get('entitlement.cache_ttl_seconds');
+      await this.cache.set(listingKey, encodeListingEntry(audience, basis, merged), 'EX', ttl);
+    } catch (error) {
+      this.logger.warn(`entitlement cache write failed: ${message(error)}`);
+    }
+    return merged;
+  }
+
+  /** The entitling add-ons bought for one listing. PostgreSQL's clock, as `activePlanIds`. */
+  private async listingPlanIds(businessId: string): Promise<string[]> {
+    const rows = await this.subscriptions.manager.query<{ plan_id: string }[]>(
+      `SELECT DISTINCT plan_id
+         FROM user_subscriptions
+        WHERE business_id = $1
+          AND status IN ('trialing', 'active', 'grace')
+          AND (ends_at IS NULL OR ends_at > now())`,
+      [businessId],
+    );
+    return rows.map((row) => row.plan_id);
   }
 
   /**
@@ -125,8 +196,9 @@ export class EntitlementMatrixService {
     userId: string,
     audience: FeatureAudience,
     featureKey: FeatureKey,
+    businessId?: string,
   ): Promise<MatrixResolution> {
-    const matrix = await this.resolve(userId, audience);
+    const matrix = await this.resolve(userId, audience, businessId);
     const grant = matrix.grants[featureKey];
 
     if (grant !== undefined && grant.granted) return grant;
@@ -221,6 +293,21 @@ export class EntitlementMatrixService {
   }
 
   /**
+   * TASK-324 · drop one listing's entry, when an add-on bought for it changed.
+   * Logged, never thrown, for `invalidate`'s reason.
+   */
+  async invalidateListing(businessId: string): Promise<void> {
+    try {
+      await this.cache.del(listingEntitlementCacheKey(businessId));
+    } catch (error) {
+      this.logger.error(
+        `entitlement cache invalidation failed for listing ${businessId}; it will expire within ` +
+          `the configured TTL: ${message(error)}`,
+      );
+    }
+  }
+
+  /**
    * Read the matrix from PostgreSQL.
    *
    * Two queries rather than one join: the plan set is small (a default plan and
@@ -229,10 +316,14 @@ export class EntitlementMatrixService {
    * de-duplicating in memory anyway.
    */
   private async readMatrix(userId: string, audience: FeatureAudience): Promise<ResolvedMatrix> {
-    const planIds = await this.activePlanIds(userId, audience);
+    return this.matrixOf(await this.activePlanIds(userId, audience));
+  }
+
+  /** The merged grants of a set of plans. */
+  private async matrixOf(planIds: readonly string[]): Promise<ResolvedMatrix> {
     if (planIds.length === 0) return NO_PLANS;
 
-    const cells = await this.cells.find({ where: { planId: In(planIds) } });
+    const cells = await this.cells.find({ where: { planId: In([...planIds]) } });
 
     const resolved: Record<string, ResolvedEntitlement> = {};
     const merged = new Map<FeatureKey, { value: EntitlementValue; planIds: string[] }>();
@@ -278,6 +369,8 @@ export class EntitlementMatrixService {
         `SELECT DISTINCT plan_id
            FROM user_subscriptions
           WHERE user_id = $1
+            -- TASK-324: an add-on bought for one listing is that listing's alone.
+            AND business_id IS NULL
             AND status IN ('trialing', 'active', 'grace')
             AND (ends_at IS NULL OR ends_at > now())`,
         [userId],
@@ -325,6 +418,22 @@ export class EntitlementMatrixService {
         `entitlement cache read failed, falling back to PostgreSQL: ${message(error)}`,
       );
       return null;
+    }
+  }
+
+  /** Two entries in one round trip; a failed read is two misses. */
+  private async readCachePair(
+    first: string,
+    second: string,
+  ): Promise<[string | null, string | null]> {
+    try {
+      const [a = null, b = null] = await this.cache.mget(first, second);
+      return [a, b];
+    } catch (error) {
+      this.logger.warn(
+        `entitlement cache read failed, falling back to PostgreSQL: ${message(error)}`,
+      );
+      return [null, null];
     }
   }
 

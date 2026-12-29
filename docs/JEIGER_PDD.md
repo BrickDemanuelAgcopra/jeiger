@@ -1732,8 +1732,20 @@ Each task below extends this section with what it built; the rules here are the 
   requests; an approval calls `AD_LEAD_CREDITS.grant` **with the deciding transaction**, so the request is
   marked approved and the `ad_credits` grant (source `lead`) is written together or not at all, and a request
   already decided is refused under its row lock. Never cash.
-- **Per-listing subscriptions (`PLAN-4`).** `business_id` on a subscription is nullable: null keeps today's
-  meaning (the account, every listing). The matrix merges the listing's own rows with the owner's account rows.
+- **Per-listing subscriptions (`PLAN-4`; built by TASK-324).** `business_id` on `user_subscriptions` and
+  `billing_subscriptions` is nullable: null keeps today's meaning (the account, every listing). A value is an
+  **add-on** bought for that listing: a plan some active plan of the audience names in `addons`
+  (`listingAddOnPlanIds`), sold at `POST /businesses/:id/plan-subscriptions` under `permission.billing.manage`
+  and charged to the buying member's saved card. A listing holds a plan once whoever pays (a partial unique
+  index per table, beside the account's own), several add-ons are several subscriptions, and any billing
+  member may cancel one. `EntitlementMatrixService.resolve(owner, audience, businessId)` merges the owner's
+  account plans with the listing's rows; the account's own read excludes listing rows, so an add-on is read at
+  its listing and nowhere else. The listing reaches the matrix as `PlanHolder.businessId`, which the business
+  subject guard writes — so, like the holder itself, it applies only while `business_plan_holder` is on. The
+  merged matrix is cached per listing with a digest of the account matrix it was built on, so a change to the
+  owner's plans can never be answered from a stale merge; a change to the listing's add-ons drops the
+  listing's entry (`subscription.changed` carries `businessId`). The dashboard reads its own shapes
+  (`ListingPlans`): `BillingSubscription` is parsed strictly by the phone and is not widened.
 - **Verified licence (`PAGE-2`).** A daily job on the `business` queue clears a badge only when no later approval
   is live, and reminds the owner before the expiry date.
 - **Reservation fees (`RST-8`).** A charge is a `transactions` row on its own stream, then a Connect transfer of
