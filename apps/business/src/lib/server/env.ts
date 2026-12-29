@@ -75,3 +75,17 @@ export function cdnUrl(): string {
 export function siteUrl(): string {
   return serverEnv().NEXT_PUBLIC_SITE_URL;
 }
+
+/**
+ * The consumer site's origin (TASK-336), with no trailing slash, or
+ * `undefined` when unset or not a URL: the organization console then leaves
+ * out its link to the public brand page rather than pointing at a guessed
+ * host. Read through `businessEnvSchema`'s own field and not `serverEnv()`, so
+ * a bad value costs one link and never the page.
+ */
+export function consumerSiteUrl(): string | undefined {
+  const value = businessEnvSchema.shape.CONSUMER_SITE_URL.safeParse(
+    process.env['CONSUMER_SITE_URL'] || undefined,
+  );
+  return value.success && value.data !== undefined ? value.data.replace(/\/+$/u, '') : undefined;
+}

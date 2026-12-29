@@ -94,3 +94,17 @@ export const NEW_ORGANIZATION_PATH = '/organizations/new';
 export function organizationWritable(status: OrganizationStatus): boolean {
   return status === 'active';
 }
+
+/**
+ * The address of the organization's public brand page on the consumer site
+ * (TASK-336), or `null` when there is none to link to: the page is public for
+ * an **active** organization only (anything else is the API's 404), and a
+ * deployment that has not named the consumer origin gets no guessed host.
+ */
+export function organizationBrandPageUrl(
+  consumerOrigin: string | undefined,
+  organization: { readonly id: string; readonly status: string },
+): string | null {
+  if (consumerOrigin === undefined || organization.status !== 'active') return null;
+  return `${consumerOrigin}/brands/${encodeURIComponent(organization.id)}`;
+}

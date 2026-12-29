@@ -1388,7 +1388,9 @@ selected })` on the existing `Link` (resting: the neutral glass plate; selected:
   Dockerfile `ARG` or per-environment rebuild is involved: the chart derives it (`BUSINESS_SITE_URL` from
   `hosts.business` in `jeiger.envSources`, listed in the deployable's `configKeys`, snapshots updated) and
   Playwright's `webServer.env` sets it for the serve. Unset, the page leaves the link out rather than pointing
-  at a guessed host. The phone needs no copy of it: it opens the consumer page, which links on.
+  at a guessed host. The phone needs no copy of it: it opens the consumer page, which links on. The mirror is
+  `CONSUMER_SITE_URL` on `web-business` (`consumerSiteUrl()`, TASK-336), for the organization console's
+  link to the public brand page.
 - **Browser autocomplete is opt-in (`packages/ui` `Input`, TASK-277).** The kit's `Input` renders
   `autocomplete="off"` unless the caller names a WHATWG token. Chrome keeps every value typed into a field of a given
   `name` and offers it in any later form with that name, so a mistyped product name came back as a suggestion and

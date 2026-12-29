@@ -1219,6 +1219,10 @@ deployables:
     queues: []
     configKeys:
       - API_INTERNAL_URL
+      # TASK-336: the consumer site's origin, linked from the organization
+      # console's brand page row; `https://` + `hosts.consumer`. Optional in
+      # the schema.
+      - CONSUMER_SITE_URL
       - NEXT_PUBLIC_API_URL
       - NEXT_PUBLIC_CDN_URL
       - NEXT_PUBLIC_COLYSEUS_URL

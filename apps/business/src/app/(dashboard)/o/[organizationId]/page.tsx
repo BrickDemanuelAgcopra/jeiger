@@ -9,6 +9,8 @@ import { Badge } from '@jeiger/ui';
 
 import { gateOrganization } from '@/components/organizations/organization-gate';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { organizationBrandPageUrl } from '@/lib/organization-nav';
+import { consumerSiteUrl } from '@/lib/server/env';
 import { locationGroupsOf } from '@/lib/server/organizations';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -30,6 +32,7 @@ export default async function OrganizationOverviewPage({
     getTranslations('organizations'),
     locationGroupsOf(organizationId),
   ]);
+  const brandPage = organizationBrandPageUrl(consumerSiteUrl(), organization);
 
   return (
     <>
@@ -52,6 +55,28 @@ export default async function OrganizationOverviewPage({
             </dd>
           </div>
         </dl>
+      </Panel>
+      <Panel title={t('overview.brandPage')}>
+        <p className="max-w-2xl text-sm text-foreground-muted">{t('overview.brandPageHint')}</p>
+        {brandPage === null ? (
+          organization.status === 'active' ? null : (
+            <p className="mt-3 text-sm" data-testid="organization-brand-page-closed">
+              {t('overview.brandPageClosed')}
+            </p>
+          )
+        ) : (
+          <p className="mt-3 text-sm">
+            <a
+              href={brandPage}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline underline-offset-4"
+              data-testid="organization-brand-page"
+            >
+              {t('overview.brandPageOpen')}
+            </a>
+          </p>
+        )}
       </Panel>
       <Panel title={t('overview.yourAccess')}>
         {roles.length === 0 && locationGroupIds.length > 0 ? (

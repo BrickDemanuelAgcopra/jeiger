@@ -4903,7 +4903,11 @@
       "yourAccess": "Your access",
       "roles": "Roles at the organization",
       "groupOnly": "You hold grants only at location groups. They reach those groups' locations, which you manage from each listing's own console.",
-      "noRoles": "None"
+      "noRoles": "None",
+      "brandPage": "Public brand page",
+      "brandPageHint": "One page on the consumer site for the whole brand, with every active location whose listing is published and a way to find the nearest one.",
+      "brandPageOpen": "Open the brand page",
+      "brandPageClosed": "The brand page is public only while the organization is active."
     },
     "locations": {
       "title": "Locations",

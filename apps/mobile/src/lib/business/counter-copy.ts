@@ -3,8 +3,13 @@
  * (`apps/business`, `gifts` and `redeemGiftAction`), typed over every status.
  */
 
-import type { BusinessGift, GiftStatus } from '@jeiger/contracts';
-import type { BadgeTone } from '@jeiger/ui-native';
+import type {
+  BusinessGift,
+  GiftStatus,
+  VoucherAtCounter,
+  VoucherRedemption,
+} from '@jeiger/contracts';
+import { formatMoney, type BadgeTone } from '@jeiger/ui-native';
 
 import type { Refusal } from '@/lib/api/refusal';
 
@@ -42,4 +47,37 @@ const REFUSED: Readonly<Record<string, string>> = {
 
 export function redeemRefusal(refusal: Refusal): string {
   return REFUSED[refusal.code] ?? refusal.message;
+}
+
+/* ------------------------------------------------ vouchers (TASK-338 · `PAY-4`) */
+
+const VOUCHER_REFUSED: Readonly<Record<string, string>> = {
+  not_found: 'That code isn’t for a voucher of this business. Check it with the customer.',
+  not_active: 'That voucher can no longer be redeemed.',
+  nothing_left: 'Nothing is left on that voucher.',
+  over_balance: 'That is more than is left on the voucher. Check the code again.',
+  // The amount may have been redeemed and only the answer lost.
+  network:
+    'No answer came back, so the amount may already be redeemed. Check the code again before you redeem.',
+};
+
+export function voucherRefusal(refusal: Refusal): string {
+  return VOUCHER_REFUSED[refusal.code] ?? refusal.message;
+}
+
+/** What is on a voucher now, in the dashboard's sentence. */
+export function voucherAtCounterLeft(voucher: VoucherAtCounter): string {
+  const money = (minor: number): string => formatMoney(minor, voucher.currency);
+  const { balance } = voucher;
+  const left = `${money(balance.redeemableMinor)} left: ${money(balance.paidLeftMinor)} paid value and ${money(balance.promoLeftMinor)} promotional value.`;
+  return balance.promoExpired
+    ? `${left} Its promotional value has ended; what was paid for it never does.`
+    : left;
+}
+
+export function voucherRedeemedMessage(redeemed: VoucherRedemption): string {
+  const money = (minor: number): string => formatMoney(minor, redeemed.voucher.currency);
+  return redeemed.paidOut
+    ? `Redeemed ${money(redeemed.amountMinor)}. ${money(redeemed.payoutMinor)} is on its way to you.`
+    : `Redeemed ${money(redeemed.amountMinor)}. Your payout of ${money(redeemed.payoutMinor)} has not gone out yet and will be sent again.`;
 }

@@ -1,6 +1,7 @@
 /**
  * The gift counter — `/b/:businessId/gifts` (TASK-312 · `HOME-5`, `BIZ-14`), and
- * what a gift alert opens.
+ * what a gift alert opens. A voucher is redeemed here too (TASK-338 · `PAY-4`),
+ * in a panel of its own: `VoucherCounter`.
  *
  * A scan only fills the field: redeeming pays the business and has no undo, so
  * it is always a press. The list is read again after every attempt, refused or
@@ -23,6 +24,7 @@ import { BusinessFrame } from '@/components/business/BusinessFrame';
 import { CodeScanner } from '@/components/business/CodeScanner';
 import { LinkRow } from '@/components/business/LinkRow';
 import { BookingCard, Line, Notice } from '@/components/business/parts';
+import { VoucherCounter } from '@/components/business/VoucherCounter';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { businessGifts, redeemGift } from '@/lib/api/business-counter';
 import { refusalOf } from '@/lib/api/refusal';
@@ -145,6 +147,8 @@ function Counter({ businessId, name }: { readonly businessId: string; readonly n
             />
           </View>
         </GlassSurface>
+
+        <VoucherCounter businessId={businessId} />
 
         <Text
           accessibilityRole="header"

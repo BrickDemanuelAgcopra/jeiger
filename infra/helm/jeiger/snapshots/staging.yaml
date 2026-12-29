@@ -515,6 +515,7 @@ metadata:
     jeiger.com/env: staging
 data:
   API_INTERNAL_URL: "http://api-core.staging.svc.cluster.local:3001"
+  CONSUMER_SITE_URL: "https://staging.jeiger.com"
   NEXT_PUBLIC_API_URL: "https://api.staging.jeiger.com"
   NEXT_PUBLIC_CDN_URL: "https://img-staging.brisrania.com"
   NEXT_PUBLIC_COLYSEUS_URL: "wss://game.staging.jeiger.com"
@@ -1792,7 +1793,7 @@ spec:
         # invisible to a running container — the projected volume updates but
         # `process.env` was read once, at boot — so without this a config change
         # appears to have been applied and has not been.
-        checksum/config: 42c09431e64d9a8f6cdad7632215b684a131fea03a0fc6cc432a12be90bb8838
+        checksum/config: 316589887e049f537b3e20385673308ea73c2f631993e5b82de4c5cecc7d7392
     spec:
       serviceAccountName: web-business
       automountServiceAccountToken: false

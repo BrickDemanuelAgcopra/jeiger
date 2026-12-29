@@ -181,6 +181,16 @@ describe('the navigation', () => {
 });
 
 describe('what each status allows', () => {
+  it('links the public brand page for an active organization only, and never to a guessed host', () => {
+    const id = '10100000-0000-4000-8000-000000000001';
+    expect(
+      ORGANIZATION_STATUSES.map((status) =>
+        nav.organizationBrandPageUrl('https://site.test', { id, status }),
+      ),
+    ).toEqual([`https://site.test/brands/${id}`, null, null]);
+    expect(nav.organizationBrandPageUrl(undefined, { id, status: 'active' })).toBeNull();
+  });
+
   it('writes only while active, and explains every status in both catalogues', () => {
     expect(ORGANIZATION_STATUSES.filter((status) => nav.organizationWritable(status))).toEqual([
       'active',

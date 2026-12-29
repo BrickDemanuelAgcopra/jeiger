@@ -19,6 +19,7 @@ import type { Voucher } from '@jeiger/contracts';
 import { Badge, Button, Card, formatMoney, useTheme } from '@jeiger/ui-native';
 
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { CodeQr } from '@/components/CodeQr';
 import { describeError } from '@/lib/api/describe';
 import { myVouchers, revealVoucherCode } from '@/lib/api/vouchers';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
@@ -120,6 +121,13 @@ function VoucherRow({ voucher }: { readonly voucher: Voucher }): React.JSX.Eleme
                 >
                   {code}
                 </Text>
+                {/* What the counter scans (TASK-338); the characters above are what it types. */}
+                <CodeQr
+                  value={code}
+                  label="Your voucher code, for the business to scan"
+                  size={200}
+                  testID={`voucher-code-qr-${voucher.id}`}
+                />
               </View>
             )}
             {problem === null ? null : (

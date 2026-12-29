@@ -1948,10 +1948,17 @@ Each task below extends this section with what it built; the rules here are the 
     native dependency. The portfolio is its own screen, offered when an album is published.
   - _Vouchers._ What a listing sells and what a person holds are native; **the card stays in the
     browser** (q474, q688), so Buy opens the site's page for the listing and the wallet re-reads on focus.
-    A code is made by a press, shown as characters, and held in the screen's state only.
+    A code is made by a press, shown as characters and as a QR, and held in the screen's state only.
+    The business redeems on the phone's gift counter (`/b/:businessId/gifts`, `permission.gift.redeem`),
+    in a panel of its own: `POST …/vouchers/check`, then `…/redeem` with an amount read by the rule the
+    dashboard's box uses. An amount over what the check answered is refused before it is sent, and a lost
+    answer drops the balance on the screen so the code is checked again.
   - _Brand page._ Locations in name order until "Find the nearest" is pressed; only that press asks for a
     position (foreground, one reading, no system settings sheet), rounded to three decimals and sent to
     the public read alone. The location permission sentence names this use beside the dating fix.
+    The organization console's overview links the page for an active organization. The dashboard reads
+    the consumer origin at request time from `CONSUMER_SITE_URL`, which the chart derives from
+    `hosts.consumer` for `web-business` alone; unset, the link is left out.
   - _Click-outs._ "Book on their site" and a venue's own booking site post
     `POST /businesses/:id/click-outs` with `surface: 'phone'`, no session and one token per link per
     screen visit; the link opens whether or not the count is written.

@@ -300,6 +300,8 @@ NEXT_PUBLIC_CDN_URL: {{ printf "https://%s" (include "jeiger.host" (dict "root" 
 NEXT_PUBLIC_COLYSEUS_URL: {{ printf "wss://%s" (include "jeiger.host" (dict "root" $root "key" "game")) | quote }}
 {{/* TASK-252 · q1480: where the consumer site's `/for-business` sends a merchant to sign up. Read at request time, so no build argument. */}}
 BUSINESS_SITE_URL: {{ printf "https://%s" (include "jeiger.host" (dict "root" $root "key" "business")) | quote }}
+{{/* TASK-336: where the organization console's link to the public brand page goes. Read at request time, so no build argument. */}}
+CONSUMER_SITE_URL: {{ printf "https://%s" $consumerHost | quote }}
 {{- end -}}
 
 {{/*

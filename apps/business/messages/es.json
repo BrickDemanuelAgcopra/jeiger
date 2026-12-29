@@ -4903,7 +4903,11 @@
       "yourAccess": "Tu acceso",
       "roles": "Funciones en la organización",
       "groupOnly": "Solo tienes permisos en grupos de locales. Alcanzan los locales de esos grupos, que gestionas desde la consola de cada negocio.",
-      "noRoles": "Ninguna"
+      "noRoles": "Ninguna",
+      "brandPage": "Página pública de la marca",
+      "brandPageHint": "Una página en el sitio para consumidores para toda la marca, con cada local activo cuyo negocio está publicado y una forma de encontrar el más cercano.",
+      "brandPageOpen": "Abrir la página de la marca",
+      "brandPageClosed": "La página de la marca es pública solo mientras la organización está activa."
     },
     "locations": {
       "title": "Locales",

@@ -9,7 +9,13 @@
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { ThemeProvider } from '@jeiger/ui-native';
-import type { BusinessGift, ErrorEnvelope, MyBusiness, Review } from '@jeiger/contracts';
+import type {
+  BusinessGift,
+  ErrorEnvelope,
+  MyBusiness,
+  Review,
+  VoucherAtCounter,
+} from '@jeiger/contracts';
 
 interface Asked {
   readonly path: string;
@@ -332,5 +338,121 @@ describe('the reviews', () => {
     const paths = mockApi.mock.calls.map(([asked]) => (asked as Asked).path);
     expect(paths.some((path) => path.includes('offset=25'))).toBe(true);
     expect(screen.getByTestId(`review-${REVIEW}-body`).props['value']).toBe('Half');
+  });
+});
+
+/* TASK-338 · `PAY-4`: a voucher is checked, then redeemed in parts, on the same screen. */
+describe('the voucher counter', () => {
+  function atCounter(redeemableMinor = 5000): VoucherAtCounter {
+    return {
+      voucherId: ID(30),
+      kind: 'deal',
+      title: 'Dinner for two',
+      finePrint: 'One per table.',
+      currency: 'USD',
+      status: 'active',
+      promoEndsAt: null,
+      balance: {
+        paidLeftMinor: Math.min(redeemableMinor, 3000),
+        promoLeftMinor: Math.max(redeemableMinor - 3000, 0),
+        redeemableMinor,
+        promoExpired: false,
+      },
+    };
+  }
+
+  /** The voucher routes answer from here; everything else as the file's own setup. */
+  function answerVouchers(redeem: () => unknown): void {
+    mockApi.mockImplementation(async ({ path, method }: Asked) => {
+      if (method !== 'POST') return { items: gifts, total: gifts.length };
+      if (path.endsWith('/vouchers/check')) return atCounter();
+      if (path.endsWith('/vouchers/redeem')) return redeem();
+      return onWrite();
+    });
+  }
+
+  async function checked(): Promise<void> {
+    await draw(<BusinessGiftsScreen />);
+    await fireEvent.changeText(await screen.findByTestId('voucher-code-input'), 'k7q2 9mzx 4trb');
+    await fireEvent.press(screen.getByTestId('voucher-check'));
+    await screen.findByTestId('voucher-balance');
+  }
+
+  it('checks a code without redeeming, then redeems the amount typed', async () => {
+    answerVouchers(() => ({
+      redemptionId: ID(31),
+      amountMinor: 2050,
+      fromPaidMinor: 2050,
+      fromPromoMinor: 0,
+      payoutMinor: 1800,
+      paidOut: true,
+      voucher: atCounter(2950),
+    }));
+    await checked();
+    expect(screen.getByTestId('voucher-left')).toHaveTextContent(/50\.00 left: .*30\.00 paid/u);
+    expect(writes()).toEqual([
+      { method: 'POST', path: `/businesses/${SHOP}/vouchers/check`, body: { code: CANONICAL } },
+    ]);
+
+    await fireEvent.changeText(screen.getByTestId('voucher-amount-input'), '20.50');
+    await fireEvent.press(screen.getByTestId('voucher-redeem'));
+    expect(await screen.findByTestId('voucher-redeemed')).toHaveTextContent(
+      /Redeemed .*20\.50\. .*18\.00 is on its way to you\./u,
+    );
+    expect(writes()[1]).toEqual({
+      method: 'POST',
+      path: `/businesses/${SHOP}/vouchers/redeem`,
+      body: { code: CANONICAL, amountMinor: 2050 },
+    });
+    // What the redemption left, and an empty box for the next part.
+    expect(screen.getByTestId('voucher-left')).toHaveTextContent(/29\.50 left/u);
+    expect(screen.getByTestId('voucher-amount-input').props['value']).toBe('');
+  });
+
+  it('sends nothing for an amount that is not one, or is more than is left', async () => {
+    answerVouchers(() => {
+      throw new Error('never asked');
+    });
+    await checked();
+    await fireEvent.changeText(screen.getByTestId('voucher-amount-input'), '12.345');
+    await fireEvent.press(screen.getByTestId('voucher-redeem'));
+    expect(await screen.findByText(/an amount above zero/u)).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('voucher-amount-input'), '50.01');
+    await fireEvent.press(screen.getByTestId('voucher-redeem'));
+    expect(await screen.findByText(/Only .*50\.00 is left/u)).toBeTruthy();
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('drops the balance when the answer is lost, so the code is checked again', async () => {
+    answerVouchers(() => {
+      throw new NetworkError('offline');
+    });
+    await checked();
+    await fireEvent.changeText(screen.getByTestId('voucher-amount-input'), '10');
+    await fireEvent.press(screen.getByTestId('voucher-redeem'));
+    expect(await screen.findByTestId('voucher-problem')).toHaveTextContent(
+      /may already be redeemed/u,
+    );
+    expect(screen.queryByTestId('voucher-balance')).toBeNull();
+    expect(screen.queryByTestId('voucher-redeemed')).toBeNull();
+  });
+
+  it('says why a code is refused, and sends nothing that is not a code', async () => {
+    mockApi.mockImplementation(async ({ method }: Asked) => {
+      if (method === 'POST') throw refusal(404, { reason: 'not_found' }, 'API wording');
+      return { items: gifts, total: gifts.length };
+    });
+    await draw(<BusinessGiftsScreen />);
+    await fireEvent.changeText(await screen.findByTestId('voucher-code-input'), 'K7Q2');
+    await fireEvent.press(screen.getByTestId('voucher-check'));
+    expect(await screen.findByText(/A voucher code is 12 letters and numbers/u)).toBeTruthy();
+    expect(writes()).toEqual([]);
+
+    await fireEvent.changeText(screen.getByTestId('voucher-code-input'), CODE);
+    await fireEvent.press(screen.getByTestId('voucher-check'));
+    expect(await screen.findByTestId('voucher-problem')).toHaveTextContent(
+      /isn’t for a voucher of this business/u,
+    );
+    expect(screen.queryByTestId('voucher-balance')).toBeNull();
   });
 });

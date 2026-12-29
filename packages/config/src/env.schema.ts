@@ -915,6 +915,17 @@ export const businessEnvSchema = webEnvSchema.extend({
     .min(1)
     .optional()
     .describe('Stripe Elements’ publishable key. Public by definition; the secret is the API’s.'),
+  /*
+   * TASK-336: the consumer site's origin, which the organization console
+   * links to for the public brand page. `BUSINESS_SITE_URL`'s mirror: read by
+   * a Server Component at request time, so not `NEXT_PUBLIC_` and no build
+   * argument; the chart derives it from `hosts.consumer`. Optional: unset, the
+   * console leaves the link out.
+   */
+  CONSUMER_SITE_URL: z
+    .url({ protocol: /^https?$/u })
+    .optional()
+    .describe('`https://` + `hosts.consumer`: where the public brand page is.'),
 });
 
 /**
