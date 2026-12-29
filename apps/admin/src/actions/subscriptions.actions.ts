@@ -36,12 +36,13 @@ import { redirect } from 'next/navigation';
 import type { Route } from 'next';
 import {
   CouponInputSchema,
+  entitlementValueSchemaFor,
   FEATURE_AUDIENCES,
+  isFeatureKey,
   PlanEntitlementsInputSchema,
   PlanInputSchema,
   QUOTA_PERIODS,
-  entitlementValueSchemaFor,
-  isFeatureKey,
+  SubscriptionGrantSchema,
   type EntitlementValue,
   type FeatureKey,
 } from '@jeiger/contracts';
@@ -52,7 +53,12 @@ import { authorise } from '@/actions/guard';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 import { LIFETIME_PLANS_PATH } from '@/lib/monetization-consoles';
-import { planFormReturnHref, planInputFromForm } from '@/lib/plan-form';
+import {
+  grantFromForm,
+  planFormReturnHref,
+  planInputFromForm,
+  planSubscribersPath,
+} from '@/lib/plan-form';
 
 const PLANS_PATH = '/subscriptions/plans';
 const MATRIX_PATH = '/subscriptions/entitlements';
@@ -368,4 +374,80 @@ function apiFailure(error: unknown, fallback: string): ActionResult<never> {
     return failure(error.envelope.message, { fieldErrors: error.fieldErrors, code: error.code });
   }
   return failure(fallback);
+}
+
+/* ------------------------------------------- TASK-329 · grants and their end */
+
+const SubscriptionIdSchema = z.uuid();
+
+/**
+ * Grant a plan from the console (`POST /admin/users/:id/subscriptions`,
+ * `permission.plan.edit`): a comp, a partner arrangement, a manual fix. With a
+ * listing named, it is an add-on for that listing alone. The API audits it and
+ * announces the change, so it applies on the account's next request.
+ */
+export async function grantPlanAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const guard = await authorise(form, 'permission.plan.edit');
+  if (!guard.ok) return guard;
+
+  const read = grantFromForm(form);
+  if (!read.ok) {
+    return failure('Check the grant.', {
+      code: 'validation_failed',
+      fieldErrors: read.fieldErrors,
+    });
+  }
+  const parsed = SubscriptionGrantSchema.safeParse(read.body);
+  if (!parsed.success) return fromZod(parsed.error, 'That grant could not be made.');
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/admin/users/${encodeURIComponent(read.userId)}/subscriptions`,
+      body: parsed.data,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error, 'That grant could not be made. Nothing was granted.');
+  }
+
+  const path = planSubscribersPath(parsed.data.planId);
+  revalidatePath(path);
+  redirect(`${path}?done=granted` as Route);
+}
+
+/**
+ * End one subscription (`DELETE /admin/subscriptions/:id`). The row is kept as
+ * history; the plan stops applying. A purchased subscription is ended here only
+ * in what it entitles — its billing is the provider's, and the screen says so.
+ */
+export async function endSubscriptionAction(
+  _previous: ActionResult<never> | undefined,
+  form: FormData,
+): Promise<ActionResult<never>> {
+  const guard = await authorise(form, 'permission.plan.edit');
+  if (!guard.ok) return guard;
+
+  const id = SubscriptionIdSchema.safeParse(form.get('subscriptionId'));
+  const planId = SubscriptionIdSchema.safeParse(form.get('planId'));
+  if (!id.success || !planId.success) return failure('That subscription could not be identified.');
+
+  try {
+    await apiFetch<unknown>({
+      method: 'DELETE',
+      path: `/admin/subscriptions/${id.data}`,
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error, 'That subscription could not be ended. Nothing changed.');
+  }
+
+  const path = planSubscribersPath(planId.data);
+  revalidatePath(path);
+  redirect(`${path}?done=ended` as Route);
 }

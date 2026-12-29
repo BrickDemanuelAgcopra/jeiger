@@ -51,7 +51,7 @@ import {
 } from '@/actions/subscriptions.actions';
 import { FormMessage } from '@/components/form-message';
 import { selectError } from '@/components/select-error';
-import { DEFAULT_PLAN_INTERVAL, type PlanFormReturn } from '@/lib/plan-form';
+import { DEFAULT_PLAN_INTERVAL, type AddOnChoice, type PlanFormReturn } from '@/lib/plan-form';
 
 export function PlanForm({
   plan,
@@ -59,6 +59,7 @@ export function PlanForm({
   initialInterval = DEFAULT_PLAN_INTERVAL,
   initialAudience,
   returnTo = 'plans',
+  addOnChoices,
 }: {
   /** The plan being edited, or `undefined` to create one. */
   readonly plan?: Plan;
@@ -69,6 +70,11 @@ export function PlanForm({
   readonly initialAudience?: FeatureAudience;
   /** The page a create or a save goes back to, with its outcome. */
   readonly returnTo?: PlanFormReturn;
+  /**
+   * TASK-329 · the plans this one may name as add-ons (`addOnChoicesFor`).
+   * Absent, the form keeps its comma-separated id box.
+   */
+  readonly addOnChoices?: readonly AddOnChoice[];
 }): React.JSX.Element {
   const editing = plan !== undefined;
 
@@ -234,14 +240,51 @@ export function PlanForm({
           defaultValue={(plan?.categoryEligibility ?? []).join(', ')}
           hint="Business builder only: the categories this plan may be sold to."
         />
-        <Input
-          name="addons"
-          label="Add-ons"
-          mono
-          defaultValue={(plan?.addons ?? []).join(', ')}
-          hint="Plan ids that may be bought alongside this one."
-        />
+        {addOnChoices === undefined ? (
+          <Input
+            name="addons"
+            label="Add-ons"
+            mono
+            defaultValue={(plan?.addons ?? []).join(', ')}
+            hint="Plan ids that may be bought alongside this one."
+          />
+        ) : null}
       </div>
+
+      {/*
+       * TASK-329 · `PLAN-4`. Add-ons are picked by name. A plan named here can
+       * be bought for one listing (business plans), each as its own
+       * subscription. None ticked is none; `addonsPicked` tells the reader the
+       * boxes were drawn, so an empty set is not mistaken for "left alone".
+       */}
+      {addOnChoices === undefined ? null : (
+        <fieldset className="space-y-2" data-testid="addon-picker">
+          <legend className="text-sm font-medium">Add-ons</legend>
+          <input type="hidden" name="addonsPicked" value="1" />
+          <p className="text-sm text-foreground-muted">
+            Plans that may be bought alongside this one. A business add-on is sold per listing.
+          </p>
+          {addOnChoices.length === 0 ? (
+            <p className="text-sm text-foreground-muted">
+              No other plan of this audience exists yet. Create the add-on as a plan first.
+            </p>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {addOnChoices.map((choice) => (
+                <Checkbox
+                  key={choice.id}
+                  name="addon"
+                  value={choice.id}
+                  defaultChecked={(plan?.addons ?? []).includes(choice.id)}
+                  label={
+                    choice.status === 'active' ? choice.name : `${choice.name} (${choice.status})`
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </fieldset>
+      )}
 
       <fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <legend className="mb-2 text-sm font-medium">Organizer pricing</legend>

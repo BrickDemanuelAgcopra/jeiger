@@ -68,6 +68,8 @@ export interface SubscriptionInput {
   readonly status: SubscriptionStatus;
   readonly endsAt?: Date | null;
   readonly store?: SubscriptionStore;
+  /** TASK-329 · the one listing the grant is for; absent is the account's own plan. */
+  readonly businessId?: string | null;
 }
 
 /** A refusal the controller turns into a 400 or a 409. */
@@ -326,6 +328,7 @@ export class PlanService {
         endsAt: input.endsAt ?? null,
         store: input.store ?? 'admin',
         externalId: null,
+        businessId: input.businessId ?? null,
       });
 
       let created: UserSubscriptionRow;
@@ -338,7 +341,9 @@ export class PlanService {
         if (isUniqueViolation(error)) {
           throw new PlanRejectedError(
             'already_subscribed',
-            'That account already holds this plan.',
+            input.businessId == null
+              ? 'That account already holds this plan.'
+              : 'That listing already holds this plan.',
           );
         }
         throw error;
@@ -351,14 +356,19 @@ export class PlanService {
           entityType: SUBSCRIPTION_AUDIT_ENTITY_TYPE,
           entityId: created.id,
           before: null,
-          after: { userId: created.userId, planId: created.planId, status: created.status },
+          after: {
+            userId: created.userId,
+            planId: created.planId,
+            status: created.status,
+            ...(created.businessId == null ? {} : { businessId: created.businessId }),
+          },
         },
         manager,
       );
       return created;
     });
 
-    await this.announceSubscriptionChanged(saved.userId, actorId);
+    await this.announceSubscriptionChanged(saved.userId, actorId, saved.businessId);
     return saved;
   }
 
@@ -393,8 +403,25 @@ export class PlanService {
 
     if (ended === undefined) return undefined;
 
-    await this.announceSubscriptionChanged(ended.userId, actorId);
+    await this.announceSubscriptionChanged(ended.userId, actorId, ended.businessId);
     return ended;
+  }
+
+  /**
+   * TASK-329 · who holds a plan now: its entitling subscriptions and the ones
+   * in dunning, newest first. For an add-on, each row names its listing.
+   */
+  async subscribersOf(
+    planId: string,
+    page: { readonly limit: number; readonly offset: number },
+  ): Promise<{ items: UserSubscriptionRow[]; total: number }> {
+    const [items, total] = await this.subscriptions.findAndCount({
+      where: { planId, status: In(['trialing', 'active', 'grace', 'past_due']) },
+      order: { createdAt: 'DESC', id: 'ASC' },
+      take: page.limit,
+      skip: page.offset,
+    });
+    return { items, total };
   }
 
   /** Every live subscription for one account — the user console's plan panel. */
@@ -435,8 +462,17 @@ export class PlanService {
     }
   }
 
-  private async announceSubscriptionChanged(userId: string, actorId: string | null): Promise<void> {
-    await this.publish({ type: 'user', id: userId }, { userId }, actorId);
+  /** TASK-329 · `businessId` names the listing whose own entry the matrix drops too (TASK-324). */
+  private async announceSubscriptionChanged(
+    userId: string,
+    actorId: string | null,
+    businessId?: string | null,
+  ): Promise<void> {
+    await this.publish(
+      { type: 'user', id: userId },
+      businessId == null ? { userId } : { userId, businessId },
+      actorId,
+    );
   }
 
   /**

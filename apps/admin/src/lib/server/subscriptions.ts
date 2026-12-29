@@ -31,7 +31,9 @@ import {
   CouponSchema,
   PlanEntitlementSchema,
   PlanSchema,
+  PlanSubscriberPageSchema,
   UserSubscriptionSchema,
+  type PlanSubscriberPage,
   type CanResponse,
   type Coupon,
   type FeatureAudience,
@@ -107,6 +109,24 @@ export async function subscriptionsFor(userId: string): Promise<ReadResult<UserS
     UserSubscriptionSchema.array(),
   );
 }
+
+/** TASK-329 · who holds a plan now; for an add-on each row names its listing. */
+export async function planSubscribers(
+  planId: string,
+  offset: number,
+): Promise<ReadResult<PlanSubscriberPage>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/plans/${encodeURIComponent(planId)}/subscribers${queryString({
+        limit: PLAN_SUBSCRIBERS_PAGE_SIZE,
+        offset,
+      })}`,
+    ),
+    PlanSubscriberPageSchema,
+  );
+}
+
+export const PLAN_SUBSCRIBERS_PAGE_SIZE = 25;
 
 /* -------------------------------------------------------------------- can */
 

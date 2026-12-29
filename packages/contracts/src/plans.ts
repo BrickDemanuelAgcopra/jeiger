@@ -601,11 +601,31 @@ export const UserSubscriptionSchema = z
     endsAt: IsoDateTimeSchema.nullable(),
     store: SubscriptionStoreSchema,
     externalId: z.string().nullable(),
+    /** TASK-324/329 · the one listing an add-on was bought or granted for; `null` is the account's own plan. */
+    businessId: IdSchema.nullable(),
     createdAt: IsoDateTimeSchema,
     updatedAt: IsoDateTimeSchema,
   })
   .strict();
 export type UserSubscription = z.infer<typeof UserSubscriptionSchema>;
+
+/** `GET /admin/plans/:id/subscribers` — who holds a plan now (TASK-329). */
+export const PlanSubscriberPageSchema = z
+  .object({ items: z.array(UserSubscriptionSchema), total: z.int().min(0) })
+  .strict();
+export type PlanSubscriberPage = z.infer<typeof PlanSubscriberPageSchema>;
+
+/** `POST /admin/users/:id/subscriptions` — a plan granted from the console. */
+export const SubscriptionGrantSchema = z
+  .object({
+    planId: IdSchema,
+    status: SubscriptionStatusSchema,
+    endsAt: IsoDateTimeSchema.optional(),
+    /** The listing the grant is for. Omitted, it is the account's own plan, read at every listing it owns. */
+    businessId: IdSchema.optional(),
+  })
+  .strict();
+export type SubscriptionGrant = z.infer<typeof SubscriptionGrantSchema>;
 
 /** One `quotas` row — the durable copy of a Redis counter. */
 export const QuotaRowSchema = z

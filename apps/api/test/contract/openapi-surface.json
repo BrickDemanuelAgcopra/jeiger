@@ -7228,6 +7228,25 @@
       }
     }
   },
+  "/api/v1/admin/plans/{id}/subscribers": {
+    "get": {
+      "operationId": "AdminPlansController_subscribers_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:id!:string",
+        "query:limit?:number",
+        "query:offset?:number"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "application/json:PlanSubscriberPageResponse",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/pricing/parity": {
     "get": {
       "operationId": "AdminPriceBookController_parity_v1",

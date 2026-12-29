@@ -58,6 +58,8 @@ import {
   ListPlansQueryDto,
   PlanEntitlementResponse,
   PlanIdParamDto,
+  PlanSubscriberPageResponse,
+  PlanSubscribersQueryDto,
   PlanResponse,
   PlanWithMatrixResponse,
   SetEntitlementsDto,
@@ -164,6 +166,25 @@ export class AdminPlansController {
     }
   }
 
+  @Get('plans/:id/subscribers')
+  @RequiresPermission('permission.plan.read')
+  @ApiOperation({
+    summary: 'Who holds a plan now, newest first.',
+    description:
+      'TASK-329. The entitling subscriptions and the ones in dunning. For an add-on each row names the listing it was bought or granted for.',
+  })
+  @ApiOkResponse({ type: PlanSubscriberPageResponse })
+  async subscribers(
+    @Param() params: PlanIdParamDto,
+    @Query() query: PlanSubscribersQueryDto,
+  ): Promise<PlanSubscriberPageResponse> {
+    const page = await this.plans.subscribersOf(params.id, {
+      limit: query.limit ?? 25,
+      offset: query.offset ?? 0,
+    });
+    return { items: page.items.map((row) => toSubscriptionResponse(row)), total: page.total };
+  }
+
   @Get('users/:userId/subscriptions')
   @RequiresPermission('permission.plan.read')
   @ApiOperation({ summary: 'Every subscription an account holds, live or ended.' })
@@ -196,6 +217,7 @@ export class AdminPlansController {
           status: body.status,
           endsAt: body.endsAt === undefined ? null : new Date(body.endsAt),
           ...(body.store === undefined ? {} : { store: body.store }),
+          ...(body.businessId === undefined ? {} : { businessId: body.businessId }),
         },
         actor.id,
       );
@@ -286,6 +308,9 @@ function toSubscriptionResponse(row: UserSubscriptionRow): SubscriptionResponse 
     endsAt: row.endsAt === null ? null : row.endsAt.toISOString(),
     store: row.store,
     externalId: row.externalId,
+    businessId: row.businessId ?? null,
     createdAt: row.createdAt.toISOString(),
+    // A row made in this request has no stamp yet on some paths; its creation is its last change.
+    updatedAt: (row.updatedAt ?? row.createdAt).toISOString(),
   };
 }

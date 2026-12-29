@@ -101,9 +101,22 @@ class FakePlanService {
     return this.subscriptions;
   }
 
-  async subscribe(): Promise<UserSubscriptionRow> {
+  /** TASK-329 · what the controller handed the service, and the page it asked for. */
+  granted: unknown[] = [];
+  pagesAsked: unknown[] = [];
+
+  async subscribe(input: Record<string, unknown>): Promise<UserSubscriptionRow> {
     if (this.rejection) throw this.rejection;
-    return SUBSCRIPTION;
+    this.granted.push(input);
+    return { ...SUBSCRIPTION, businessId: (input['businessId'] as string | undefined) ?? null };
+  }
+
+  async subscribersOf(
+    _planId: string,
+    page: unknown,
+  ): Promise<{ items: UserSubscriptionRow[]; total: number }> {
+    this.pagesAsked.push(page);
+    return { items: this.subscriptions, total: 7 };
   }
 
   async unsubscribe(): Promise<UserSubscriptionRow | undefined> {
@@ -240,5 +253,48 @@ describe('AdminPlansController — writes', () => {
     await expect(controller.unsubscribe({ id: 'sub-1' }, ACTOR)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+});
+
+/*
+ * TASK-329 · `PLAN-4`. The console grants a plan to one listing, and lists who
+ * holds a plan — for an add-on, the listing each was bought or granted for.
+ */
+describe('AdminPlansController — add-ons and their subscribers', () => {
+  const SHOP = '55555555-5555-4555-8555-555555555555';
+
+  it('grants a plan to one listing, and names the listing in the answer', async () => {
+    const { controller, plans } = build();
+    const created = await controller.subscribe(
+      { userId: USER },
+      { planId: PLAN_ID, status: 'active', businessId: SHOP } as never,
+      ACTOR,
+    );
+    expect(plans.granted[0]).toMatchObject({ userId: USER, planId: PLAN_ID, businessId: SHOP });
+    expect(created).toMatchObject({ businessId: SHOP, updatedAt: expect.any(String) });
+  });
+
+  it('grants the account’s own plan when no listing is named', async () => {
+    const { controller, plans } = build();
+    const created = await controller.subscribe(
+      { userId: USER },
+      { planId: PLAN_ID, status: 'active' } as never,
+      ACTOR,
+    );
+    expect(plans.granted[0]).not.toHaveProperty('businessId');
+    expect(created.businessId).toBeNull();
+  });
+
+  it('lists a plan’s subscribers a page at a time, twenty-five by default', async () => {
+    const { controller, plans } = build();
+    plans.subscriptions = [{ ...SUBSCRIPTION, businessId: SHOP } as UserSubscriptionRow];
+
+    const first = await controller.subscribers({ id: PLAN_ID }, {});
+    expect(first).toMatchObject({ total: 7, items: [{ id: 'sub-1', businessId: SHOP }] });
+    await controller.subscribers({ id: PLAN_ID }, { limit: 10, offset: 20 });
+    expect(plans.pagesAsked).toEqual([
+      { limit: 25, offset: 0 },
+      { limit: 10, offset: 20 },
+    ]);
   });
 });

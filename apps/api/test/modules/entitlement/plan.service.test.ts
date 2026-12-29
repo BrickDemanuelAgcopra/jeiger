@@ -432,6 +432,37 @@ describe('PlanService.subscribe', () => {
     });
   });
 
+  it('grants a plan to one listing: on the row, in the audit, and in the announcement (TASK-329)', async () => {
+    const SHOP = '55555555-5555-4555-8555-555555555555';
+    manager.plans = [planRow()];
+
+    const created = await service.subscribe(
+      { userId: USER, planId: PLAN_ID, status: 'active', businessId: SHOP },
+      ACTOR,
+    );
+
+    expect(created.businessId).toBe(SHOP);
+    expect(audit.records[0]?.record).toMatchObject({
+      action: 'subscription.grant',
+      after: { userId: USER, planId: PLAN_ID, businessId: SHOP },
+    });
+    // The listing is named, so the matrix drops that listing's entry too (TASK-324).
+    expect(events.published[0]).toMatchObject({
+      name: 'subscription.changed',
+      payload: { userId: USER, businessId: SHOP },
+    });
+  });
+
+  it('names no listing for an account’s own plan', async () => {
+    manager.plans = [planRow()];
+    const created = await service.subscribe(
+      { userId: USER, planId: PLAN_ID, status: 'active' },
+      ACTOR,
+    );
+    expect(created.businessId).toBeNull();
+    expect(events.published[0]?.payload).toEqual({ userId: USER });
+  });
+
   it('announces after the commit, so a subscriber cannot observe the old state', async () => {
     manager.plans = [planRow()];
     await service.subscribe({ userId: USER, planId: PLAN_ID, status: 'active' }, ACTOR);

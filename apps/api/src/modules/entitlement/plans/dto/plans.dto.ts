@@ -31,13 +31,17 @@ import {
   type SubscriptionStore,
 } from '@jeiger/contracts';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsIn,
+  IsInt,
   IsISO8601,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
+  Min,
   Validate,
   ValidatorConstraint,
   type ValidationArguments,
@@ -176,6 +180,33 @@ export class GrantSubscriptionDto {
   @IsOptional()
   @IsIn(SUBSCRIPTION_STORES)
   store?: SubscriptionStore;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'TASK-329. The one listing the grant is for: its rights apply there and nowhere else. Omit for the account’s own plan.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  businessId?: string;
+}
+
+/** TASK-329 · `GET /admin/plans/:id/subscribers`. */
+export class PlanSubscribersQueryDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 25 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0, default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
 }
 
 /** One plan as the builder renders it. */
@@ -293,5 +324,12 @@ export class SubscriptionResponse {
   @ApiProperty({ nullable: true }) endsAt!: string | null;
   @ApiProperty({ enum: SUBSCRIPTION_STORES }) store!: string;
   @ApiProperty({ nullable: true }) externalId!: string | null;
+  @ApiProperty({ nullable: true, format: 'uuid' }) businessId!: string | null;
   @ApiProperty() createdAt!: string;
+  @ApiProperty() updatedAt!: string;
+}
+
+export class PlanSubscriberPageResponse {
+  @ApiProperty({ type: [SubscriptionResponse] }) items!: SubscriptionResponse[];
+  @ApiProperty() total!: number;
 }

@@ -25,7 +25,12 @@ import { DataTable } from '@/components/table';
 import { can } from '@/lib/operator';
 import { currentSession } from '@/lib/server/roles';
 import { listPlans } from '@/lib/server/subscriptions';
-import { PLAN_FORM_OUTCOMES, planFormOutcomeOf } from '@/lib/plan-form';
+import {
+  PLAN_FORM_OUTCOMES,
+  addOnChoicesFor,
+  planFormOutcomeOf,
+  planSubscribersPath,
+} from '@/lib/plan-form';
 
 export const metadata: Metadata = { title: 'Plans' };
 
@@ -132,6 +137,13 @@ export default async function PlansPage({
                     >
                       matrix
                     </Link>
+                    <Link
+                      className="text-link underline underline-offset-2"
+                      href={planSubscribersPath(plan.id) as Route}
+                      aria-label={`Subscribers of ${plan.name}`}
+                    >
+                      subscribers
+                    </Link>
                   </span>
                 ),
               },
@@ -151,7 +163,13 @@ export default async function PlansPage({
               : 'Slug and audience are absent because they cannot change: a slug is cached in every upgradePath a client holds.'
           }
         >
-          <PlanForm plan={target} csrfField={<CsrfField />} initialAudience={audience} />
+          <PlanForm
+            plan={target}
+            csrfField={<CsrfField />}
+            initialAudience={audience}
+            // TASK-329 · add-ons by name: the other plans of the audience on screen.
+            addOnChoices={addOnChoicesFor(plans.ok ? plans.data : [], target, audience)}
+          />
         </Panel>
       ) : (
         <output className="block text-sm text-foreground-muted">

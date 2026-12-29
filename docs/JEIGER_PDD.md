@@ -1746,6 +1746,14 @@ Each task below extends this section with what it built; the rules here are the 
   owner's plans can never be answered from a stale merge; a change to the listing's add-ons drops the
   listing's entry (`subscription.changed` carries `businessId`). The dashboard reads its own shapes
   (`ListingPlans`): `BillingSubscription` is parsed strictly by the phone and is not widened.
+- **Super Admin for plans and add-ons (`PLAN-4`; built by TASK-329).** The plan form picks add-ons by name
+  (the same audience's other plans; one it already names but the list no longer offers stays ticked). Each
+  plan has a subscribers page (`GET /admin/plans/:id/subscribers`: entitling rows and rows in dunning, with the
+  listing an add-on belongs to) carrying the two writes that had routes and no screen: **grant**
+  (`POST /admin/users/:id/subscriptions`, now with an optional `businessId` for one listing) and **end**
+  (`DELETE /admin/subscriptions/:id`). Both are audited and announce `subscription.changed` with the listing,
+  so the account's and the listing's entitlement entries are dropped. Ending a purchased subscription stops
+  what it entitles only; its billing stays the provider's, and the page says so.
 - **Branded profile, completed (`PAGE-2`; built by TASK-325).** *Highlights* are edited in the dashboard:
   `GET /businesses/:id/highlights/options` answers `business.highlight_keys` where the listing is beside what
   the listing holds (ungated; the write keeps `@Requires('highlights')`), and a key since removed from the
