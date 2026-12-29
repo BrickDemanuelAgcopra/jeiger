@@ -1854,7 +1854,19 @@
         "finePrint": "Letra pequeña",
         "currency": "Moneda (tres letras)"
       },
-      "limits": "Un descuento puede ser como máximo del {discount}%, y el valor extra de una oferta debe durar entre {minDays} y {maxDays} días. Lo que pagó el comprador nunca caduca."
+      "limits": "Un descuento puede ser como máximo del {discount}%, y el valor extra de una oferta debe durar entre {minDays} y {maxDays} días. Lo que pagó el comprador nunca caduca.",
+      "counter": {
+        "title": "Canjear un vale",
+        "hint": "Para una oferta o un certificado de regalo vendido por este negocio. Un vale se puede gastar por partes.",
+        "code": "El código que muestra el cliente",
+        "check": "Comprobar el código",
+        "left": "Quedan {total}: {paid} de valor pagado y {promo} de valor promocional.",
+        "promoEnded": "Su valor promocional ha terminado; lo que se pagó por él nunca caduca.",
+        "amount": "Importe a canjear ({currency})",
+        "redeem": "Canjear",
+        "redeemedPaid": "Canjeados {amount}. {payout} van de camino hacia ti.",
+        "redeemedPayoutPending": "Canjeados {amount}. Tu pago de {payout} aún no ha salido y se enviará de nuevo."
+      }
     }
   },
   "money": {

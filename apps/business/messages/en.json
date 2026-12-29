@@ -1854,7 +1854,19 @@
         "finePrint": "Fine print",
         "currency": "Currency (three letters)"
       },
-      "limits": "A discount may be at most {discount}%, and a deal’s extra value must last between {minDays} and {maxDays} days. What the buyer paid never expires."
+      "limits": "A discount may be at most {discount}%, and a deal’s extra value must last between {minDays} and {maxDays} days. What the buyer paid never expires.",
+      "counter": {
+        "title": "Redeem a voucher",
+        "hint": "For a deal or a gift certificate sold by this business. A voucher can be spent in parts.",
+        "code": "The code the customer shows",
+        "check": "Check the code",
+        "left": "{total} left: {paid} paid value and {promo} promotional value.",
+        "promoEnded": "Its promotional value has ended; what was paid for it never does.",
+        "amount": "Amount to redeem ({currency})",
+        "redeem": "Redeem",
+        "redeemedPaid": "Redeemed {amount}. {payout} is on its way to you.",
+        "redeemedPayoutPending": "Redeemed {amount}. Your payout of {payout} has not gone out yet and will be sent again."
+      }
     }
   },
   "money": {

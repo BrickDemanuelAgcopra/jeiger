@@ -80,6 +80,8 @@ export class Vouchers1789019910000 implements MigrationInterface {
         status           text NOT NULL DEFAULT 'pending',
         redeem_code_hash text,
         transaction_id   uuid,
+        region           text,
+        refund_transaction_id uuid,
         created_at       timestamptz NOT NULL DEFAULT now(),
         activated_at     timestamptz,
         updated_at       timestamptz NOT NULL DEFAULT now(),

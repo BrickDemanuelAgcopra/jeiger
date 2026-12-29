@@ -329,3 +329,125 @@ export function voucherOfferOnSale(
   // A deal is not sold once its promotional value has ended: it would be a certificate at a deal's name.
   return offer.promoEndsAt === null || new Date(offer.promoEndsAt).getTime() > now.getTime();
 }
+
+/* -------------------------------------------------- buying and redeeming */
+
+/** What a buyer sees of an offer on sale. */
+export const VoucherOnSaleSchema = z
+  .object({
+    offerId: IdSchema,
+    businessId: IdSchema,
+    kind: VoucherKindSchema,
+    title: z.string(),
+    finePrint: z.string(),
+    paidMinor: z.int().min(1),
+    faceMinor: z.int().min(1),
+    currency: CurrencyCodeSchema,
+    promoEndsAt: IsoDateTimeSchema.nullable(),
+    /** How many are left under the cap; `null` with no cap. */
+    remaining: z.int().min(0).nullable(),
+  })
+  .strict();
+export type VoucherOnSale = z.infer<typeof VoucherOnSaleSchema>;
+
+export const VoucherBalanceSchema = z
+  .object({
+    paidLeftMinor: z.int().min(0),
+    promoLeftMinor: z.int().min(0),
+    redeemableMinor: z.int().min(0),
+    promoExpired: z.boolean(),
+  })
+  .strict();
+
+/** A voucher as its buyer sees it. Never the code: that is revealed on its own. */
+export const VoucherSchema = z
+  .object({
+    id: IdSchema,
+    businessId: IdSchema,
+    kind: VoucherKindSchema,
+    title: z.string(),
+    finePrint: z.string(),
+    paidMinor: z.int().min(1),
+    faceMinor: z.int().min(1),
+    currency: CurrencyCodeSchema,
+    promoEndsAt: IsoDateTimeSchema.nullable(),
+    status: VoucherStatusSchema,
+    redeemedMinor: z.int().min(0),
+    refundedMinor: z.int().min(0),
+    balance: VoucherBalanceSchema,
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type Voucher = z.infer<typeof VoucherSchema>;
+
+export const VoucherListSchema = z.object({ items: z.array(VoucherSchema) }).strict();
+
+/** `POST /voucher-offers/:offerId/purchase` — what the browser confirms the payment with. */
+export const VoucherPurchaseSchema = z
+  .object({
+    voucherId: IdSchema,
+    status: z.enum(['pending', 'requires_action', 'succeeded', 'cancelled']),
+    clientSecret: z.string().nullable(),
+  })
+  .strict();
+export type VoucherPurchase = z.infer<typeof VoucherPurchaseSchema>;
+
+/** `POST /me/vouchers/:id/code` — a fresh code; the one before it stops working. */
+export const VoucherCodeSchema = z.object({ code: z.string().min(1) }).strict();
+
+/** `POST /businesses/:id/vouchers/check` and `…/redeem`. The code travels in the body, never the address. */
+export const VoucherCheckRequestSchema = z
+  .object({ code: z.string().trim().min(1).max(40) })
+  .strict();
+export const VoucherRedeemRequestSchema = z
+  .object({
+    code: z.string().trim().min(1).max(40),
+    amountMinor: z.int().min(1).max(1_000_000_000),
+  })
+  .strict();
+
+/** What the counter sees: enough to decide how much to redeem, and nothing about the buyer. */
+export const VoucherAtCounterSchema = z
+  .object({
+    voucherId: IdSchema,
+    kind: VoucherKindSchema,
+    title: z.string(),
+    finePrint: z.string(),
+    currency: CurrencyCodeSchema,
+    status: VoucherStatusSchema,
+    promoEndsAt: IsoDateTimeSchema.nullable(),
+    balance: VoucherBalanceSchema,
+  })
+  .strict();
+export type VoucherAtCounter = z.infer<typeof VoucherAtCounterSchema>;
+
+export const VoucherRedemptionSchema = z
+  .object({
+    redemptionId: IdSchema,
+    amountMinor: z.int().min(1),
+    fromPaidMinor: z.int().min(0),
+    fromPromoMinor: z.int().min(0),
+    /** What the business is paid for it. */
+    payoutMinor: z.int().min(0),
+    /** False while the transfer has not gone out; it is retried. */
+    paidOut: z.boolean(),
+    voucher: VoucherAtCounterSchema,
+  })
+  .strict();
+export type VoucherRedemption = z.infer<typeof VoucherRedemptionSchema>;
+
+export const VOUCHER_REFUSALS = [
+  'not_found',
+  'not_open',
+  'not_on_sale',
+  'sold_out',
+  'not_payable',
+  'not_priced',
+  'payments_unavailable',
+  'payment_failed',
+  'payment_pending',
+  ...VOUCHER_REDEEM_REFUSALS,
+  'nothing_to_refund',
+  'refund_failed',
+] as const;
+export type VoucherRefusal = (typeof VOUCHER_REFUSALS)[number];

@@ -1880,8 +1880,23 @@ Each task below extends this section with what it built; the rules here are the 
   (`voucherBalance`, `splitVoucherRedemption`, `voucherRefundableMinor`): paid value is spent first and never
   expires, promotional value ends on its date, the merchant is paid the paid part less a fee taken in
   proportion (`floor(fee × paid redeemed ÷ paid)`), and a refund returns only unredeemed paid value. The
-  `vouchers` and `voucher_redemptions` tables exist; **buying, redeeming, paying out and refunding are not
-  built yet**, so an approved offer cannot be bought.
+  terms and the fee are copied onto the voucher at purchase.
+- **Merchant vouchers, second part: the money (`PAY-4`; TASK-338).** `POST /voucher-offers/:offerId/purchase`
+  (signed in, `Idempotency-Key`) is refused before anything is written unless vouchers are open, the offer
+  is on sale, the business has a payable account and a `voucher_fee` row prices it; it then counts the sale
+  under the offer's lock, inserts a `pending` voucher and starts an on-session checkout
+  (`VoucherBillingService`, a `PlatformChargeService` seller with no payee on the charge). A pending voucher
+  becomes `active` when its payment is read as succeeded — `POST /me/vouchers/:id/confirm` or the next
+  `GET /me/vouchers` — so no webhook wiring is needed; a failed one is cancelled and its place under the cap
+  given back. `POST /me/vouchers/:id/code` shows a fresh code (stored as a hash; the one before stops
+  working). At the counter, `POST /businesses/:id/vouchers/check` and `…/redeem` (`permission.gift.redeem`,
+  token-guessing throttle, the code in the body) redeem an amount under the voucher's row lock by
+  `splitVoucherRedemption`; the transfer for the paid part less the fee goes out after the commit, keyed
+  `voucher-payout:<redemption>`, and one that failed is resent by `POST /admin/vouchers/:id/payouts`.
+  `POST /admin/vouchers/:id/refund` (`permission.refund.issue`, audited) closes the voucher and returns its
+  unredeemed paid value, keyed `voucher-refund:<voucher>:<amount>`, and retries a refund that did not go
+  through. The table's CHECKs bound redeemed, fee taken and refunded amounts. **Not built:** the buyer's
+  screens on web and phone, disputes on a voucher's charge, and a buyer's own refund request.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

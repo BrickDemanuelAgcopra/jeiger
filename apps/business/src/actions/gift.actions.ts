@@ -17,10 +17,21 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import { BusinessGiftSchema, GiftRedeemRequestSchema, type BusinessGift } from '@jeiger/contracts';
+import {
+  BusinessGiftSchema,
+  GiftRedeemRequestSchema,
+  VoucherAtCounterSchema,
+  VoucherCheckRequestSchema,
+  VoucherRedeemRequestSchema,
+  VoucherRedemptionSchema,
+  type BusinessGift,
+  type VoucherAtCounter,
+  type VoucherRedemption,
+} from '@jeiger/contracts';
 
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
+import { minorFromBox } from '@/lib/reservation-fee-form';
 import { businessPath } from '@/lib/routes';
 import { VOUCHER_OFFER_MOVE_TARGET, readVoucherOfferForm } from '@/lib/voucher-offer-form';
 import { apiFetch, ApiError } from '@/lib/server/api-client';
@@ -169,4 +180,74 @@ export async function endVoucherOfferAction(
   form: FormData,
 ): Promise<Saved> {
   return moveVoucherOffer(form, 'end');
+}
+
+/* ------------------------------------------ vouchers at the counter (TASK-338) */
+
+function counterFailure<T>(error: unknown, fallback: string): ActionResult<T> {
+  if (error instanceof ApiError) return failure(error.envelope.message, { code: error.code });
+  return failure(fallback);
+}
+
+/** What a customer's voucher code is worth here. Nothing is redeemed. */
+export async function checkVoucherAction(
+  _previous: ActionResult<VoucherAtCounter> | undefined,
+  form: FormData,
+): Promise<ActionResult<VoucherAtCounter>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, REDEEM);
+  if (!allowed.ok) return allowed;
+  const parsed = VoucherCheckRequestSchema.safeParse({ code: String(form.get('code') ?? '') });
+  if (!parsed.success) return fromZod(parsed.error, 'Enter the code the customer shows you.');
+  try {
+    return success(
+      VoucherAtCounterSchema.loose().parse(
+        await apiFetch<unknown>({
+          method: 'POST',
+          path: `/businesses/${encodeURIComponent(businessId)}/vouchers/check`,
+          body: parsed.data,
+          accessToken: allowed.auth.token,
+          forward: await forwardedFromHeaders(),
+        }),
+      ),
+    );
+  } catch (error) {
+    return counterFailure(error, 'That code could not be checked. Try again.');
+  }
+}
+
+/** Redeem part or all of a voucher. The amount is typed in the voucher's own currency. */
+export async function redeemVoucherAction(
+  _previous: ActionResult<VoucherRedemption> | undefined,
+  form: FormData,
+): Promise<ActionResult<VoucherRedemption>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, REDEEM);
+  if (!allowed.ok) return allowed;
+  const amountMinor = minorFromBox(
+    String(form.get('amount') ?? ''),
+    String(form.get('currency') ?? 'USD'),
+  );
+  const parsed = VoucherRedeemRequestSchema.safeParse({
+    code: String(form.get('code') ?? ''),
+    amountMinor: amountMinor ?? 0,
+  });
+  if (!parsed.success) {
+    return failure('Enter the code, and an amount above zero.', { code: 'validation_failed' });
+  }
+  try {
+    const redeemed = VoucherRedemptionSchema.loose().parse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `/businesses/${encodeURIComponent(businessId)}/vouchers/redeem`,
+        body: parsed.data,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    revalidatePath(businessPath(businessId, 'gifts'));
+    return success(redeemed);
+  } catch (error) {
+    return counterFailure(error, 'That voucher could not be redeemed. Try again.');
+  }
 }

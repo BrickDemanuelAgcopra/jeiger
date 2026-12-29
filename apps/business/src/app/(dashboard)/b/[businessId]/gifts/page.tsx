@@ -26,6 +26,7 @@ import { Badge, formatMoney } from '@jeiger/ui';
 import { CsrfField } from '@/components/csrf-field';
 import { CounterRedeemForm } from '@/components/gifts/counter-redeem-form';
 import { RedeemForm } from '@/components/gifts/redeem-form';
+import { VoucherCounter } from '@/components/gifts/voucher-counter';
 import { VoucherOffers } from '@/components/gifts/voucher-offers';
 import { EmptyNotice, PageHeader, Panel, ReadNotice, TableScroll } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
@@ -77,6 +78,10 @@ export default async function GiftsPage({
 
       <Panel title={t('counter.title')} description={t('counter.hint')}>
         <CounterRedeemForm businessId={businessId} csrfField={<CsrfField />} />
+      </Panel>
+
+      <Panel title={t('vouchers.counter.title')} description={t('vouchers.counter.hint')}>
+        <VoucherCounter businessId={businessId} csrfField={<CsrfField />} />
       </Panel>
 
       {offers === undefined ? null : (

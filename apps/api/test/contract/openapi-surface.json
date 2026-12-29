@@ -9670,6 +9670,44 @@
       }
     }
   },
+  "/api/v1/admin/vouchers/{voucherId}/payouts": {
+    "post": {
+      "operationId": "AdminVouchersController_retryPayouts_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:voucherId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/vouchers/{voucherId}/refund": {
+    "post": {
+      "operationId": "AdminVouchersController_refund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:voucherId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/waitlists": {
     "get": {
       "operationId": "AdminWaitlistsController_list_v1",
@@ -16942,6 +16980,58 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/vouchers-on-sale": {
+    "get": {
+      "operationId": "VouchersController_onSale_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/vouchers/check": {
+    "post": {
+      "operationId": "BusinessVouchersController_check_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VoucherCheckDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/vouchers/redeem": {
+    "post": {
+      "operationId": "BusinessVouchersController_redeem_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VoucherRedeemDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
       }
     }
@@ -26403,6 +26493,55 @@
       }
     }
   },
+  "/api/v1/me/vouchers": {
+    "get": {
+      "operationId": "VouchersController_mine_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/vouchers/{voucherId}/code": {
+    "post": {
+      "operationId": "VouchersController_code_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:voucherId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/me/vouchers/{voucherId}/confirm": {
+    "post": {
+      "operationId": "VouchersController_confirm_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:voucherId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/waitlist": {
     "get": {
       "operationId": "MeWaitlistController_list_v1",
@@ -31568,6 +31707,26 @@
         "403": "application/json:ErrorResponseDto",
         "404": "application/json:ErrorResponseDto",
         "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/voucher-offers/{offerId}/purchase": {
+    "post": {
+      "operationId": "VouchersController_purchase_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "header:Idempotency-Key!:string",
+        "path:offerId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "201": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "404": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto",
+        "503": "application/json:ErrorResponseDto"
       }
     }
   },

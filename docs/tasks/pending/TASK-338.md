@@ -6,14 +6,20 @@
 
 Part: Part K
 
-**State (2026-12-29):** the first part is built and pushed. Nothing can be bought yet.
+**State (2026-12-29):** the API is built end to end, with the business and admin screens for offers and the
+counter. A buyer has no screen yet, so nothing can be bought by a person.
 
-- Built: the rules and arithmetic (with property tests), the fee stream and ledger type, the three tables,
-  a business's offers on the dashboard's Gifts page (write, submit, pause, resume, end), and the review
-  queue on the admin's Money ▸ Gifts page (approve, reject with a reason, audited).
-- Not built: purchase and payment, the voucher's code, redemption at the counter, the merchant's payout,
-  refunds and disputes, the buyer's screens on web and phone, the expiry of promotional value as a sweep
-  (the balance already ignores it after its date).
-- Closed until the owner sets `voucher.rules` and a `voucher_fee` fee row.
+- Built: the rules and arithmetic (property tests), the fee stream and ledger type, the three tables;
+  offers on the dashboard's Gifts page and their review on the admin's Money ▸ Gifts page; purchase with
+  an on-session payment, activation when the payment is read as succeeded, a rotating code, partial
+  redemption at the counter with the merchant's payout per redemption, an administrator's refund of
+  unredeemed paid value and a retry for payouts; the "Redeem a voucher" panel on the dashboard.
+- Not built: the buyer's screens on web and phone (see offers on a listing, pay, hold and show a code);
+  disputes on a voucher's charge; a buyer's own refund request; admin buttons for refund and payout retry
+  (the routes exist).
+- Closed until the owner sets `voucher.rules` and a `voucher_fee` fee row. Production runs Stripe sandbox
+  keys (q1300), so no real money can move yet.
 - A new offer's currency is typed by the merchant; a listing has no currency of its own.
-- Not yet checked: a signed-in browser walk on the deployed site.
+- A card that fails leaves the voucher cancelled and the buyer starts again; a second card on the same
+  payment is not supported.
+- Not yet checked: a signed-in browser walk on the deployed site, and a payment in Stripe test mode.

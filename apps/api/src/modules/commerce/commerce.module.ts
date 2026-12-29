@@ -108,8 +108,17 @@ import { DONATION_BILLING } from './donations/donation-billing.port.js';
 import { DonationBillingService } from './donations/donation-billing.service.js';
 import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
 import { RESERVATION_FEE_BILLING } from './reservation-fees/reservation-fee-billing.port.js';
+import { VoucherBillingService } from './vouchers/voucher-billing.service.js';
+import { VoucherDataRightsContributor } from './vouchers/voucher-data-rights.contributor.js';
 import { VoucherOfferService } from './vouchers/voucher-offer.service.js';
 import { VoucherOfferStore } from './vouchers/voucher-offer.store.js';
+import { VoucherService } from './vouchers/voucher.service.js';
+import { VoucherStore } from './vouchers/voucher.store.js';
+import {
+  AdminVouchersController,
+  BusinessVouchersController,
+  VouchersController,
+} from './vouchers/vouchers.controller.js';
 import {
   AdminVoucherOffersController,
   BusinessVoucherOffersController,
@@ -319,6 +328,9 @@ export class CommerceModule {
         // TASK-338 · `PAY-4`: merchant voucher offers, and the platform's review of them.
         BusinessVoucherOffersController,
         AdminVoucherOffersController,
+        VouchersController,
+        BusinessVouchersController,
+        AdminVouchersController,
         MeBillingController,
         MeSubscriptionsController,
         BusinessPlanSubscriptionsController,
@@ -406,6 +418,10 @@ export class CommerceModule {
         // TASK-338 · `PAY-4`: merchant vouchers — the offers and their review.
         VoucherOfferStore,
         VoucherOfferService,
+        VoucherStore,
+        VoucherBillingService,
+        VoucherService,
+        VoucherDataRightsContributor,
         VenueBookingPaymentAnnouncer,
         // TASK-244c · `TRN-5`: a player's share of a paid tournament entry.
         TournamentEntryBillingService,

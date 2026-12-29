@@ -241,6 +241,15 @@ const GATE_WAIVERS: readonly GateWaiver[] = [
    */
   { controller: 'MeGiftsController', handlers: ['code', 'cancel'], reason: 'self-service' },
   /*
+   * TASK-338 · `PAY-4`. Buying a merchant voucher is a purchase every account
+   * may make: §29 sells no tier of it, and the switch is `voucher.rules` plus a
+   * `voucher_fee` row, asked in `VoucherService.buy`. Confirming a payment and
+   * showing a code are the buyer acting on a voucher already theirs — turning
+   * vouchers off must not strand one that was paid for.
+   */
+  { controller: 'VouchersController', handlers: ['purchase'], reason: 'universal' },
+  { controller: 'VouchersController', handlers: ['confirm', 'code'], reason: 'self-service' },
+  /*
    * P77 · `CS-8`, `PAY-3`. Paying a share you already agreed to owe: a plan or
    * a flag that could withhold it would strand the venue and the other payers.
    */

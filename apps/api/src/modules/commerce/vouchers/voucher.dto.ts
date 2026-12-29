@@ -115,3 +115,23 @@ export class AdminVoucherOfferMoveDto {
   @IsIn(['paused', 'ended'])
   status!: 'paused' | 'ended';
 }
+
+export class VoucherIdParamDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  voucherId!: string;
+}
+
+export class VoucherCheckDto {
+  @ApiProperty({ description: 'The code the customer shows.' })
+  @IsString()
+  @Length(1, 40)
+  code!: string;
+}
+
+export class VoucherRedeemDto extends VoucherCheckDto {
+  @ApiProperty({ description: 'How much of the voucher to redeem, in minor units.' })
+  @IsInt()
+  @Min(1)
+  amountMinor!: number;
+}
