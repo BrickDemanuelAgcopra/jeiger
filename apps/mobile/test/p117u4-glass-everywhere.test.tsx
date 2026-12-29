@@ -64,6 +64,8 @@ const SOLID_ALLOWED: Readonly<Record<string, string>> = {
   'app/events/[eventId]/responses.tsx': 'a negotiation round inset inside a glass row',
   'app/gifts/received/[giftId].tsx': 'the redeem code inset inside a glass panel',
   'app/products/[productId].tsx': 'the photo frame of a related business',
+  'app/vouchers.tsx': 'the voucher code inset inside a glass row',
+  'src/components/ProfileVideo.tsx': 'the Play pill over the video poster frame',
   'src/components/calls/CallScreens.tsx': 'the video frame',
   'src/components/dating/PersonCardView.tsx': 'the person photo card',
   'src/components/forms/DateTimeField.tsx': 'an input',
