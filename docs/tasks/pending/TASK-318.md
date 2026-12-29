@@ -4,5 +4,6 @@
   - A declined card is retried on the configured days and the advertiser returns from `past_due` when one succeeds.
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
 - **Decided while building:** a credit buys back auction spend only (never email placements or network spend), the invoice's amount is stored net so the release before charges it correctly after a rollback, and the retry schedule ships empty.
+- **State (2026-12-29):** code complete (370dde0b, a80092b3), full CI 52423499321 green — the first run, 52421961163, caught a retry counted from the wall clock and was fixed; live in v0.7.134 (deploy 52426626458, smoke 29/29; migration `1789018900000` applied). On production the two credit routes answer 401 without a session. **Left:** grant a credit to a test advertiser on admin.jeiger.com and see it on the business's ad billing page; the retry schedule is the owner's to set.
 
 Part: Part K
