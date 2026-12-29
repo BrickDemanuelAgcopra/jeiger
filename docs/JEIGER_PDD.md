@@ -1845,6 +1845,15 @@ Each task below extends this section with what it built; the rules here are the 
   the limit. A plan with no cell for the key is not metered, so existing receptionists keep answering. A
   count that cannot be read never stops a call. Guest texts have no quota: nothing sends a guest a text
   yet (PRD §12 q1340).
+- **A budget per location on a brand campaign (`ADS-5`; built by TASK-335).** `ad_campaign_location_budgets`
+  holds a daily amount per campaign and location, written whole through
+  `PUT /organizations/:id/ads/campaigns/:campaignId/location-budgets` (its own read beside it; nothing is
+  added to `AdCampaign`). The candidate cache reads the budgets once per build. At a serve, the locations
+  that state a budget are read in one `MGET` and those whose spend today has reached it are left out before
+  the brand's location is drawn (`locationsWithBudgetLeft`), so the others go on serving. Spend is counted
+  under `loc:<campaign>:<location>`: a CPM impression when it is taken from the line, a CPC click when it
+  is charged. The contract line's cap is unchanged and still applies to all of them together. A counter
+  that cannot be read draws every location.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

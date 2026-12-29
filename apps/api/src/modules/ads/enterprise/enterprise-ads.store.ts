@@ -86,6 +86,58 @@ export class EnterpriseAdsStore {
     return this.dataSource.transaction(work);
   }
 
+  /* ------------------------------------------- location budgets (TASK-335) */
+
+  /** campaign → (location → daily budget, minor units). Campaigns with none are absent. */
+  async locationBudgetsOf(
+    campaignIds: readonly string[],
+  ): Promise<Map<string, Map<string, number>>> {
+    const byCampaign = new Map<string, Map<string, number>>();
+    if (campaignIds.length === 0) return byCampaign;
+    const rows = await this.dataSource.query<
+      { campaignId: string; businessId: string; dailyBudgetMinor: string }[]
+    >(
+      `SELECT campaign_id AS "campaignId", business_id AS "businessId",
+              daily_budget_minor AS "dailyBudgetMinor"
+         FROM ad_campaign_location_budgets
+        WHERE campaign_id = ANY($1::uuid[])
+        ORDER BY business_id`,
+      [[...campaignIds]],
+    );
+    for (const row of rows) {
+      const budgets = byCampaign.get(row.campaignId) ?? new Map<string, number>();
+      budgets.set(row.businessId, Number(row.dailyBudgetMinor));
+      byCampaign.set(row.campaignId, budgets);
+    }
+    return byCampaign;
+  }
+
+  /** Replace a campaign's whole list in one transaction: a location left out has no budget. */
+  async replaceLocationBudgets(
+    campaignId: string,
+    budgets: readonly { readonly businessId: string; readonly dailyBudgetMinor: number }[],
+    actorId: string,
+  ): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      await manager.query(`DELETE FROM ad_campaign_location_budgets WHERE campaign_id = $1`, [
+        campaignId,
+      ]);
+      if (budgets.length === 0) return;
+      await manager.query(
+        `INSERT INTO ad_campaign_location_budgets
+           (campaign_id, business_id, daily_budget_minor, updated_by)
+         SELECT $1, row.business_id, row.amount, $4
+           FROM unnest($2::uuid[], $3::bigint[]) AS row(business_id, amount)`,
+        [
+          campaignId,
+          budgets.map((row) => row.businessId),
+          budgets.map((row) => row.dailyBudgetMinor),
+          actorId,
+        ],
+      );
+    });
+  }
+
   /* -------------------------------------------------------------- contracts */
 
   async insertContract(

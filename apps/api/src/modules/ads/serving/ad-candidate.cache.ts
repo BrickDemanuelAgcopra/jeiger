@@ -138,6 +138,8 @@ export interface AdCandidate {
     readonly audience: CandidateAudience | null;
     /** P101g · its approved variants, rotated with its own creative. */
     readonly variants: readonly CandidateCreative[];
+    /** TASK-335 · location → its own daily budget (minor units); absent in a hand-built candidate. */
+    readonly locationBudgets?: ReadonlyMap<string, number>;
   } | null;
   readonly quality: number;
   readonly creative: {
@@ -212,7 +214,7 @@ export class AdCandidateCache {
   private async build(now: Date): Promise<readonly AdCandidate[]> {
     const rows = await this.store.servingCampaigns(now);
     const enterpriseRows = rows.filter((row) => row.kind === 'enterprise');
-    const [advertisers, live, performance, ttl, enterprise, audiences, variants] =
+    const [advertisers, live, performance, ttl, enterprise, audiences, variants, locationBudgets] =
       await Promise.all([
         this.store.advertisersOfStatus([
           ...new Set(rows.flatMap((row) => (row.businessId === null ? [] : [row.businessId]))),
@@ -234,6 +236,13 @@ export class AdCandidateCache {
           : this.enterpriseServing.state(now),
         this.audiencesOf(enterpriseRows),
         this.variantsOf(enterpriseRows.map((row) => row.id)),
+        this.enterpriseServing === undefined
+          ? Promise.resolve(new Map<string, ReadonlyMap<string, number>>())
+          : this.enterpriseServing.locationBudgets(
+              enterpriseRows
+                .filter((row) => row.subjectType === 'organization')
+                .map((row) => row.id),
+            ),
       ]);
 
     const candidates: AdCandidate[] = [];
@@ -285,6 +294,7 @@ export class AdCandidateCache {
           ...terms,
           audience,
           variants: campaignVariants,
+          locationBudgets: locationBudgets.get(row.id) ?? new Map<string, number>(),
           locationFacts: campaignVariants.some((variant) => variant.kind === 'dynamic')
             ? // oxlint-disable-next-line no-await-in-loop -- only a campaign with a dynamic variant reads its listings.
               await this.subjects.creativeFactsOf(drawable)

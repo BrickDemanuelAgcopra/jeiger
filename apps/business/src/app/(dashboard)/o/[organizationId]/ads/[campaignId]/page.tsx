@@ -25,6 +25,7 @@ import {
 } from '@/components/organizations/organization-ads-header';
 import { CampaignAttribution } from '@/components/organizations/campaign-attribution';
 import { CampaignCreatives } from '@/components/organizations/campaign-creatives';
+import { LocationBudgets } from '@/components/organizations/location-budgets';
 import { OrganizationCampaignForm } from '@/components/organizations/organization-campaign-form';
 import { gateOrganization } from '@/components/organizations/organization-gate';
 import { Panel, ReadNotice } from '@/components/panel';
@@ -38,6 +39,7 @@ import { myFlagsOf } from '@/lib/server/flags';
 import {
   campaignFormChoices,
   campaignCreatives,
+  campaignLocationBudgets,
   campaignOfflineFigures,
   campaignTrackingNumbers,
   organizationAudiences,
@@ -98,7 +100,9 @@ export default async function OrganizationCampaignPage({
     reportRangeOf(query['from'], query['to']) ?? defaultReportRange(new Date(), item.timezone);
   const editable = enterpriseCampaignEditable(item) && step === 'open';
 
-  const [report, audiences, locations, contracts, choices, numbers, figures, variants] =
+  // TASK-335 · only a brand campaign is drawn as one location or another.
+  const isBrand = item.subject.type === 'organization';
+  const [report, audiences, locations, contracts, choices, numbers, figures, variants, budgets] =
     await Promise.all([
       organizationCampaignReport(organizationId, campaignId, range),
       organizationAudiences(organizationId),
@@ -108,6 +112,7 @@ export default async function OrganizationCampaignPage({
       campaignTrackingNumbers(organizationId, campaignId),
       campaignOfflineFigures(organizationId, campaignId, range),
       campaignCreatives(organizationId, campaignId),
+      isBrand ? campaignLocationBudgets(organizationId, campaignId) : Promise.resolve(undefined),
     ]);
   // P101l · drafting a variant also asks `ads_creative_engine`, in the service.
   const creativeStep = organizationWritable(gate.organization.organization.status)
@@ -246,6 +251,18 @@ export default async function OrganizationCampaignPage({
         step={attributionStep}
         csrfField={<CsrfField />}
       />
+
+      {budgets === undefined ? null : (
+        <LocationBudgets
+          organizationId={organizationId}
+          campaignId={campaignId}
+          currency={item.currency}
+          budgets={budgets}
+          locations={activeLocations}
+          writable={step === 'open'}
+          csrfField={<CsrfField />}
+        />
+      )}
 
       {!editable || choices === undefined || products.length === 0 ? null : (
         <Panel title={t('campaign.edit')} description={t('form.hint')}>

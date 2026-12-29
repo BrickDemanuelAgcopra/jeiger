@@ -22,6 +22,7 @@ import {
   type AdContractStatus,
   type AdInventory,
   type AdPlacement,
+  locationBudgetId,
   type BrandLocation,
   type EnterpriseAdProduct,
   type EnterprisePricing,
@@ -206,6 +207,8 @@ interface World {
   /** The organization's active locations, in which city each one is. */
   readonly locations: Map<string, string>;
   readonly grants: Set<string>;
+  /** TASK-335 · campaign → (location → its own daily budget, minor units). */
+  budgets?: Map<string, Map<string, number>>;
 }
 
 function world(contracts: ContractWithLines[], campaigns: AdCampaignRow[]): World {
@@ -256,6 +259,7 @@ function harness(state: World, inventory: AdInventory = openEverywhere()) {
   const enterprise = new EnterpriseServingService(
     {
       activeContracts: async () => state.contracts.filter((c) => c.contract.status === 'active'),
+      locationBudgetsOf: async () => state.budgets ?? new Map<string, Map<string, number>>(),
     } as never,
     subjects as never,
     {
@@ -418,6 +422,82 @@ describe('Showcase — the brand unit in search', () => {
     expect(destination).toBe(`/businesses/${LOC_A}`);
     expect(lineSpend(SHOWCASE_LINE)).toBe(35_000);
     expect(statSpend(brand.id, 'search')).toBe(35_000);
+  });
+});
+
+describe('a budget per location (TASK-335 · ADS-5)', () => {
+  const lines: LineSpec[] = [
+    { id: SHOWCASE_LINE, product: 'showcase', pricing: 'cpm', priceMinor: 900, dailyCapMinor: 50 },
+  ];
+  const brand = campaign(1, {
+    contractLineId: SHOWCASE_LINE,
+    subjectType: 'organization',
+    subjectId: ORG,
+  });
+  const spentAt = (redis: { number(key: string): number }, location: string) =>
+    redis.number(adKeys.spendDay(locationBudgetId(brand.id, location), DAY));
+
+  it('a location that has spent its budget stops serving while the others continue', async () => {
+    const state = world([contract(lines)], [brand]);
+    // 1 minor unit a day in city A is 1 000 millis: two impressions at 900 reach it.
+    state.budgets = new Map([[brand.id, new Map([[LOC_A, 1]])]]);
+    const { serve, redis, lineSpend } = harness(state);
+    const inA = () => atNow(() => serve({ placement: 'search', locationId: CITY_A }));
+    const inB = () => atNow(() => serve({ placement: 'search', locationId: CITY_B }));
+
+    expect((await inA()).units).toHaveLength(1);
+    expect((await inA()).units).toHaveLength(1);
+    expect(spentAt(redis, LOC_A)).toBe(1800);
+    // City A is spent for today; the line itself has plenty left.
+    expect((await inA()).units).toEqual([]);
+    expect((await inA()).units).toEqual([]);
+    expect(spentAt(redis, LOC_A)).toBe(1800);
+
+    const elsewhere = await inB();
+    expect(elsewhere.units[0]?.subject).toEqual({ type: 'business', id: LOC_B });
+    // A location with no budget of its own keeps no count and is limited only by the line.
+    expect(spentAt(redis, LOC_B)).toBe(0);
+    expect(lineSpend(SHOWCASE_LINE)).toBe(2700);
+  });
+
+  it('a search about no place draws a location that still has budget', async () => {
+    const state = world([contract(lines)], [brand]);
+    state.budgets = new Map([[brand.id, new Map([[LOC_A, 1]])]]);
+    const { serve, redis } = harness(state);
+    // City A's budget is already spent today.
+    await redis.incrby(adKeys.spendDay(locationBudgetId(brand.id, LOC_A), DAY), 1000);
+    const drawn: string[] = [];
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const answer = await atNow(() => serve({ placement: 'search' }));
+      drawn.push(...answer.units.map((unit) => unit.subject.id));
+    }
+    expect(drawn).toEqual(Array.from({ length: 6 }, () => LOC_B));
+  });
+
+  it('a paid click counts for the location the unit was drawn as', async () => {
+    const cpc = [{ ...lines[0]!, pricing: 'cpc' as const, priceMinor: 35, dailyCapMinor: 100 }];
+    const state = world([contract(cpc)], [brand]);
+    // 30 minor units in city A: one click at 35 reaches it.
+    state.budgets = new Map([[brand.id, new Map([[LOC_A, 30]])]]);
+    const { serve, redis, click } = harness(state);
+    const inA = () => atNow(() => serve({ placement: 'search', locationId: CITY_A }));
+
+    const first = await inA();
+    await click(first.units[0]?.impressionId ?? '');
+    // What the click was charged is what the location is counted.
+    expect(spentAt(redis, LOC_A)).toBe(35_000);
+    expect((await inA()).units).toEqual([]);
+    // The brand's other location is untouched by it.
+    const elsewhere = await atNow(() => serve({ placement: 'search', locationId: CITY_B }));
+    expect(elsewhere.units[0]?.subject).toEqual({ type: 'business', id: LOC_B });
+  });
+
+  it('without budgets nothing is counted per location and nothing changes', async () => {
+    const { serve, redis } = harness(world([contract(lines)], [brand]));
+    expect(
+      (await atNow(() => serve({ placement: 'search', locationId: CITY_A }))).units,
+    ).toHaveLength(1);
+    expect(spentAt(redis, LOC_A)).toBe(0);
   });
 });
 

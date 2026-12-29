@@ -32,6 +32,7 @@ import {
   contractToday,
   type AdActor,
   type AdCampaignStatus,
+  type CampaignLocationBudget,
   type EnterpriseCampaignWrite,
 } from '@jeiger/contracts';
 import type { EntityManager } from 'typeorm';
@@ -72,6 +73,52 @@ export class EnterpriseCampaignService {
       throw new AdsRejectedError('not_found', 'There is no such campaign.');
     }
     return row;
+  }
+
+  /** TASK-335 · a brand campaign's budgets per location; empty when it states none. */
+  async locationBudgets(
+    organizationId: string,
+    campaignId: string,
+  ): Promise<CampaignLocationBudget[]> {
+    await this.get(organizationId, campaignId);
+    const budgets = (await this.store.locationBudgetsOf([campaignId])).get(campaignId);
+    return [...(budgets ?? new Map<string, number>())].map(([businessId, dailyBudgetMinor]) => ({
+      businessId,
+      dailyBudgetMinor,
+    }));
+  }
+
+  /**
+   * TASK-335 · state the budgets, the whole list at once. Allowed in any
+   * status: it limits spend and changes nothing a reviewer approved. It takes
+   * effect within one candidate-cache lifetime (`ads.cache_seconds`).
+   */
+  async setLocationBudgets(
+    organizationId: string,
+    campaignId: string,
+    actorId: string,
+    budgets: readonly CampaignLocationBudget[],
+  ): Promise<CampaignLocationBudget[]> {
+    const campaign = await this.get(organizationId, campaignId);
+    if (campaign.subjectType !== 'organization') {
+      throw new AdsRejectedError(
+        'location_not_covered',
+        'This campaign promotes one location, so the contract line’s cap is its budget. Only a brand campaign has a budget per location.',
+      );
+    }
+    const own = new Set(
+      (await this.subjects.brandLocations(organizationId)).map((location) => location.businessId),
+    );
+    const stranger = budgets.find((row) => !own.has(row.businessId));
+    if (stranger !== undefined) {
+      throw new AdsRejectedError(
+        'location_not_covered',
+        'One of those is not an active location of this organization.',
+        { businessId: stranger.businessId },
+      );
+    }
+    await this.store.replaceLocationBudgets(campaignId, budgets, actorId);
+    return this.locationBudgets(organizationId, campaignId);
   }
 
   /* ------------------------------------------------------------------ write */

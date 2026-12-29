@@ -31,9 +31,10 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsISO8601,
   IsIn,
   IsInt,
-  IsISO8601,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -265,4 +266,21 @@ export class EnterpriseCampaignWriteDto {
   @ValidateNested()
   @Type(() => EnterpriseCreativeDto)
   creative!: EnterpriseCreativeDto;
+}
+
+/**
+ * TASK-335 · `PUT …/campaigns/:id/location-budgets`. The list is judged by the
+ * contracts schema in the controller (`asSubmitted`, then strict); the pipe
+ * checks only that it is a list of objects.
+ */
+export class CampaignLocationBudgetsDto {
+  @ApiProperty({
+    type: 'array',
+    items: { type: 'object', additionalProperties: true },
+    description:
+      '`[{ businessId, dailyBudgetMinor }]` — the whole list; a location left out has no budget of its own.',
+  })
+  @IsArray()
+  @IsObject({ each: true })
+  budgets!: Record<string, unknown>[];
 }

@@ -5311,6 +5311,14 @@
           "recall": "Retirar del socio",
           "retire": "Retirar"
         }
+      },
+      "locationBudgets": {
+        "title": "Presupuesto por ubicación",
+        "hint": "Un límite diario, en {currency}, de lo que esta campaña gasta como cada ubicación. Una ubicación que alcanza su límite no se muestra más ese día; las demás continúan. Deja un cuadro vacío y esa ubicación solo queda limitada por la línea del contrato.",
+        "none": "Esta organización no tiene ninguna ubicación activa.",
+        "noBudget": "Sin límite propio",
+        "save": "Guardar presupuestos",
+        "saved": "Guardado. Se aplica en unos minutos."
       }
     }
   },

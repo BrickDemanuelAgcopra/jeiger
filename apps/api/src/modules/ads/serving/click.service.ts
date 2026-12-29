@@ -31,6 +31,7 @@ import {
   MILLIS_PER_MINOR,
   chargeMillis,
   classifyClick,
+  locationBudgetId,
   type AdCampaignOwner,
 } from '@jeiger/contracts';
 
@@ -170,6 +171,16 @@ export class ClickService implements SponsoredClicksPort {
 
     const cost = await this.clickCost(record, clock);
     await this.counters.click(clock, record.placement, viewerKey, cost);
+    // TASK-335 · an organization's paid click also counts for the location the unit was drawn
+    // as, which is what its own daily budget is checked against at the next serve.
+    if (cost > 0 && record.locationId !== undefined && record.owner.type === 'organization') {
+      await this.counters.reserve(
+        { ...clock, id: locationBudgetId(record.campaignId, record.locationId) },
+        cost,
+        Number.MAX_SAFE_INTEGER,
+        null,
+      );
+    }
 
     if (request.userId !== undefined)
       await this.remember(request.userId, record, request.impressionId);

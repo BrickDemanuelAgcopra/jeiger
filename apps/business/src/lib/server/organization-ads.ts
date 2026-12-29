@@ -33,6 +33,8 @@ import {
   type OrganizationLocation,
 } from '@jeiger/contracts';
 
+import { CampaignLocationBudgetsSchema, type CampaignLocationBudget } from '@jeiger/contracts';
+
 import { adsApiBase, organizationAds } from '@/lib/ads-owner';
 import { locationsOf } from '@/lib/server/organizations';
 import { products } from '@/lib/server/products';
@@ -222,4 +224,16 @@ export async function coBrandingQueue(
     AdCreativeVariantListSchema,
   );
   return read.ok ? { ok: true, data: read.data.items } : read;
+}
+
+/** TASK-335 · a brand campaign's daily budget per location. */
+export async function campaignLocationBudgets(
+  organizationId: string,
+  campaignId: string,
+): Promise<ReadResult<readonly CampaignLocationBudget[]>> {
+  const read = await readApi(
+    `${base(organizationId)}/campaigns/${encodeURIComponent(campaignId)}/location-budgets`,
+    CampaignLocationBudgetsSchema,
+  );
+  return read.ok ? { ok: true, data: read.data.budgets } : read;
 }

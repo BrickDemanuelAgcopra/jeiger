@@ -5311,6 +5311,14 @@
           "recall": "Take back from the partner",
           "retire": "Retire"
         }
+      },
+      "locationBudgets": {
+        "title": "Budget per location",
+        "hint": "A daily limit, in {currency}, on what this campaign spends as each location. A location that reaches its limit is not shown again that day; the others carry on. Leave a box empty and that location is limited only by the contract’s line.",
+        "none": "This organization has no active location.",
+        "noBudget": "No limit of its own",
+        "save": "Save budgets",
+        "saved": "Saved. It takes effect within a few minutes."
       }
     }
   },

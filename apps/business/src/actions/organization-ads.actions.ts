@@ -41,6 +41,7 @@ import {
 } from '@/lib/ads-owner';
 import { CAMPAIGN_FORM_FIELDS, parseEnterpriseCampaignForm } from '@/lib/organization-ads';
 import { AUDIENCE_FIELD } from '@/lib/organization-audiences';
+import { readLocationBudgetsForm } from '@/lib/organization-location-budgets';
 import {
   VARIANT_FIELDS,
   VARIANT_MOVES,
@@ -558,4 +559,44 @@ export async function moveVariantAction(
   revalidatePath(adsCampaignConsolePath(owner, campaignId));
   revalidatePath(page);
   redirect(`${page}?done=${VARIANT_MOVE_OUTCOME[move]}`);
+}
+
+/**
+ * TASK-335 · state a brand campaign's daily budget per location, the whole
+ * list at once (`permission.marketing.manage` here, `@Requires('enterprise.ads')`).
+ * An empty box removes that location's budget.
+ */
+export async function saveLocationBudgetsAction(
+  _previous: ActionResult<{ saved: true }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ saved: true }>> {
+  const organizationId = idOf(form, 'organizationId');
+  const campaignId = idOf(form, 'campaignId');
+  if (organizationId === null || campaignId === null) {
+    return failure('That campaign could not be found.', { code: 'not_found' });
+  }
+  const read = readLocationBudgetsForm(form, text(form, 'currency'));
+  if (!read.ok) {
+    return failure(read.fieldErrors[0]?.message ?? 'Check the amounts.', {
+      code: 'validation_failed',
+      fieldErrors: read.fieldErrors,
+    });
+  }
+  const allowed = await authoriseOrganization(form, organizationId, ADS_MARKETING);
+  if (!allowed.ok) return allowed;
+
+  const owner = organizationAds(organizationId);
+  try {
+    await apiFetch<unknown>({
+      method: 'PUT',
+      path: `${adsApiBase(owner)}/campaigns/${encodeURIComponent(campaignId)}/location-budgets`,
+      body: { budgets: read.budgets },
+      accessToken: allowed.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return refusalOf(error);
+  }
+  revalidatePath(adsCampaignConsolePath(owner, campaignId));
+  return { ok: true, data: { saved: true } };
 }

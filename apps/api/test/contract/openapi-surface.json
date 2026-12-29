@@ -27471,6 +27471,41 @@
       }
     }
   },
+  "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/location-budgets": {
+    "get": {
+      "operationId": "OrganizationAdsController_locationBudgets_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "put": {
+      "operationId": "OrganizationAdsController_setLocationBudgets_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "path:organizationId!:string"
+      ],
+      "requestBody": "application/json:CampaignLocationBudgetsDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations/{organizationId}/ads/campaigns/{campaignId}/pause": {
     "post": {
       "operationId": "OrganizationAdsController_pause_v1",

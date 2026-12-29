@@ -551,3 +551,12 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   needs **no** webhook wiring when an off-session charge is settled on the next read. Ship both the window
   and the rate unset. And grep the consumer copy for the promise the feature breaks ("will not charge
   you") on **every** client, the phone included.
+- **A smaller limit inside a shared budget (`modules/ads/enterprise`, TASK-335).** When one buyer's budget is
+  shared by several things it may be drawn as (a brand's locations under one contract line) and each needs
+  its own limit, keep the shared counter as it is and add a **second counter per thing** under its own
+  namespaced id (`loc:<campaign>:<location>`). Check it **before the draw** with one `MGET` over only the
+  things that state a limit, by a pure contracts function, so the spent one is skipped and the rest still
+  serve; then **count, never refuse**, at each place money is taken (the CPM reservation, the CPC click) —
+  refusing there would need the shared counter given back. The limits are read once per candidate-cache
+  build, and a failed read of either the limits or the counters serves everything: the shared budget still
+  holds. The limits get their own read and write, never a field on a wire shape the phone parses strictly.

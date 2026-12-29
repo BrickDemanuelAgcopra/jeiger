@@ -50,6 +50,9 @@ import {
   MILLIS_PER_MINOR,
   adDestinationOf,
   brandLocationFor,
+  locationBudgetId,
+  locationsWithBudgetLeft,
+  type BrandLocation,
   adRelevance,
   advertiserKeyOf,
   campaignDayOf,
@@ -492,19 +495,23 @@ export class AdServer implements SponsoredUnitsPort {
     seed: string,
     slots: number,
   ): Promise<Winner[]> {
-    const resolved = eligible.flatMap((candidate) => {
-      const terms = candidate.enterprise;
-      if (terms === null) return [];
-      if (terms.brandLocations === null) return [candidate];
-      const businessId = brandLocationFor(
-        terms.brandLocations.filter((location) => !excluded.has(location.businessId)),
-        facts.locationIds,
-        (id) => seededFraction(seed, `${candidate.campaignId}:${id}`),
-      );
-      return businessId === null
-        ? []
-        : [{ ...candidate, subject: { type: 'business' as const, id: businessId } }];
-    });
+    const drawn = await Promise.all(
+      eligible.map(async (candidate) => {
+        const terms = candidate.enterprise;
+        if (terms === null) return [];
+        if (terms.brandLocations === null) return [candidate];
+        const open = terms.brandLocations.filter((location) => !excluded.has(location.businessId));
+        // TASK-335 · a location whose own budget is spent today is not drawn; the others are.
+        const funded = await this.withBudgetLeft(candidate, open, clocks.get(candidate.campaignId));
+        const businessId = brandLocationFor(funded, facts.locationIds, (id) =>
+          seededFraction(seed, `${candidate.campaignId}:${id}`),
+        );
+        return businessId === null
+          ? []
+          : [{ ...candidate, subject: { type: 'business' as const, id: businessId } }];
+      }),
+    );
+    const resolved = drawn.flat();
     const ordered = resolved.toSorted(
       (a, b) => seededFraction(seed, b.campaignId) - seededFraction(seed, a.campaignId),
     );
@@ -524,10 +531,72 @@ export class AdServer implements SponsoredUnitsPort {
           null,
         );
         if (!taken) continue;
+        // TASK-335 · the same spend, counted for the location it was drawn as.
+        // oxlint-disable-next-line no-await-in-loop -- one count per winner, at most `slots`.
+        await this.countForLocation(candidate, clock, costMillis);
       }
       winners.push({ candidate, costMillis, taken: true });
     }
     return winners;
+  }
+
+  /**
+   * TASK-335 · the locations a brand may still be drawn as today. One `MGET`
+   * over the locations that state a budget; a campaign with none asks nothing.
+   * A failed read keeps every location — the line's cap still holds, and
+   * dropping a paying brand everywhere over a counter read would be the
+   * larger error.
+   */
+  private async withBudgetLeft(
+    candidate: AdCandidate,
+    locations: readonly BrandLocation[],
+    clock: CampaignClock | undefined,
+  ): Promise<readonly BrandLocation[]> {
+    const budgets = candidate.enterprise?.locationBudgets;
+    if (budgets === undefined || budgets.size === 0 || clock === undefined) return locations;
+    const budgeted = locations.filter((location) => budgets.has(location.businessId));
+    if (budgeted.length === 0) return locations;
+    try {
+      const values = await this.counters.client.mget(
+        ...budgeted.map((location) =>
+          adKeys.spendDay(locationBudgetId(candidate.campaignId, location.businessId), clock.day),
+        ),
+      );
+      const spent = new Map(
+        budgeted.map((location, index) => [location.businessId, Number(values[index] ?? 0) || 0]),
+      );
+      return locationsWithBudgetLeft(locations, budgets, spent);
+    } catch (error) {
+      this.logger.warn(
+        `could not read location budgets of ${candidate.campaignId}; drawing every location: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return locations;
+    }
+  }
+
+  /** TASK-335 · add an impression's cost to the drawn location's own count. Never refuses: the pre-check did. */
+  private async countForLocation(
+    candidate: AdCandidate,
+    clock: CampaignClock,
+    costMillis: number,
+  ): Promise<void> {
+    const budgets = candidate.enterprise?.locationBudgets;
+    if (candidate.subject.type !== 'business' || budgets?.has(candidate.subject.id) !== true)
+      return;
+    try {
+      await this.counters.reserve(
+        { ...clock, id: locationBudgetId(candidate.campaignId, candidate.subject.id) },
+        costMillis,
+        Number.MAX_SAFE_INTEGER,
+        null,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `could not count a location's spend on ${candidate.campaignId}: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
   }
 
   /**

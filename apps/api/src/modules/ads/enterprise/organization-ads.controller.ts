@@ -30,11 +30,13 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  CampaignLocationBudgetsSchema,
   EnterpriseCampaignWriteSchema,
   type AdCampaign,
   type AdContract,
   type AdContractInvoice,
   type AdReport,
+  type CampaignLocationBudgets,
 } from '@jeiger/contracts';
 
 import { RequiresIdempotencyKey } from '../../../infra/idempotency/idempotency.decorator.js';
@@ -51,6 +53,7 @@ import { AdStatsService } from '../stats/ad-stats.service.js';
 import { AdContractService } from './ad-contract.service.js';
 import { EnterpriseAdsStore } from './enterprise-ads.store.js';
 import {
+  CampaignLocationBudgetsDto,
   EnterpriseCampaignWriteDto,
   OrganizationAdsParamDto,
   OrganizationCampaignParamsDto,
@@ -184,6 +187,46 @@ export class OrganizationAdsController {
         await this.campaigns.update(params.organizationId, params.campaignId, principal.id, write),
       ),
     );
+  }
+
+  /** TASK-335. Never gated by the plan: reading a limit must outlive the add-on. */
+  @Get('campaigns/:campaignId/location-budgets')
+  @RequiresPermission(MARKETING, AT_ORGANIZATION)
+  @ApiOperation({ summary: 'A brand campaign’s daily budget per location.' })
+  @ApiOkResponse({ description: '`{ budgets: [{ businessId, dailyBudgetMinor }] }`.' })
+  async locationBudgets(
+    @Param() params: OrganizationCampaignParamsDto,
+  ): Promise<CampaignLocationBudgets> {
+    return answer(async () => ({
+      budgets: await this.campaigns.locationBudgets(params.organizationId, params.campaignId),
+    }));
+  }
+
+  @Put('campaigns/:campaignId/location-budgets')
+  @RequiresPermission(MARKETING, AT_ORGANIZATION)
+  @Requires('enterprise.ads')
+  @ApiOperation({
+    summary: 'State a brand campaign’s daily budget per location, the whole list at once.',
+    description:
+      'A location whose spend today reaches its budget is no longer drawn; the others go on. A location left out is limited only by the contract line. Takes effect within the serving cache’s lifetime.',
+  })
+  @ApiOkResponse({ description: 'The budgets as saved.' })
+  async setLocationBudgets(
+    @Param() params: OrganizationCampaignParamsDto,
+    @CurrentUser() principal: Principal,
+    @Body() body: CampaignLocationBudgetsDto,
+  ): Promise<CampaignLocationBudgets> {
+    const write = parseOrRefuse(CampaignLocationBudgetsSchema, {
+      budgets: body.budgets.map((row) => ({ ...row })),
+    });
+    return answer(async () => ({
+      budgets: await this.campaigns.setLocationBudgets(
+        params.organizationId,
+        params.campaignId,
+        principal.id,
+        write.budgets,
+      ),
+    }));
   }
 
   @Post('campaigns/:campaignId/submit')

@@ -151,6 +151,25 @@ export class EnterpriseServingService {
    * location's own number instead — a unit without a tracking number is the
    * ad that was bought, minus a count.
    */
+  /**
+   * TASK-335 · campaign → (location → daily budget). Read once per cache
+   * build. A failed read is logged and answers no budgets: the contract
+   * line's own cap still holds, so the worst case is the limit that existed
+   * before this one.
+   */
+  async locationBudgets(
+    campaignIds: readonly string[],
+  ): Promise<ReadonlyMap<string, ReadonlyMap<string, number>>> {
+    try {
+      return await this.store.locationBudgetsOf(campaignIds);
+    } catch (error) {
+      this.logger.warn(
+        `no location budgets this build: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return new Map();
+    }
+  }
+
   private async trackingPhones(): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
     if (this.attribution === undefined) return new Map();
     try {

@@ -580,3 +580,63 @@ export const EnterpriseCampaignWriteSchema = z
     path: ['endsAt'],
   });
 export type EnterpriseCampaignWrite = z.infer<typeof EnterpriseCampaignWriteSchema>;
+
+/*
+ * ---------------------------------------------------------------------------
+ * A budget per location (TASK-335 · `ADS-5`)
+ * ---------------------------------------------------------------------------
+ *
+ * A brand campaign is drawn as one of its locations per request. The contract
+ * line's daily cap is shared by every location; a location's own daily budget
+ * is a second, smaller limit: once what was spent on units drawn **as that
+ * location** today reaches it, the brand is no longer drawn there, and goes on
+ * being drawn everywhere else. A location with no budget is limited only by
+ * the line.
+ *
+ * Its own read and write, never a field on `AdCampaign`: the phone parses that
+ * shape strictly.
+ */
+
+/** The most locations one campaign states a budget for. */
+export const CAMPAIGN_LOCATION_BUDGETS_MAX = 500;
+
+export const CampaignLocationBudgetSchema = z
+  .object({
+    businessId: IdSchema,
+    /** Minor units of the contract's currency, per day of the contract's timezone. */
+    dailyBudgetMinor: z.int().min(1).max(1_000_000_000),
+  })
+  .strict();
+export type CampaignLocationBudget = z.infer<typeof CampaignLocationBudgetSchema>;
+
+/** `PUT …/campaigns/:id/location-budgets` — the whole list; an absent location has no budget of its own. */
+export const CampaignLocationBudgetsSchema = z
+  .object({ budgets: z.array(CampaignLocationBudgetSchema).max(CAMPAIGN_LOCATION_BUDGETS_MAX) })
+  .strict()
+  .refine(
+    (body) => new Set(body.budgets.map((row) => row.businessId)).size === body.budgets.length,
+    { message: 'A location is listed once.', path: ['budgets'] },
+  );
+export type CampaignLocationBudgets = z.infer<typeof CampaignLocationBudgetsSchema>;
+
+/** The Redis budget a location's spend on one campaign is counted under. */
+export function locationBudgetId(campaignId: string, businessId: string): string {
+  return `loc:${campaignId}:${businessId}`;
+}
+
+/**
+ * The locations a brand may still be drawn as: every one with no budget of its
+ * own, and every one whose spend today is under its budget. Spend is in
+ * milli-minor units, as the counters keep it (1000 to a minor unit).
+ */
+export function locationsWithBudgetLeft<T extends { readonly businessId: string }>(
+  locations: readonly T[],
+  budgets: ReadonlyMap<string, number>,
+  spentMillis: ReadonlyMap<string, number>,
+): T[] {
+  return locations.filter((location) => {
+    const budget = budgets.get(location.businessId);
+    if (budget === undefined) return true;
+    return (spentMillis.get(location.businessId) ?? 0) < budget * 1000;
+  });
+}
