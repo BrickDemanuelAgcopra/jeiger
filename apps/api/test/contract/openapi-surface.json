@@ -9536,21 +9536,6 @@
       }
     }
   },
-  "/api/v1/admin/verifications/expire": {
-    "post": {
-      "operationId": "AdminVerificationsController_expire_v1",
-      "security": [
-        "bearer"
-      ],
-      "parameters": [],
-      "requestBody": null,
-      "responses": {
-        "200": "empty",
-        "401": "application/json:ErrorResponseDto",
-        "403": "application/json:ErrorResponseDto"
-      }
-    }
-  },
   "/api/v1/admin/verifications/{verificationId}/licence": {
     "get": {
       "operationId": "AdminVerificationsController_licence_v1",
@@ -9560,6 +9545,21 @@
       "parameters": [
         "path:verificationId!:string"
       ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/verifications/expire": {
+    "post": {
+      "operationId": "AdminVerificationsController_expire_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [],
       "requestBody": null,
       "responses": {
         "200": "empty",

@@ -685,7 +685,7 @@ describe('targets an advertiser can choose (TASK-316)', () => {
       request({ viewerPoint: POINT, facts: { country: 'GB', categoryIds: [PIZZA] } }),
     );
     expect(served.units).toHaveLength(1);
-    expect(plain.lookups).toEqual({ categories: 0, places: 0 });
+    expect(plain.lookups).toEqual({ categories: 0, places: 0, clearPages: 0 });
 
     // Advertising off: nothing is asked at all.
     const off = harness([candidate(1, { targeting: { locationIds: [REGION] } })], {
