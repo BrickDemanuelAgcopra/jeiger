@@ -292,6 +292,36 @@ export class FakeServicesStore {
     return true;
   }
 
+  /* TASK-322 · sponsored offers and the leads delivered through one. */
+  readonly sponsoredOffers = new Map<string, string>();
+  readonly sponsoredLeads: {
+    leadId: string;
+    campaignId: string;
+    impressionId: string;
+    costMillis: number;
+  }[] = [];
+  async rememberSponsoredOffers(
+    projectId: string,
+    offers: readonly { businessId: string; impressionId: string }[],
+  ) {
+    for (const offer of offers) {
+      this.sponsoredOffers.set(`${projectId}:${offer.businessId}`, offer.impressionId);
+    }
+  }
+  async sponsoredOffersFor(projectId: string, businessIds: readonly string[]) {
+    return new Map(
+      businessIds.flatMap((businessId) => {
+        const impressionId = this.sponsoredOffers.get(`${projectId}:${businessId}`);
+        return impressionId === undefined ? [] : [[businessId, impressionId] as const];
+      }),
+    );
+  }
+  async recordSponsoredLead(entry: FakeServicesStore['sponsoredLeads'][number]) {
+    if (!this.sponsoredLeads.some((known) => known.leadId === entry.leadId)) {
+      this.sponsoredLeads.push(entry);
+    }
+  }
+
   /* quotes */
   async quoteOf(leadId: string) {
     return [...this.quotes.values()].find((quote) => quote.leadId === leadId) ?? null;

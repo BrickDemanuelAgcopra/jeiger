@@ -484,9 +484,44 @@ export const ServiceMatchSchema = z
     /** `null` until the business has answered enough leads to be measured. */
     responseRate: z.number().min(0).max(1).nullable(),
     medianResponseMinutes: z.number().nonnegative().nullable(),
+    /**
+     * TASK-322 · it paid to be suggested first. It is still a business that
+     * could take the request anyway, and it is charged only if the request is
+     * delivered to it. Always labelled where it is drawn.
+     */
+    sponsored: z.boolean(),
   })
   .strict();
 export type ServiceMatch = z.infer<typeof ServiceMatchSchema>;
+
+/** A copy of a match with its label, never the caller's own object. */
+function labelled<T extends object>(
+  match: T,
+  sponsored: boolean,
+): T & { readonly sponsored: boolean } {
+  return Object.assign({}, match, { sponsored });
+}
+
+/**
+ * TASK-322 · sponsored matches first, in the order the ad server ranked them,
+ * then the rest in theirs; nobody twice, and never more than `limit`.
+ */
+export function withSponsoredFirst<T extends { readonly businessId: string }>(
+  ranked: readonly T[],
+  sponsoredIds: readonly string[],
+  limit: number,
+): (T & { readonly sponsored: boolean })[] {
+  const byId = new Map(ranked.map((match) => [match.businessId, match]));
+  const first = [...new Set(sponsoredIds)].flatMap((id) => {
+    const match = byId.get(id);
+    return match === undefined ? [] : [labelled(match, true)];
+  });
+  const promoted = new Set(first.map((match) => match.businessId));
+  const rest = ranked
+    .filter((match) => !promoted.has(match.businessId))
+    .map((match) => labelled(match, false));
+  return [...first, ...rest].slice(0, Math.max(0, limit));
+}
 
 /** `GET /me/service-projects/:id/matches`. */
 export const ServiceMatchListSchema = z

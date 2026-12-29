@@ -34,7 +34,7 @@
  * connection runs while the row lock is held (P60).
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   ServiceProjectSendSchema,
   ServiceProjectWriteSchema,
@@ -48,6 +48,7 @@ import {
   roundServiceCoordinates,
   serviceProjectExpiry,
   validateServiceAnswers,
+  withSponsoredFirst,
   type ComparableQuote,
   type FlagContext,
   type ServiceDeliveryRefusal,
@@ -62,6 +63,12 @@ import {
 } from '@jeiger/contracts';
 import type { EntityManager } from 'typeorm';
 
+import {
+  SPONSORED_CLICKS,
+  SPONSORED_UNITS,
+  type SponsoredClicksPort,
+  type SponsoredUnitsPort,
+} from '../../ads/serving/sponsored-units.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import { ModeEligibilityRegistry } from '../../entitlement/mode/mode-eligibility.registry.js';
@@ -100,6 +107,8 @@ const MATCH_POOL = 40;
 
 @Injectable()
 export class ProjectService {
+  private readonly logger = new Logger(ProjectService.name);
+
   constructor(
     private readonly store: ServicesStore,
     private readonly questionnaires: QuestionnaireService,
@@ -110,6 +119,10 @@ export class ProjectService {
     private readonly flags: FlagsService,
     private readonly modes: ModeEligibilityRegistry,
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
+    // TASK-322. Optional so a composition root without the ads module, and a
+    // hand-built service, simply have no sponsored match and charge nothing.
+    @Optional() @Inject(SPONSORED_UNITS) private readonly ads?: SponsoredUnitsPort,
+    @Optional() @Inject(SPONSORED_CLICKS) private readonly clicks?: SponsoredClicksPort,
   ) {}
 
   /* ------------------------------------------------------------------ writes */
@@ -268,10 +281,106 @@ export class ProjectService {
           };
         }),
     );
-    return {
-      items: rankServiceMatches(measured.filter((match) => match.name !== '')).slice(0, remaining),
-      remaining,
-    };
+    const ranked = rankServiceMatches(measured.filter((match) => match.name !== ''));
+    // TASK-322 · a sponsored place among them: only for a business already in
+    // this list, drawn first and labelled, and remembered so that delivery —
+    // not being shown — is what its campaign is charged for.
+    const sponsored = await this.sponsoredAmong(caller, project, ranked, now);
+    const items = withSponsoredFirst(ranked, [...sponsored.keys()], remaining);
+    await this.store
+      .rememberSponsoredOffers(
+        projectId,
+        items
+          .filter((item) => item.sponsored)
+          .map((item) => ({
+            businessId: item.businessId,
+            impressionId: sponsored.get(item.businessId) ?? '',
+          })),
+      )
+      .catch((error: unknown) => {
+        this.logger.warn(`could not remember sponsored offers: ${errorText(error)}`);
+      });
+    return { items, remaining };
+  }
+
+  /**
+   * TASK-322 · which of these matches a campaign pays to promote, in the ad
+   * server's order, each with its served unit. Never throws: with advertising
+   * off, the placement closed, the viewer ad-free or the ad server failing,
+   * the matches are simply the matches.
+   */
+  private async sponsoredAmong(
+    caller: ServiceCaller,
+    project: ServiceProjectRow,
+    matches: readonly { readonly businessId: string }[],
+    now: Date,
+  ): Promise<Map<string, string>> {
+    if (this.ads === undefined || matches.length === 0) return new Map();
+    try {
+      const { units } = await this.ads.unitsFor({
+        placement: 'quote_flow',
+        onlySubjectIds: matches.map((match) => match.businessId),
+        viewer: {
+          userId: caller.userId,
+          entitlement: {
+            userId: caller.userId,
+            ...(caller.country === null ? {} : { country: caller.country }),
+          },
+          flags: caller.flags,
+        },
+        facts: {
+          ...(caller.country === null ? {} : { country: caller.country }),
+          categoryIds: project.categoryPath,
+        },
+        client: {},
+        now,
+      });
+      return new Map(units.map((unit) => [unit.subject.id, unit.impressionId]));
+    } catch (error) {
+      this.logger.warn(`no sponsored match: ${errorText(error)}`);
+      return new Map();
+    }
+  }
+
+  /**
+   * TASK-322 · a request delivered to a business that was offered as a
+   * sponsored match is that campaign's click (`SPONSORED_CLICKS`), judged and
+   * charged by the ads module's own rules. Runs after the leads commit and
+   * never fails the send: an undelivered request costs nothing, and a unit
+   * past its click window is a lead its advertiser got for nothing.
+   */
+  private async chargeSponsored(
+    caller: ServiceCaller,
+    projectId: string,
+    delivered: readonly ServiceLeadRow[],
+    now: Date,
+  ): Promise<void> {
+    if (this.clicks === undefined || delivered.length === 0) return;
+    try {
+      const offers = await this.store.sponsoredOffersFor(
+        projectId,
+        delivered.map((lead) => lead.businessId),
+      );
+      for (const lead of delivered) {
+        const impressionId = offers.get(lead.businessId);
+        if (impressionId === undefined) continue;
+        // The unit must be the one served for this very business.
+        // oxlint-disable-next-line no-await-in-loop -- at most `maxBusinessesPerProject` leads.
+        if ((await this.clicks.subjectOf(impressionId)) !== lead.businessId) continue;
+        // oxlint-disable-next-line no-await-in-loop
+        const outcome = await this.clicks.record({ impressionId, userId: caller.userId, now });
+        if (outcome === null || !outcome.charged) continue;
+        // oxlint-disable-next-line no-await-in-loop
+        await this.store.recordSponsoredLead({
+          leadId: lead.id,
+          campaignId: outcome.campaignId,
+          impressionId,
+          costMillis: outcome.costMillis,
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`could not record a sponsored lead: ${errorText(error)}`);
+    }
   }
 
   /**
@@ -399,6 +508,7 @@ export class ProjectService {
       await this.router.route(lead, outcome.row, name, { notify: true, actor });
     }
     await this.announcer.projectChanged(outcome.row, outcome.wasDraft ? 'sent' : 'resent', actor);
+    await this.chargeSponsored(caller, projectId, outcome.delivered, now);
 
     return {
       project: await this.view(outcome.row),
@@ -975,4 +1085,8 @@ function commonCurrency(currencies: readonly (string | null)[]): string | null {
     if (best === null || count > (counts.get(best) ?? 0)) best = currency;
   }
   return best;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

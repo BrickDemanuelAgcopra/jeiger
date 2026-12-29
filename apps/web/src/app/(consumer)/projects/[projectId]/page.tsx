@@ -164,19 +164,24 @@ export default async function ProjectPage({
     ...(from === null ? [] : [{ businessId: from.id, name: from.name }]),
     ...(matches?.items ?? [])
       .filter((match) => match.businessId !== from?.id)
-      .map((match) => ({
-        businessId: match.businessId,
-        name: match.name,
-        suggested: {
-          detail:
-            match.responseRate === null
-              ? t('send.matchNew', { km: match.distanceKm })
-              : t('send.matchMeasured', {
-                  km: match.distanceKm,
-                  percent: Math.round(match.responseRate * 100),
-                }),
-        },
-      })),
+      .map((match) => {
+        const detail =
+          match.responseRate === null
+            ? t('send.matchNew', { km: match.distanceKm })
+            : t('send.matchMeasured', {
+                km: match.distanceKm,
+                percent: Math.round(match.responseRate * 100),
+              });
+        return {
+          businessId: match.businessId,
+          name: match.name,
+          // TASK-322 · a business that paid to be suggested first says so, always.
+          suggested: {
+            detail: match.sponsored ? t('send.matchSponsored', { detail }) : detail,
+            sponsored: match.sponsored,
+          },
+        };
+      }),
   ];
 
   const refused = refusedDeliveriesOf(query['refused']);

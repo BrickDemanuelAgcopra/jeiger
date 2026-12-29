@@ -72,7 +72,7 @@ export interface SendCandidate {
    * with how far it is and how it answers; the business the request started
    * from is ticked. Absent: ticked, as before.
    */
-  readonly suggested?: { readonly detail: string } | undefined;
+  readonly suggested?: { readonly detail: string; readonly sponsored?: boolean } | undefined;
 }
 
 /**
@@ -144,6 +144,7 @@ export function SendPanel({
                   value={candidate.businessId}
                   defaultChecked={candidate.suggested === undefined}
                   data-testid={candidate.suggested === undefined ? 'send-business' : 'send-match'}
+                  data-sponsored={candidate.suggested?.sponsored === true ? 'true' : undefined}
                 />
                 <span>
                   {candidate.name}

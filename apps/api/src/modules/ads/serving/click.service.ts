@@ -41,6 +41,7 @@ import { RetargetingService } from '../audiences/retargeting.service.js';
 import { OfflineConversionService } from '../attribution/offline-conversion.service.js';
 import { AdCountersService, type CampaignClock } from './ad-counters.service.js';
 import type { ImpressionRecord } from './ad-server.service.js';
+import type { SponsoredClickOutcome, SponsoredClicksPort } from './sponsored-units.port.js';
 import { ViewerKeysService } from './viewer-keys.service.js';
 
 export interface ClickRequest {
@@ -65,7 +66,7 @@ export interface AttributionMemo {
 }
 
 @Injectable()
-export class ClickService {
+export class ClickService implements SponsoredClicksPort {
   private readonly logger = new Logger(ClickService.name);
 
   constructor(
@@ -81,6 +82,39 @@ export class ClickService {
 
   /** The destination to open, or `null` for an impression that has expired. */
   async click(request: ClickRequest): Promise<string | null> {
+    return (await this.judge(request))?.destination ?? null;
+  }
+
+  /**
+   * TASK-322 · `SPONSORED_CLICKS.record`: a click that happened on the server
+   * (a quote request delivered to a sponsored business), judged and charged by
+   * exactly the rules a reported click is.
+   */
+  async record(request: ClickRequest): Promise<SponsoredClickOutcome | null> {
+    const judged = await this.judge(request);
+    if (judged === null) return null;
+    return {
+      campaignId: judged.campaignId,
+      subjectId: judged.subjectId,
+      charged: judged.charged,
+      costMillis: judged.costMillis,
+    };
+  }
+
+  /** TASK-322 · what an unexpired impression promotes; nothing is recorded. */
+  async subjectOf(impressionId: string): Promise<string | null> {
+    const raw = await this.counters.client.get(adKeys.impression(impressionId));
+    return raw === null ? null : (parseRecord(raw)?.subject.id ?? null);
+  }
+
+  /** Judge one click, charge it when it is valid, and say what happened. */
+  private async judge(request: ClickRequest): Promise<{
+    readonly destination: string;
+    readonly campaignId: string;
+    readonly subjectId: string;
+    readonly charged: boolean;
+    readonly costMillis: number;
+  } | null> {
     const now = request.now ?? new Date();
     const redis = this.counters.client;
     const raw = await redis.get(adKeys.impression(request.impressionId));
@@ -90,6 +124,11 @@ export class ClickService {
     const rules = await this.config.get('ads.invalid_click_rules');
 
     const clock: CampaignClock = { id: record.campaignId, day: record.day, month: record.month };
+    const said = {
+      destination: record.destination,
+      campaignId: record.campaignId,
+      subjectId: record.subject.id,
+    };
     const viewerKey = await this.viewers.viewerKey(
       request.userId,
       request.ip,
@@ -126,7 +165,7 @@ export class ClickService {
     if (invalid !== null) {
       await this.counters.invalidClick(clock, record.placement);
       this.logger.debug(`invalid click on ${record.campaignId}: ${invalid}`);
-      return record.destination;
+      return { ...said, charged: false, costMillis: 0 };
     }
 
     const cost = await this.clickCost(record, clock);
@@ -140,7 +179,7 @@ export class ClickService {
     if (record.retarget === true && record.owner.type === 'organization') {
       await this.retargeting?.remember(record.owner.id, viewerKey, ['seen', 'clicked'], now);
     }
-    return record.destination;
+    return { ...said, charged: true, costMillis: cost };
   }
 
   /** A CPC click's charge, taken from the budget and clipped to what was left. CPM and promotions cost nothing here. */

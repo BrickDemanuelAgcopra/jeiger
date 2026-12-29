@@ -75,7 +75,7 @@ import { AdCandidateCache } from './serving/ad-candidate.cache.js';
 import { AdCountersService } from './serving/ad-counters.service.js';
 import { AdServer } from './serving/ad-server.service.js';
 import { ClickService } from './serving/click.service.js';
-import { SPONSORED_UNITS } from './serving/sponsored-units.port.js';
+import { SPONSORED_CLICKS, SPONSORED_UNITS } from './serving/sponsored-units.port.js';
 import { AD_UPGRADE_PROMPTS } from './serving/upgrade-prompts.port.js';
 import { AdUpgradePromptService } from './serving/upgrade-prompts.service.js';
 import { SPONSORED_SUBJECTS } from './serving/sponsored-subjects.port.js';
@@ -185,6 +185,8 @@ export class AdsModule {
         SponsoredSubjects,
         { provide: SPONSORED_SUBJECTS, useExisting: SponsoredSubjects },
         ClickService,
+        // TASK-322 · a click that happened on the server: a quote request delivered to a sponsored business.
+        { provide: SPONSORED_CLICKS, useExisting: ClickService },
         NoAdOptimizer,
         { provide: AD_OPTIMIZER, useExisting: NoAdOptimizer },
         // P101c · enterprise ads (ADR-143).
@@ -223,6 +225,7 @@ export class AdsModule {
       // P106e · `EMAIL_ADS` for the senders of email-ad templates, `AdNetworkRegistry` for adapters.
       exports: [
         SPONSORED_UNITS,
+        SPONSORED_CLICKS,
         SPONSORED_SUBJECTS,
         AD_UPGRADE_PROMPTS,
         AudienceRuleRegistry,

@@ -11,7 +11,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { AdTargetingSchema, type AdPlacement, type AdTargeting } from '@jeiger/contracts';
+import {
+  AdTargetingSchema,
+  placementAccepts,
+  type AdPlacement,
+  type AdTargeting,
+} from '@jeiger/contracts';
 
 import { adKeys } from '../../../src/modules/ads/ads.constants.js';
 import type { AdCandidate } from '../../../src/modules/ads/serving/ad-candidate.cache.js';
@@ -650,5 +655,32 @@ describe('targets an advertiser can choose (TASK-316)', () => {
     off.flags.on = false;
     await off.server.unitsFor(request({ viewerPoint: POINT }));
     expect(off.lookups).toEqual({ categories: 0, places: 0 });
+  });
+});
+
+describe('a surface that names what may be promoted (TASK-322)', () => {
+  const listing = (n: number) =>
+    candidate(n, { subject: { type: 'business', id: id(100 + n) }, placements: ['quote_flow'] });
+
+  it('promotes only the subjects it was given, and nothing when it gives none', async () => {
+    const pool = [listing(1), listing(2), listing(3)];
+    const { server } = harness(pool, { placement: 'quote_flow', slots: 5 });
+    const ask = (onlySubjectIds?: string[]) =>
+      server.unitsFor(
+        request({
+          placement: 'quote_flow',
+          ...(onlySubjectIds === undefined ? {} : { onlySubjectIds }),
+        }),
+      );
+
+    expect((await ask([id(102), id(999)])).units.map((unit) => unit.subject.id)).toEqual([id(102)]);
+    expect((await ask([])).units).toEqual([]);
+    // Unnamed, the placement serves whatever it accepts — the rule every other surface keeps.
+    expect((await ask()).units).toHaveLength(3);
+  });
+
+  it('draws only businesses in a quote request, as the placement is sold', () => {
+    expect(placementAccepts('quote_flow', 'business')).toBe(true);
+    expect(placementAccepts('quote_flow', 'product')).toBe(false);
   });
 });

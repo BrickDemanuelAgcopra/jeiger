@@ -60,6 +60,13 @@ export interface SponsoredUnitsRequest {
    */
   readonly pageSubjectId?: string | undefined;
   /**
+   * TASK-322 · the only subjects a unit may promote here. A surface that draws
+   * sponsored entries among things it has already judged (the businesses a
+   * quote request may go to) names them, so nothing it would not have offered
+   * is ever promoted into the list. Absent: any subject the placement accepts.
+   */
+  readonly onlySubjectIds?: readonly string[] | undefined;
+  /**
    * TASK-316 · where the edge says the viewer is, for a surface that has no
    * place of its own to state (the home feed). The server turns it into a
    * place and its ancestors only when a campaign that could serve is aimed at
@@ -139,4 +146,33 @@ export function cardTrackingOf(unit: ServedAdUnit): AdTracking {
         }
       : {}),
   };
+}
+
+/**
+ * `SPONSORED_CLICKS` (TASK-322) — record the click of a served unit on behalf
+ * of a surface whose "click" is something that happened on the server: a quote
+ * request delivered to a sponsored business. Judged by the same rules as a
+ * click a browser reports (`ClickService`), and charged or not by them.
+ */
+export const SPONSORED_CLICKS = Symbol.for('jeiger:ads:sponsored-clicks');
+
+export interface SponsoredClickOutcome {
+  readonly campaignId: string;
+  /** What the unit promoted — the caller checks it is what it delivered to. */
+  readonly subjectId: string;
+  /** Whether the click was valid; an invalid one is counted and never charged. */
+  readonly charged: boolean;
+  /** Milli-minor units taken from the campaign's budget; 0 for an invalid or unpriced click. */
+  readonly costMillis: number;
+}
+
+export interface SponsoredClicksPort {
+  /** `null` for an impression past its click window: nothing to judge, nothing to bill. */
+  record(request: {
+    readonly impressionId: string;
+    readonly userId?: string | undefined;
+    readonly now?: Date | undefined;
+  }): Promise<SponsoredClickOutcome | null>;
+  /** What an impression promotes, without recording anything; `null` when it has expired. */
+  subjectOf(impressionId: string): Promise<string | null>;
 }

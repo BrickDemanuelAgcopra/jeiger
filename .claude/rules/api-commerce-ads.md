@@ -501,3 +501,14 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   is** (a listing's categories), the page sends only its id and the server reads the rest through the port it
   already injects; a category a client states is never the rule. Facts about a candidate's subject that the rule
   needs are read **once per cache build**, not per serve.
+- **A sponsored place among things another module has already judged, charged for an act on the server
+  (`modules/services` × `modules/ads`, TASK-322).** When a surface draws sponsored entries inside a list it
+  decides itself (the businesses a quote request may go to), it hands the ad server that list
+  (`onlySubjectIds`) so nothing it would not have offered is ever promoted, and labels what comes back. When
+  the billable event is **not a browser click** but something the server does later (a lead delivered),
+  remember the served unit on the server beside the thing it was shown for (`service_sponsored_offers`), and
+  at the act ask `SPONSORED_CLICKS.record` — the same judge a reported click goes through — after checking the
+  unit is still the one served for that subject. Never take the unit's id back from the client. Record the
+  charge where the later credit is decided from (`service_sponsored_leads`), run it after the commit, and let
+  no failure of it fail the act. A second new placement in one release means the first one's migration must
+  leave it out of its "before" list by name, because both read the live catalogue.

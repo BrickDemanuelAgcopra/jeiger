@@ -29,9 +29,14 @@ const list = (values: readonly string[]): string => values.map((value) => `'${va
 
 const ADDED = 'business_page';
 
-/** The five placements of the release before. */
+/**
+ * The five placements of the release before. Later placements are left out by
+ * name: the catalogue this reads is the live one, and a placement added since
+ * (`quote_flow`, TASK-322) was not there before this migration either.
+ */
+const ADDED_SINCE: ReadonlySet<string> = new Set(['quote_flow']);
 const PRE_314_AD_PLACEMENTS: readonly string[] = AD_PLACEMENTS.filter(
-  (placement) => placement !== ADDED,
+  (placement) => placement !== ADDED && !ADDED_SINCE.has(placement),
 );
 
 export class BusinessPageAdPlacement1789018800000 implements MigrationInterface {

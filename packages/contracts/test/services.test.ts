@@ -37,6 +37,7 @@ import {
   roundServiceCoordinates,
   suggestCategoriesByText,
   validateServiceAnswers,
+  withSponsoredFirst,
   type ComparableQuote,
   type ServiceQuestion,
   type ServiceTargetVerdict,
@@ -837,11 +838,53 @@ describe('matching businesses — the order they are offered in (TASK-321)', () 
       distanceKm: 1.2,
       responseRate: null,
       medianResponseMinutes: null,
+      sponsored: false,
     };
     expect(ServiceMatchListSchema.parse({ items: [item], remaining: 9 }).items).toHaveLength(1);
     expect(
       ServiceMatchListSchema.safeParse({ items: [{ ...item, latitude: 51.5 }], remaining: 9 })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('sponsored matches first (TASK-322)', () => {
+  const ranked = ['a', 'b', 'c', 'd'].map((businessId) => ({ businessId }));
+
+  it('moves the promoted to the front in the ad server’s order and labels every entry', () => {
+    expect(withSponsoredFirst(ranked, ['c', 'a'], 10)).toEqual([
+      { businessId: 'c', sponsored: true },
+      { businessId: 'a', sponsored: true },
+      { businessId: 'b', sponsored: false },
+      { businessId: 'd', sponsored: false },
+    ]);
+  });
+
+  it('never promotes a business that was not a match, never lists one twice, and keeps to the limit', () => {
+    expect(withSponsoredFirst(ranked, ['zz', 'b', 'b'], 2)).toEqual([
+      { businessId: 'b', sponsored: true },
+      { businessId: 'a', sponsored: false },
+    ]);
+    expect(withSponsoredFirst(ranked, ['a'], 0)).toEqual([]);
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.string({ minLength: 1, maxLength: 3 }), { maxLength: 10 }),
+        fc.array(fc.string({ minLength: 1, maxLength: 3 }), { maxLength: 10 }),
+        fc.integer({ min: 0, max: 12 }),
+        (ids, promoted, limit) => {
+          const out = withSponsoredFirst(
+            ids.map((businessId) => ({ businessId })),
+            promoted,
+            limit,
+          );
+          expect(out.length).toBe(Math.min(limit, ids.length));
+          expect(new Set(out.map((entry) => entry.businessId)).size).toBe(out.length);
+          expect(out.every((entry) => ids.includes(entry.businessId))).toBe(true);
+          expect(
+            out.every((entry) => entry.sponsored === promoted.includes(entry.businessId)),
+          ).toBe(true);
+        },
+      ),
+    );
   });
 });

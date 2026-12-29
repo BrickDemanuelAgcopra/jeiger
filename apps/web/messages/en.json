@@ -5581,6 +5581,7 @@
         "noBusiness": "To send it to a particular business, open its page and choose Request a quote.",
         "matchNew": "{km} km away · new to requests here",
         "matchMeasured": "{km} km away · answers {percent}% of requests",
+        "matchSponsored": "Sponsored · {detail}",
         "businesses": "Send to",
         "nearby": "Let businesses nearby find it",
         "nearbyHint": "Matching businesses in your area can ask to quote.",

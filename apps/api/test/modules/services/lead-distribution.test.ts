@@ -363,6 +363,7 @@ describe('matching businesses for a project (TASK-321)', () => {
         distanceKm: 1.2,
         responseRate: null,
         medianResponseMinutes: null,
+        sponsored: false,
       },
       expect.objectContaining({ businessId: far.businessId, distanceKm: 13 }),
     ]);
@@ -413,5 +414,123 @@ describe('matching businesses for a project (TASK-321)', () => {
 
     await h.projects.cancel(h.caller, project.id);
     expect(await h.projects.matches(h.caller, project.id)).toEqual({ items: [], remaining: 0 });
+  });
+});
+
+describe('a sponsored place among the matches (TASK-322)', () => {
+  const CAMPAIGN = '99999999-9999-4999-8999-999999999999';
+
+  it('draws a promoted match first and labelled, and never promotes a business that is not a match', async () => {
+    const h = servicesHarness();
+    const [nearest, promoted] = [h.business(), h.business()];
+    const stranger = uuid();
+    h.providers.nearby = [near(nearest.businessId, 1), near(promoted.businessId, 9)];
+    h.sponsoredAds.promoting.set(promoted.businessId, {
+      campaignId: CAMPAIGN,
+      costMillis: 1_500_000,
+      valid: true,
+    });
+    // A campaign for a business nobody would have suggested is not asked about at all.
+    h.sponsoredAds.promoting.set(stranger, { campaignId: CAMPAIGN, costMillis: 1, valid: true });
+
+    const project = await h.draft();
+    const matches = await h.projects.matches(h.caller, project.id);
+    expect(matches.items.map((item) => [item.businessId, item.sponsored])).toEqual([
+      [promoted.businessId, true],
+      [nearest.businessId, false],
+    ]);
+    expect(h.sponsoredAds.served.at(-1)).toEqual({
+      placement: 'quote_flow',
+      onlySubjectIds: [nearest.businessId, promoted.businessId],
+    });
+    // Being shown costs nothing.
+    expect(h.sponsoredAds.clicks).toEqual([]);
+  });
+
+  it('charges the click when the request is delivered to the promoted business, and only then', async () => {
+    const h = servicesHarness();
+    const [organic, promoted] = [h.business(), h.business()];
+    h.providers.nearby = [near(organic.businessId, 1), near(promoted.businessId, 2)];
+    h.sponsoredAds.promoting.set(promoted.businessId, {
+      campaignId: CAMPAIGN,
+      costMillis: 1_500_000,
+      valid: true,
+    });
+    const project = await h.draft();
+    await h.projects.matches(h.caller, project.id);
+
+    // Sent to the organic match alone: the promoted business was shown and not chosen.
+    await h.projects.send(h.caller, project.id, { businessIds: [organic.businessId] });
+    expect(h.sponsoredAds.clicks).toEqual([]);
+    expect(h.store.sponsoredLeads).toEqual([]);
+
+    // Sent to the promoted one: one click by the consumer, one sponsored lead at its price.
+    await h.projects.send(h.caller, project.id, { businessIds: [promoted.businessId] });
+    expect(h.sponsoredAds.clicks).toEqual([
+      expect.objectContaining({
+        impressionId: `imp-${promoted.businessId}`,
+        userId: h.consumerId,
+      }),
+    ]);
+    const lead = [...h.store.leads.values()].find((row) => row.businessId === promoted.businessId);
+    expect(h.store.sponsoredLeads).toEqual([
+      {
+        leadId: lead?.id,
+        campaignId: CAMPAIGN,
+        impressionId: `imp-${promoted.businessId}`,
+        costMillis: 1_500_000,
+      },
+    ]);
+  });
+
+  it('charges nothing for a request that was refused, an invalid click or a unit past its window', async () => {
+    const h = servicesHarness();
+    const [refused, invalid, late] = [h.business(), h.business(), h.business()];
+    h.providers.nearby = [refused, invalid, late].map((fact, index) =>
+      near(fact.businessId, index + 1),
+    );
+    for (const fact of [refused, invalid, late]) {
+      h.sponsoredAds.promoting.set(fact.businessId, {
+        campaignId: CAMPAIGN,
+        costMillis: 900_000,
+        valid: fact !== invalid,
+      });
+    }
+    const project = await h.draft();
+    await h.projects.matches(h.caller, project.id);
+    // Between being offered and the send: one stops taking leads, one unit expires.
+    h.store.settings.get(refused.businessId)!.acceptingLeads = false;
+    h.sponsoredAds.expired.add(`imp-${late.businessId}`);
+
+    const result = await h.projects.send(h.caller, project.id, {
+      businessIds: [refused.businessId, invalid.businessId, late.businessId],
+    });
+    expect(result.delivered).toEqual([invalid.businessId, late.businessId]);
+    // Both leads were delivered; neither is a sponsored lead, and the refused one was never clicked.
+    expect(h.store.sponsoredLeads).toEqual([]);
+    expect(h.sponsoredAds.clicks.map((click) => click.impressionId)).toEqual([
+      `imp-${invalid.businessId}`,
+    ]);
+  });
+
+  it('delivers the leads even when the ads module fails', async () => {
+    const h = servicesHarness();
+    const business = h.business();
+    h.providers.nearby = [near(business.businessId, 1)];
+    h.sponsoredAds.promoting.set(business.businessId, {
+      campaignId: CAMPAIGN,
+      costMillis: 1,
+      valid: true,
+    });
+    const project = await h.draft();
+    await h.projects.matches(h.caller, project.id);
+    h.sponsoredAds.record = async () => {
+      throw new Error('redis is down');
+    };
+    const result = await h.projects.send(h.caller, project.id, {
+      businessIds: [business.businessId],
+    });
+    expect(result.delivered).toEqual([business.businessId]);
+    expect(h.store.sponsoredLeads).toEqual([]);
   });
 });

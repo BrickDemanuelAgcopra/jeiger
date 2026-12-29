@@ -109,6 +109,47 @@ export function servicesHarness(options: HarnessOptions = {}) {
       summaryJobs.push({ name, data });
     },
   } as never);
+  /**
+   * TASK-322 · the ads module as `ProjectService` sees it: which businesses a
+   * campaign promotes (served only among the ones it is asked about), and the
+   * clicks recorded for a delivery. Empty, it promotes nobody.
+   */
+  const sponsoredAds = {
+    promoting: new Map<string, { campaignId: string; costMillis: number; valid: boolean }>(),
+    served: [] as { onlySubjectIds: readonly string[]; placement: string }[],
+    clicks: [] as { impressionId: string; userId?: string }[],
+    expired: new Set<string>(),
+    async unitsFor(request: { onlySubjectIds?: readonly string[]; placement: string }) {
+      sponsoredAds.served.push({
+        onlySubjectIds: request.onlySubjectIds ?? [],
+        placement: request.placement,
+      });
+      return {
+        units: (request.onlySubjectIds ?? [])
+          .filter((id) => sponsoredAds.promoting.has(id))
+          .map((id) => ({ impressionId: `imp-${id}`, subject: { type: 'business', id } })),
+        adFree: false,
+        upgradePrompt: null,
+      };
+    },
+    async subjectOf(impressionId: string) {
+      return sponsoredAds.expired.has(impressionId) ? null : impressionId.slice('imp-'.length);
+    },
+    async record(request: { impressionId: string; userId?: string }) {
+      sponsoredAds.clicks.push(request);
+      if (sponsoredAds.expired.has(request.impressionId)) return null;
+      const subjectId = request.impressionId.slice('imp-'.length);
+      const terms = sponsoredAds.promoting.get(subjectId);
+      if (terms === undefined) return null;
+      return {
+        campaignId: terms.campaignId,
+        subjectId,
+        charged: terms.valid,
+        costMillis: terms.valid ? terms.costMillis : 0,
+      };
+    },
+  };
+
   const projects = new ProjectService(
     store as never,
     questionnaires,
@@ -119,6 +160,8 @@ export function servicesHarness(options: HarnessOptions = {}) {
     flags as never,
     modes as never,
     media as never,
+    sponsoredAds as never,
+    sponsoredAds as never,
   );
   const leads = new LeadService(
     store as never,
@@ -166,6 +209,7 @@ export function servicesHarness(options: HarnessOptions = {}) {
   }
 
   return {
+    sponsoredAds,
     store,
     providers,
     resolver,

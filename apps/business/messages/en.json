@@ -3095,7 +3095,8 @@
       "event_page": "Event pages",
       "group_page": "Group pages",
       "product_feed": "Product feed",
-      "business_page": "Related businesses’ pages"
+      "business_page": "Related businesses’ pages",
+      "quote_flow": "Suggested for quote requests"
     },
     "bidModels": {
       "cpc": "Clicks (CPC)",

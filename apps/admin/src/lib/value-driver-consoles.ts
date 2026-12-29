@@ -93,6 +93,7 @@ export const AD_PLACEMENT_LABELS: Readonly<Record<AdPlacement | 'unknown', strin
   group_page: 'Group page',
   product_feed: 'Product feed',
   business_page: 'Other listings’ pages',
+  quote_flow: 'Suggested for a quote request',
   unknown: 'No longer catalogued',
 };
 

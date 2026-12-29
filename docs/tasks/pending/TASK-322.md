@@ -3,5 +3,6 @@
   - A sponsored business is labelled in the suggestions.
   - No lead, no charge; one lead, one click, however often the request is retried.
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
+- **Decided while building:** the offer is remembered on the server, so the send takes nothing about sponsorship from the client; the click is recorded after the leads commit (the budget counters are Redis), and never fails a send.
 
 Part: Part K

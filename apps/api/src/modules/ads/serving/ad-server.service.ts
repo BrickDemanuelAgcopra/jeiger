@@ -232,6 +232,8 @@ export class AdServer implements SponsoredUnitsPort {
       excluded.add(request.pageSubjectId);
     }
     const page = { id: request.pageSubjectId, lineage: pageLineage };
+    const only = request.onlySubjectIds === undefined ? null : new Set(request.onlySubjectIds);
+    if (only !== null && only.size === 0) return NONE;
     // P101c · `enterprise_ads` off: no contract unit, and no Enhanced Profile either.
     const enterpriseOn = await this.flags.isOn('enterprise_ads', request.viewer.flags);
     const pageOwner = enterpriseOn ? await this.enhancedOwnerOf(request, now) : null;
@@ -247,6 +249,8 @@ export class AdServer implements SponsoredUnitsPort {
         candidate.placements.includes(request.placement) &&
         placementAccepts(request.placement, candidate.subject.type) &&
         !excluded.has(candidate.subject.id) &&
+        // TASK-322 · a surface that names what may be promoted gets nothing else.
+        (only === null || only.has(candidate.subject.id)) &&
         // TASK-314 · on a listing's page: never that listing's own campaign, and only a related one.
         (page.lineage === null ||
           (!(candidate.owner.type === 'business' && candidate.owner.id === page.id) &&

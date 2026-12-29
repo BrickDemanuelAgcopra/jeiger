@@ -3095,7 +3095,8 @@
       "event_page": "Páginas de eventos",
       "group_page": "Páginas de grupos",
       "product_feed": "Productos",
-      "business_page": "Páginas de negocios relacionados"
+      "business_page": "Páginas de negocios relacionados",
+      "quote_flow": "Sugerido en solicitudes de presupuesto"
     },
     "bidModels": {
       "cpc": "Clics (CPC)",

@@ -79,6 +79,11 @@ import { isTimeZone, isoToZonedLocal, zonedLocalToIso } from './zoned-time.js';
  * own page: a sponsored listing in the same or a related category, never the
  * page's own business (`relatedByCategory`, decided by the server). It revises
  * q503, which kept competitors off a listing's page.
+ *
+ * **`quote_flow` (TASK-322 · `SVC-2`, PRD §12 q1516)** is a sponsored place
+ * among the businesses suggested for a quote request. Only a business that
+ * could take the request anyway is drawn there, and its click is recorded
+ * when the request is delivered to it — never when it is merely shown.
  */
 export const AD_PLACEMENTS = [
   'home_masonry',
@@ -87,6 +92,7 @@ export const AD_PLACEMENTS = [
   'group_page',
   'product_feed',
   'business_page',
+  'quote_flow',
 ] as const;
 export const AdPlacementSchema = z.enum(AD_PLACEMENTS);
 export type AdPlacement = z.infer<typeof AdPlacementSchema>;
@@ -121,6 +127,8 @@ export const PLACEMENT_SUBJECTS: Readonly<Record<AdPlacement, readonly AdSubject
   product_feed: ['product'],
   // A listing's page advertises listings: a competitor, which is what the place is sold as.
   business_page: ['business'],
+  // A quote request goes to a business.
+  quote_flow: ['business'],
 };
 
 /**
@@ -128,7 +136,7 @@ export const PLACEMENT_SUBJECTS: Readonly<Record<AdPlacement, readonly AdSubject
  * row written before one existed has no entry for it, and reads as closed
  * there rather than failing the whole row (and with it every placement).
  */
-export const AD_PLACEMENTS_ADDED_LATER: readonly AdPlacement[] = ['business_page'];
+export const AD_PLACEMENTS_ADDED_LATER: readonly AdPlacement[] = ['business_page', 'quote_flow'];
 
 /**
  * TASK-314 · is an advertised listing related to the page it would be shown

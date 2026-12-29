@@ -65,7 +65,7 @@ function harness(served: ImpressionRecord | null = record(), grants: { scopeId: 
   const spent = () => redis.number(adKeys.spendDay(CAMPAIGN, DAY));
   const stat = (field: 'clk' | 'inv' | 'spend') =>
     redis.number(adKeys.stat(field, CAMPAIGN, DAY, 'search'));
-  return { redis, click, spent, stat };
+  return { redis, click, spent, stat, service };
 }
 
 describe('a valid click', () => {
@@ -173,5 +173,46 @@ describe('invalid clicks — counted, never charged', () => {
     const { click, spent } = harness(null);
     expect(await click()).toBeNull();
     expect(spent()).toBe(0);
+  });
+});
+
+describe('a click recorded on the server (TASK-322 · `SPONSORED_CLICKS`)', () => {
+  const at = new Date(SERVED.getTime() + 5000);
+
+  it('charges it by the same rules and says what it cost and what it promoted', async () => {
+    const { service, spent, stat } = harness();
+    expect(await service.record({ impressionId: IMPRESSION, userId: VIEWER, now: at })).toEqual({
+      campaignId: CAMPAIGN,
+      subjectId: PRODUCT,
+      charged: true,
+      costMillis: 40_000,
+    });
+    expect(spent()).toBe(40_000);
+    expect(stat('clk')).toBe(1);
+  });
+
+  it('counts an invalid one and charges nothing for it', async () => {
+    const { service, spent, stat } = harness();
+    await service.record({ impressionId: IMPRESSION, userId: VIEWER, now: at });
+    // The same unit again: a duplicate, however it arrives.
+    expect(await service.record({ impressionId: IMPRESSION, userId: VIEWER, now: at })).toEqual({
+      campaignId: CAMPAIGN,
+      subjectId: PRODUCT,
+      charged: false,
+      costMillis: 0,
+    });
+    expect(spent()).toBe(40_000);
+    expect(stat('inv')).toBe(1);
+  });
+
+  it('answers nothing for a unit past its window, and reads a subject without recording', async () => {
+    const gone = harness(null);
+    expect(await gone.service.record({ impressionId: IMPRESSION, userId: VIEWER })).toBeNull();
+    expect(await gone.service.subjectOf(IMPRESSION)).toBeNull();
+
+    const live = harness();
+    expect(await live.service.subjectOf(IMPRESSION)).toBe(PRODUCT);
+    expect(live.stat('clk')).toBe(0);
+    expect(live.spent()).toBe(0);
   });
 });

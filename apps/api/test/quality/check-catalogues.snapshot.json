@@ -25,7 +25,8 @@
     "event_page",
     "group_page",
     "product_feed",
-    "business_page"
+    "business_page",
+    "quote_flow"
   ],
   "AD_PROMOTION_KINDS": ["event_boost", "featured_masonry"],
   "AD_REVIEW_REASONS": [

@@ -1708,9 +1708,18 @@ Each task below extends this section with what it built; the rules here are the 
   (`maxBusinessesPerProject` less its direct leads). A match carries its distance, never a coordinate, and is a
   suggestion — `send` asks every verdict again under its lock. On the web the send panel draws each as an
   unticked box beside the business the request started from; the phone's panel is TASK-321b.
-- **Sponsored quote requests (`SVC-2`).** A `quote_flow` placement fills at most the configured number of
-  suggested businesses. The click is written when the lead row is, in one transaction, so an undelivered request
-  costs nothing.
+- **Sponsored quote requests (`SVC-2`; built by TASK-322).** `quote_flow` joins `AD_PLACEMENTS` (listings only,
+  closed until its `ads.inventory` entry opens it). `ProjectService.matches` asks `SPONSORED_UNITS` with
+  `onlySubjectIds` — the matches it has already judged — so a campaign can only promote a business that would
+  have been suggested anyway; promoted matches are drawn first, in the ad server's order, labelled `sponsored`
+  (`withSponsoredFirst`), and each served unit is remembered on the server in `service_sponsored_offers`.
+  **Being shown costs nothing.** When `send` has delivered a lead to such a business, after the leads commit,
+  `SPONSORED_CLICKS.record` judges and charges the click by `ClickService`'s own rules, provided the unit is
+  still the one served for that business; a valid click is written to `service_sponsored_leads` with the
+  campaign and what it cost. A refused delivery, an invalid click, a unit past its click window or an ads
+  outage charges nothing and never fails the send. The client sends nothing about sponsorship, so nothing it
+  sends can be forged. (The plan said "in one transaction": the budget counters are Redis, so it is after
+  the commit instead, which keeps the rule that an undelivered request costs nothing.)
 - **Per-listing subscriptions (`PLAN-4`).** `business_id` on a subscription is nullable: null keeps today's
   meaning (the account, every listing). The matrix merges the listing's own rows with the owner's account rows.
 - **Verified licence (`PAGE-2`).** A daily job on the `business` queue clears a badge only when no later approval

@@ -523,6 +523,62 @@ export class ServicesStore {
     return id === undefined ? null : manager.getRepository(ServiceLeadRow).findOneByOrFail({ id });
   }
 
+  /*
+   * ------------------------------------------------- sponsored offers (TASK-322)
+   * Read and written by name: two small tables with no row to load and save.
+   */
+
+  /**
+   * The sponsored businesses a project's matches just showed, each with its
+   * served unit. A business offered again replaces its earlier unit — the
+   * newest is the one still inside its click window.
+   */
+  async rememberSponsoredOffers(
+    projectId: string,
+    offers: readonly { readonly businessId: string; readonly impressionId: string }[],
+  ): Promise<void> {
+    if (offers.length === 0) return;
+    await this.manager().query(
+      `INSERT INTO service_sponsored_offers (project_id, business_id, impression_id)
+       SELECT $1, u.business_id, u.impression_id
+         FROM unnest($2::uuid[], $3::text[]) AS u(business_id, impression_id)
+       ON CONFLICT (project_id, business_id)
+       DO UPDATE SET impression_id = EXCLUDED.impression_id, offered_at = now()`,
+      [
+        projectId,
+        offers.map((offer) => offer.businessId),
+        offers.map((offer) => offer.impressionId),
+      ],
+    );
+  }
+
+  async sponsoredOffersFor(
+    projectId: string,
+    businessIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (businessIds.length === 0) return new Map();
+    const rows = await this.manager().query<{ business_id: string; impression_id: string }[]>(
+      `SELECT business_id, impression_id FROM service_sponsored_offers
+        WHERE project_id = $1 AND business_id = ANY($2::uuid[])`,
+      [projectId, [...businessIds]],
+    );
+    return new Map(rows.map((row) => [row.business_id, row.impression_id]));
+  }
+
+  /** Once per lead: a second delivery of the same event writes nothing. */
+  async recordSponsoredLead(input: {
+    readonly leadId: string;
+    readonly campaignId: string;
+    readonly impressionId: string;
+    readonly costMillis: number;
+  }): Promise<void> {
+    await this.manager().query(
+      `INSERT INTO service_sponsored_leads (lead_id, campaign_id, impression_id, cost_millis)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (lead_id) DO NOTHING`,
+      [input.leadId, input.campaignId, input.impressionId, String(input.costMillis)],
+    );
+  }
+
   async findLead(id: string, manager?: EntityManager): Promise<ServiceLeadRow | null> {
     return this.manager(manager).getRepository(ServiceLeadRow).findOneBy({ id });
   }
