@@ -67,3 +67,57 @@ export async function retryGiftPayoutAction(
 ): Promise<ActionResult<{ id: string }>> {
   return decide(form, 'permission.finance.manage', 'payout', 'The payout could not be retried.');
 }
+
+/**
+ * TASK-338 · approve a merchant voucher offer for sale, or reject it with the
+ * reason (`permission.finance.manage`; audited by the API). Each answer is its
+ * own action, so an Approve button cannot be re-pointed at a rejection.
+ */
+async function decideVoucherOffer(
+  form: FormData,
+  approve: boolean,
+): Promise<ActionResult<{ id: string }>> {
+  const guard = await authorise(form, 'permission.finance.manage');
+  if (!guard.ok) return guard;
+
+  const offerId = IdSchema.safeParse(form.get('offerId'));
+  if (!offerId.success) return failure('That offer could not be identified.');
+  const note = String(form.get('note') ?? '').trim();
+  if (!approve && note.length === 0) {
+    return failure('Say why, so the business can fix it.', {
+      code: 'validation_failed',
+      fieldErrors: [{ path: 'note', code: 'required', message: 'Required.' }],
+    });
+  }
+
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/admin/voucher-offers/${encodeURIComponent(offerId.data)}/decision`,
+      body: { approve, ...(note.length === 0 ? {} : { note }) },
+      accessToken: guard.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return failure(error.envelope.message, { code: error.code });
+    }
+    return failure('That decision could not be recorded.');
+  }
+  revalidatePath(GIFTS_PATH);
+  return success({ id: offerId.data });
+}
+
+export async function approveVoucherOfferAction(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  return decideVoucherOffer(form, true);
+}
+
+export async function rejectVoucherOfferAction(
+  _previous: ActionResult<{ id: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  return decideVoucherOffer(form, false);
+}

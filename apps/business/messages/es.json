@@ -1811,6 +1811,50 @@
       "redeem": "Canjear código",
       "attributed": "Contado: se ha acreditado el anuncio que trajo a este cliente.",
       "duplicate": "Ya contado: la visita de este cliente por el anuncio ya se había acreditado."
+    },
+    "vouchers": {
+      "title": "Vales que vendes",
+      "hint": "Ofertas y certificados de regalo de este negocio. La plataforma revisa una oferta antes de que nadie pueda comprarla, y se vende exactamente como se revisó.",
+      "closed": "Los vales aún no están disponibles.",
+      "none": "Aún no tienes ofertas.",
+      "new": "Nueva oferta",
+      "saveDraft": "Guardar como borrador",
+      "saved": "Guardada como borrador. Envíala cuando esté lista.",
+      "kind": {
+        "deal": "Oferta",
+        "gift_certificate": "Certificado de regalo"
+      },
+      "status": {
+        "draft": "Borrador",
+        "in_review": "En revisión",
+        "approved": "En venta",
+        "rejected": "Rechazada",
+        "paused": "En pausa",
+        "ended": "Finalizada"
+      },
+      "move": {
+        "submit": "Enviar a revisión",
+        "withdraw": "Volver a borrador",
+        "pause": "Pausar",
+        "resume": "Volver a poner en venta",
+        "end": "Finalizar"
+      },
+      "dealTerms": "El comprador paga {paid} por {face} de valor; el extra termina el {ends}.",
+      "certificateTerms": "El comprador paga {paid} y vale lo mismo.",
+      "sold": "{sold} vendidos.",
+      "soldOf": "{sold} de {cap} vendidos.",
+      "rejectedBecause": "Rechazada: {note}",
+      "fields": {
+        "kind": "Qué es",
+        "title": "Título",
+        "paid": "El comprador paga",
+        "face": "Vale — solo ofertas",
+        "promoEnds": "El valor extra termina — solo ofertas",
+        "quantityCap": "Máximo a vender (vacío para sin límite)",
+        "finePrint": "Letra pequeña",
+        "currency": "Moneda (tres letras)"
+      },
+      "limits": "Un descuento puede ser como máximo del {discount}%, y el valor extra de una oferta debe durar entre {minDays} y {maxDays} días. Lo que pagó el comprador nunca caduca."
     }
   },
   "money": {

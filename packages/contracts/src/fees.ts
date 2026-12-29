@@ -131,6 +131,12 @@ export const FEE_STREAMS = [
    * owner's: it ships with no row, and with no row no fee can be charged.
    */
   'reservation_fee',
+  /**
+   * `PAY-4` · TASK-338. The platform's share of a merchant voucher (a deal or a
+   * gift certificate), fixed at purchase and taken as paid value is redeemed. The
+   * rate is the owner's: with no row, no voucher can be sold.
+   */
+  'voucher_fee',
   /** `MON-2` "transaction commissions (venue bookings…)"; `EVT-4`. P44. */
   'commission_venue_booking',
   /** `MON-2` "transaction commissions (… gifts …)"; `HOME-5`. P76. */

@@ -30,10 +30,11 @@ import {
 
 import { CsrfField } from '@/components/csrf-field';
 import { RefundGiftButton, RetryPayoutButton } from '@/components/money/gift-controls';
+import { VoucherOfferDecision } from '@/components/money/voucher-offer-decision';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
 import { can } from '@/lib/operator';
-import { adminGifts } from '@/lib/server/gifts';
+import { adminGifts, voucherOffersInReview } from '@/lib/server/gifts';
 import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'Gifts' };
@@ -53,9 +54,11 @@ export default async function GiftsPage({
 }): Promise<React.JSX.Element> {
   const query = await searchParams;
   const status = GiftStatusSchema.safeParse(query['status']);
-  const [session, gifts] = await Promise.all([
+  const [session, gifts, offers] = await Promise.all([
     currentSession(),
     adminGifts(status.success ? { status: status.data } : {}),
+    // TASK-338 · merchant vouchers are sold on the gift plumbing; their review queue lives here.
+    voucherOffersInReview(),
   ]);
   const canRefund = session !== undefined && can(session, 'permission.refund.issue');
   const canRetry = session !== undefined && can(session, 'permission.finance.manage');
@@ -153,6 +156,55 @@ export default async function GiftsPage({
       ) : (
         <ReadNotice reason={gifts.reason} />
       )}
+
+      <Panel
+        title="Voucher offers in review"
+        description="Deals and gift certificates a business wants to sell. Nothing can be bought until an offer is approved, and an approved offer is sold exactly as reviewed."
+      >
+        {offers.ok ? (
+          <DataTable
+            caption="Voucher offers waiting for review, oldest first: what it is, what the buyer pays and what it is worth, when a deal’s promotional value ends, its fine print, and the decision."
+            empty="No offer is waiting for review."
+            columns={[
+              { key: 'offer', header: 'Offer' },
+              { key: 'kind', header: 'Kind' },
+              { key: 'paid', header: 'Buyer pays', numeric: true },
+              { key: 'face', header: 'Worth', numeric: true },
+              { key: 'ends', header: 'Promotion ends' },
+              { key: 'finePrint', header: 'Fine print' },
+              { key: 'decision', header: 'Decision' },
+            ]}
+            rows={offers.data.map((offer) => ({
+              key: offer.id,
+              cells: {
+                offer: offer.title,
+                kind: offer.kind === 'deal' ? 'Deal' : 'Gift certificate',
+                paid: formatMoney(offer.paidMinor, offer.currency),
+                face: formatMoney(offer.faceMinor, offer.currency),
+                ends: offer.promoEndsAt === null ? '—' : offer.promoEndsAt.slice(0, 10),
+                finePrint: offer.finePrint.length === 0 ? '—' : offer.finePrint,
+                decision: canRetry ? (
+                  <VoucherOfferDecision
+                    offerId={offer.id}
+                    title={offer.title}
+                    csrfField={<CsrfField />}
+                  />
+                ) : (
+                  '—'
+                ),
+              },
+            }))}
+          />
+        ) : (
+          <ReadNotice reason={offers.reason} />
+        )}
+        <p className="mt-3 text-sm text-foreground-muted">
+          The limits on what may be offered are the config row{' '}
+          <span className="font-mono">voucher.rules</span>; the platform’s share is the{' '}
+          <span className="font-mono">voucher_fee</span> fee-schedule stream. With either unset,
+          vouchers are closed.
+        </p>
+      </Panel>
 
       <Panel title="Rules" description="Edited in Central Settings, not here.">
         <p className="text-sm text-foreground-muted">

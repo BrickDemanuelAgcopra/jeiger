@@ -71,6 +71,7 @@ import { GifProviderSchema, GifRatingSchema } from './messaging.js';
 import { CountryCodeSchema, CurrencyCodeSchema, IdSchema } from './primitives.js';
 import { QaLimitsSchema, QaRagGroundingSchema } from './qa.js';
 import { InboxAutomationRulesSchema } from './inbox-automation.js';
+import { VoucherRulesSchema } from './vouchers.js';
 import { ReservationFeeRulesSchema } from './reservation-fees.js';
 import {
   DEFAULT_RESERVATION_BOOKING_RULES,
@@ -4787,6 +4788,16 @@ const restaurantKeys = [
       'Feature map §22 ("reminders"), §32; PRD RST-1 — ADR-089 working default (PRD §12 q533)',
     description:
       'Minutes before a reservation its guest is reminded; one reminder per offset. Empty sends none.',
+  }),
+  define({
+    key: 'voucher.rules',
+    schema: VoucherRulesSchema,
+    // No default: the limits on what a merchant may sell are the owner's, and
+    // until they are set no offer can be written and no voucher sold.
+    scope: 'region',
+    source: 'PRD PAY-4; §12 q1517; TASK-338',
+    description:
+      'The limits on merchant vouchers (deals and gift certificates): the most one may be worth, the largest discount, and how soon and how late a deal’s promotional value may end. Unset, vouchers are closed.',
   }),
   define({
     key: 'inbox.reply_draft_prompt_key',

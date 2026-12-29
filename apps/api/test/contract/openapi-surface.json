@@ -9615,6 +9615,61 @@
       }
     }
   },
+  "/api/v1/admin/voucher-offers": {
+    "get": {
+      "operationId": "AdminVoucherOffersController_queue_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:status?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/voucher-offers/{offerId}/decision": {
+    "post": {
+      "operationId": "AdminVoucherOffersController_decide_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:offerId!:string"
+      ],
+      "requestBody": "application/json:VoucherOfferDecisionDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/voucher-offers/{offerId}/status": {
+    "post": {
+      "operationId": "AdminVoucherOffersController_move_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:offerId!:string"
+      ],
+      "requestBody": "application/json:AdminVoucherOfferMoveDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/waitlists": {
     "get": {
       "operationId": "AdminWaitlistsController_list_v1",
@@ -16814,6 +16869,80 @@
         "400": "application/json:ErrorResponseDto",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/voucher-offers": {
+    "get": {
+      "operationId": "BusinessVoucherOffersController_list_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "BusinessVoucherOffersController_create_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:VoucherOfferWriteDto!",
+      "responses": {
+        "201": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/voucher-offers/{offerId}": {
+    "put": {
+      "operationId": "BusinessVoucherOffersController_rewrite_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:offerId!:string"
+      ],
+      "requestBody": "application/json:VoucherOfferWriteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/voucher-offers/{offerId}/status": {
+    "post": {
+      "operationId": "BusinessVoucherOffersController_move_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:offerId!:string"
+      ],
+      "requestBody": "application/json:VoucherOfferMoveDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
       }
     }
   },

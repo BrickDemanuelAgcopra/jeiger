@@ -108,6 +108,12 @@ import { DONATION_BILLING } from './donations/donation-billing.port.js';
 import { DonationBillingService } from './donations/donation-billing.service.js';
 import { DonationPaymentAnnouncer } from './donations/donation-payment.announcer.js';
 import { RESERVATION_FEE_BILLING } from './reservation-fees/reservation-fee-billing.port.js';
+import { VoucherOfferService } from './vouchers/voucher-offer.service.js';
+import { VoucherOfferStore } from './vouchers/voucher-offer.store.js';
+import {
+  AdminVoucherOffersController,
+  BusinessVoucherOffersController,
+} from './vouchers/voucher-offers.controller.js';
 import { ReservationFeeBillingService } from './reservation-fees/reservation-fee-billing.service.js';
 import { VENUE_BOOKING_BILLING } from './venue-billing/venue-booking-billing.port.js';
 import { VenueBookingBillingService } from './venue-billing/venue-booking-billing.service.js';
@@ -310,6 +316,9 @@ export class CommerceModule {
           : []),
       ],
       controllers: [
+        // TASK-338 · `PAY-4`: merchant voucher offers, and the platform's review of them.
+        BusinessVoucherOffersController,
+        AdminVoucherOffersController,
         MeBillingController,
         MeSubscriptionsController,
         BusinessPlanSubscriptionsController,
@@ -394,6 +403,9 @@ export class CommerceModule {
         // TASK-330 · `RST-8`: a no-show or late-cancellation fee, and the venue's share of it.
         ReservationFeeBillingService,
         { provide: RESERVATION_FEE_BILLING, useExisting: ReservationFeeBillingService },
+        // TASK-338 · `PAY-4`: merchant vouchers — the offers and their review.
+        VoucherOfferStore,
+        VoucherOfferService,
         VenueBookingPaymentAnnouncer,
         // TASK-244c · `TRN-5`: a player's share of a paid tournament entry.
         TournamentEntryBillingService,

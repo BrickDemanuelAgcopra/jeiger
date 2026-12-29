@@ -1811,6 +1811,50 @@
       "redeem": "Redeem code",
       "attributed": "Counted: the ad that brought this customer in has been credited.",
       "duplicate": "Already counted: this customer’s ad visit had been credited before."
+    },
+    "vouchers": {
+      "title": "Vouchers you sell",
+      "hint": "Deals and gift certificates for this business. The platform reviews an offer before anybody can buy it, and it is sold exactly as reviewed.",
+      "closed": "Vouchers are not available yet.",
+      "none": "You have no offers yet.",
+      "new": "New offer",
+      "saveDraft": "Save as a draft",
+      "saved": "Saved as a draft. Submit it when it is ready.",
+      "kind": {
+        "deal": "Deal",
+        "gift_certificate": "Gift certificate"
+      },
+      "status": {
+        "draft": "Draft",
+        "in_review": "In review",
+        "approved": "On sale",
+        "rejected": "Rejected",
+        "paused": "Paused",
+        "ended": "Ended"
+      },
+      "move": {
+        "submit": "Submit for review",
+        "withdraw": "Back to draft",
+        "pause": "Pause",
+        "resume": "Put back on sale",
+        "end": "End"
+      },
+      "dealTerms": "Buyer pays {paid} for {face} of value; the extra ends {ends}.",
+      "certificateTerms": "Buyer pays {paid} and it is worth the same.",
+      "sold": "{sold} sold.",
+      "soldOf": "{sold} of {cap} sold.",
+      "rejectedBecause": "Rejected: {note}",
+      "fields": {
+        "kind": "What it is",
+        "title": "Title",
+        "paid": "Buyer pays",
+        "face": "Worth — deals only",
+        "promoEnds": "Extra value ends — deals only",
+        "quantityCap": "Most to sell (empty for no limit)",
+        "finePrint": "Fine print",
+        "currency": "Currency (three letters)"
+      },
+      "limits": "A discount may be at most {discount}%, and a deal’s extra value must last between {minDays} and {maxDays} days. What the buyer paid never expires."
     }
   },
   "money": {

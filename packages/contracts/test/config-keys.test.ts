@@ -349,6 +349,10 @@ describe('CONFIG_KEYS', () => {
       // a game is worth is a product decision, and unset a game earns nothing
       // (PRD §12 q1014).
       'virtual_goods.earn_rules',
+      // TASK-338. What a merchant voucher may be worth, how large a discount it
+      // may carry and how long its promotional value lasts are the owner's to
+      // set; unset, no offer can be written and nothing is sold (PRD §12 q1517).
+      'voucher.rules',
     ]);
   });
 

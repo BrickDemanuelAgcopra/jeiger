@@ -9,7 +9,13 @@ import 'server-only';
  * contracts wire schema** (P51's rule: a schema nothing parses with drifts).
  */
 
-import { BusinessGiftListSchema, type BusinessGift, type GiftStatus } from '@jeiger/contracts';
+import {
+  BusinessGiftListSchema,
+  VoucherOfferListSchema,
+  type BusinessGift,
+  type GiftStatus,
+  type VoucherOfferList,
+} from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
@@ -37,4 +43,12 @@ export async function businessGifts(
     );
   }
   return { ok: true, data: parsed.data };
+}
+
+/** TASK-338 · this business's voucher offers, with the limits they are held to (`rules` null = closed). */
+export async function voucherOffers(businessId: string): Promise<ReadResult<VoucherOfferList>> {
+  return readApi(
+    `/businesses/${encodeURIComponent(businessId)}/voucher-offers`,
+    VoucherOfferListSchema.loose(),
+  );
 }

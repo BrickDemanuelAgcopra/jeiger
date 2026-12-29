@@ -26,11 +26,12 @@ import { Badge, formatMoney } from '@jeiger/ui';
 import { CsrfField } from '@/components/csrf-field';
 import { CounterRedeemForm } from '@/components/gifts/counter-redeem-form';
 import { RedeemForm } from '@/components/gifts/redeem-form';
+import { VoucherOffers } from '@/components/gifts/voucher-offers';
 import { EmptyNotice, PageHeader, Panel, ReadNotice, TableScroll } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { DataTable } from '@/components/table';
 import { can } from '@/lib/membership';
-import { businessGifts } from '@/lib/server/gifts';
+import { businessGifts, voucherOffers } from '@/lib/server/gifts';
 import { membership } from '@/lib/server/memberships';
 
 const REDEEM = 'permission.gift.redeem';
@@ -55,7 +56,12 @@ export default async function GiftsPage({
   if (mine === undefined) notFound();
   if (!can(mine, REDEEM)) return <PermissionRequired permission={REDEEM} />;
 
-  const page = await businessGifts(businessId);
+  // TASK-338 · the offers are the listing editor's; redeeming stays the counter's.
+  const sells = can(mine, 'permission.business.edit');
+  const [page, offers] = await Promise.all([
+    businessGifts(businessId),
+    sells ? voucherOffers(businessId) : Promise.resolve(undefined),
+  ]);
   const dateOf = (iso: string | null): string =>
     iso === null
       ? '—'
@@ -72,6 +78,10 @@ export default async function GiftsPage({
       <Panel title={t('counter.title')} description={t('counter.hint')}>
         <CounterRedeemForm businessId={businessId} csrfField={<CsrfField />} />
       </Panel>
+
+      {offers === undefined ? null : (
+        <VoucherOffers businessId={businessId} offers={offers} csrfField={<CsrfField />} />
+      )}
 
       <Panel title={t('listTitle')} description={t('listHint')}>
         {!page.ok ? (

@@ -1870,6 +1870,18 @@ Each task below extends this section with what it built; the rules here are the 
   `ORGANIZATION_LOCATIONS.locationDaysOf` — the same pick, day by day, that derives the organization's own
   facts — and are read in one query (`factsOfSubjects`). Groups come with their members; a group's figure
   is the sum of its members' and groups need not add up, since a location may be in several.
+- **Merchant vouchers, first part: the offer and its review (`PAY-4`; TASK-338, PRD §12 q1517).** One
+  object for a deal (`face > paid`, with a promotional end date) and a gift certificate (`face = paid`).
+  `voucher_offers` holds what a business wants to sell; `POST /businesses/:id/voucher-offers` writes a draft,
+  `POST …/:offerId/status` submits, withdraws, pauses, resumes or ends it, and `POST
+  /admin/voucher-offers/:offerId/decision` (audited) approves or rejects. An offer is rewritable only as a
+  draft or after a rejection. The limits are `voucher.rules`, which has no default; the fee stream is
+  `voucher_fee` and the ledger type `voucher`. The money rules are pure contracts functions
+  (`voucherBalance`, `splitVoucherRedemption`, `voucherRefundableMinor`): paid value is spent first and never
+  expires, promotional value ends on its date, the merchant is paid the paid part less a fee taken in
+  proportion (`floor(fee × paid redeemed ÷ paid)`), and a refund returns only unredeemed paid value. The
+  `vouchers` and `voucher_redemptions` tables exist; **buying, redeeming, paying out and refunding are not
+  built yet**, so an approved offer cannot be bought.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

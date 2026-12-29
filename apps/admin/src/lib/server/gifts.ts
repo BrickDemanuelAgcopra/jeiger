@@ -6,7 +6,14 @@ import 'server-only';
  * contracts wire schema (P51).
  */
 
-import { AdminGiftListSchema, type AdminGiftList, type GiftStatus } from '@jeiger/contracts';
+import {
+  AdminGiftListSchema,
+  VoucherOfferSchema,
+  type AdminGiftList,
+  type GiftStatus,
+  type VoucherOffer,
+} from '@jeiger/contracts';
+import { z } from 'zod';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
 
@@ -19,4 +26,18 @@ export async function adminGifts(
   if (!result.ok) return result;
   const parsed = AdminGiftListSchema.safeParse(result.data);
   return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
+}
+
+const VoucherQueueSchema = z.object({ items: z.array(VoucherOfferSchema.loose()) }).loose();
+
+/** TASK-338 · merchant voucher offers waiting for the platform's review, oldest first. */
+export async function voucherOffersInReview(): Promise<ReadResult<readonly VoucherOffer[]>> {
+  const result = await readApi<unknown>(
+    `/admin/voucher-offers${queryString({ status: 'in_review' })}`,
+  );
+  if (!result.ok) return result;
+  const parsed = VoucherQueueSchema.safeParse(result.data);
+  return parsed.success
+    ? { ok: true, data: parsed.data.items }
+    : { ok: false, reason: 'unavailable' };
 }

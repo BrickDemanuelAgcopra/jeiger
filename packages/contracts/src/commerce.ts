@@ -101,6 +101,8 @@ export const TRANSACTION_TYPES = [
   'donation',
   /** `RST-8` a no-show or late-cancellation fee a venue charged a guest. TASK-330. */
   'reservation_fee',
+  /** `PAY-4` a merchant voucher (deal or gift certificate) a person bought. TASK-338. */
+  'voucher',
   /** `EVT-4` venue deposit / booking. P44. */
   'venue_booking',
   /** `ADS-1` campaign spend. P79. */

@@ -22,6 +22,7 @@ import { BusinessGiftSchema, GiftRedeemRequestSchema, type BusinessGift } from '
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { businessPath } from '@/lib/routes';
+import { VOUCHER_OFFER_MOVE_TARGET, readVoucherOfferForm } from '@/lib/voucher-offer-form';
 import { apiFetch, ApiError } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
 
@@ -68,4 +69,104 @@ export async function redeemGiftAction(
 
   revalidatePath(businessPath(businessId, 'gifts'));
   return success(redeemed);
+}
+
+/* ---------------------------------------------------- vouchers (TASK-338) */
+
+const EDIT = 'permission.business.edit';
+type Saved = ActionResult<{ saved: true }>;
+
+function voucherRefusal(error: unknown, fallback: string): Saved {
+  if (error instanceof ApiError) return failure(error.envelope.message, { code: error.code });
+  return failure(fallback);
+}
+
+/** Write a new voucher offer, as a draft. Nothing is on sale until the platform approves it. */
+export async function createVoucherOfferAction(
+  _previous: Saved | undefined,
+  form: FormData,
+): Promise<Saved> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+
+  const read = readVoucherOfferForm(form);
+  if (!read.ok) {
+    return failure(read.fieldErrors[0]?.message ?? 'Check the offer.', {
+      code: 'validation_failed',
+      fieldErrors: read.fieldErrors,
+    });
+  }
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/businesses/${encodeURIComponent(businessId)}/voucher-offers`,
+      body: read.offer,
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return voucherRefusal(error, 'That offer could not be saved.');
+  }
+  revalidatePath(businessPath(businessId, 'gifts'));
+  return success({ saved: true });
+}
+
+/** One move of an offer. Each button is its own action below, so none can be re-pointed. */
+async function moveVoucherOffer(
+  form: FormData,
+  move: keyof typeof VOUCHER_OFFER_MOVE_TARGET,
+): Promise<Saved> {
+  const businessId = String(form.get('businessId') ?? '');
+  const offerId = String(form.get('offerId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+  try {
+    await apiFetch<unknown>({
+      method: 'POST',
+      path: `/businesses/${encodeURIComponent(businessId)}/voucher-offers/${encodeURIComponent(offerId)}/status`,
+      body: { status: VOUCHER_OFFER_MOVE_TARGET[move] },
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return voucherRefusal(error, 'That offer could not be changed.');
+  }
+  revalidatePath(businessPath(businessId, 'gifts'));
+  return success({ saved: true });
+}
+
+export async function submitVoucherOfferAction(
+  _previous: Saved | undefined,
+  form: FormData,
+): Promise<Saved> {
+  return moveVoucherOffer(form, 'submit');
+}
+
+export async function withdrawVoucherOfferAction(
+  _previous: Saved | undefined,
+  form: FormData,
+): Promise<Saved> {
+  return moveVoucherOffer(form, 'withdraw');
+}
+
+export async function pauseVoucherOfferAction(
+  _previous: Saved | undefined,
+  form: FormData,
+): Promise<Saved> {
+  return moveVoucherOffer(form, 'pause');
+}
+
+export async function resumeVoucherOfferAction(
+  _previous: Saved | undefined,
+  form: FormData,
+): Promise<Saved> {
+  return moveVoucherOffer(form, 'resume');
+}
+
+export async function endVoucherOfferAction(
+  _previous: Saved | undefined,
+  form: FormData,
+): Promise<Saved> {
+  return moveVoucherOffer(form, 'end');
 }
