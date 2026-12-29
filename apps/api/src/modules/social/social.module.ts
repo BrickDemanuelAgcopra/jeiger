@@ -119,6 +119,7 @@ import { InboxAutomationListener } from './inbox/automation/inbox-automation.lis
 import { InboxAutomationScheduler } from './inbox/automation/inbox-automation.scheduler.js';
 import { InboxAutomationService } from './inbox/automation/inbox-automation.service.js';
 import { InboxAutomationStore } from './inbox/automation/inbox-automation.store.js';
+import { ReplyDraftService } from './inbox/automation/reply-draft.service.js';
 import { BusinessInboxController } from './inbox/business-inbox.controller.js';
 import { BusinessInboxService } from './inbox/business-inbox.service.js';
 import { ConversationMediaOwnerContributor } from './messaging/conversation-media-owner.contributor.js';
@@ -275,6 +276,8 @@ export class SocialModule {
         InboxAutomationStore,
         InboxAutomationService,
         InboxAutomationListener,
+        // TASK-333 · a draft for the reply box; it sends nothing.
+        ReplyDraftService,
         ConversationService,
         MessageService,
 

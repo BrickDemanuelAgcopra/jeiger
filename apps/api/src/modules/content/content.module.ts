@@ -184,6 +184,7 @@ import { ReviewMediaOwnerContributor } from './reviews/review-media-owner.contri
 import { ReviewEvents } from './reviews/review.events.js';
 import { ReviewService } from './reviews/review.service.js';
 import { ReviewStore } from './reviews/review.store.js';
+import { ReviewReplyDraftService } from './reviews/review-reply-draft.service.js';
 import { ReviewsController } from './reviews/reviews.controller.js';
 import { ContentSubjectRegistry } from './subjects/content-subject.registry.js';
 import { MediaProcessor } from './media/transcode/media.processor.js';
@@ -383,6 +384,8 @@ export class ContentModule {
         ReviewEvents,
         ReviewAggregateService,
         ReviewService,
+        // TASK-333 · a draft for the reply box; it posts nothing.
+        ReviewReplyDraftService,
         ReviewDataRightsContributor,
         /*
          * P85c · `REV-2`, `REV-3`. Three services, all in every process that

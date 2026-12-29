@@ -223,6 +223,7 @@ export * from './reservations.js';
 export * from './reservation-fees.js';
 export * from './floor-rotation.js';
 export * from './inbox-automation.js';
+export * from './reply-drafts.js';
 export * from './waitlist.js';
 export * from './guest-manager.js';
 export * from './guest-operations.js';

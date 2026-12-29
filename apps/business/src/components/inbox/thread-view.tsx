@@ -24,7 +24,7 @@ import type { Message } from '@jeiger/contracts';
 import { Badge, Button } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
-import { replyAction, setThreadStatusAction } from '@/actions/inbox.actions';
+import { draftReplyAction, replyAction, setThreadStatusAction } from '@/actions/inbox.actions';
 import { FormMessage } from '@/components/form-message';
 import { MediaUploader } from '@/components/media/media-uploader';
 import { EmptyNotice } from '@/components/panel';
@@ -148,67 +148,88 @@ export function ReplyComposer({
     return result;
   }, IDLE);
   const [attachments, setAttachments] = useState<readonly string[]>([]);
+  // TASK-333: a draft fills the box; only the form below sends anything.
+  const [drafted, askDraft, drafting] = useActionState<
+    ActionResult<{ draft: string }> | undefined,
+    FormData
+  >(async (previous, form) => {
+    const result = await draftReplyAction(previous, form);
+    if (result.ok) setDraft(result.data.draft);
+    return result;
+  }, IDLE);
 
   return (
-    <form action={action} className="space-y-3">
-      {csrfField}
-      <input type="hidden" name="businessId" value={businessId} />
-      <input type="hidden" name="conversationId" value={conversationId} />
-      {attachments.map((id) => (
-        <input key={id} type="hidden" name="attachmentIds" value={id} />
-      ))}
+    <div className="space-y-3">
+      <form action={askDraft} className="space-y-2" data-testid="reply-draft-form">
+        {csrfField}
+        <input type="hidden" name="businessId" value={businessId} />
+        <input type="hidden" name="conversationId" value={conversationId} />
+        <Button type="submit" variant="secondary" loading={drafting}>
+          {t('draftWithAi')}
+        </Button>
+        <p className="text-sm text-foreground-muted">{t('draftHint')}</p>
+        <FormMessage state={drafted} success={t('draftReady')} />
+      </form>
+      <form action={action} className="space-y-3">
+        {csrfField}
+        <input type="hidden" name="businessId" value={businessId} />
+        <input type="hidden" name="conversationId" value={conversationId} />
+        {attachments.map((id) => (
+          <input key={id} type="hidden" name="attachmentIds" value={id} />
+        ))}
 
-      <label className="block space-y-1.5">
-        <span className="type-label block">{t('reply')}</span>
-        <textarea
-          name="body"
-          rows={4}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
-        />
-      </label>
-      {savedReplies.length === 0 ? null : (
         <label className="block space-y-1.5">
-          <span className="type-label block">{t('savedReply')}</span>
-          <select
-            value=""
-            data-testid="saved-reply-picker"
-            onChange={(event) => {
-              const picked = savedReplies.find((reply) => reply.id === event.target.value);
-              if (picked !== undefined) {
-                setDraft((current) =>
-                  current.trim().length === 0 ? picked.body : `${current}\n${picked.body}`,
-                );
-              }
-            }}
-            className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
-          >
-            <option value="">{t('savedReplyChoose')}</option>
-            {savedReplies.map((reply) => (
-              <option key={reply.id} value={reply.id}>
-                {reply.title}
-              </option>
-            ))}
-          </select>
+          <span className="type-label block">{t('reply')}</span>
+          <textarea
+            name="body"
+            rows={4}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+          />
         </label>
-      )}
+        {savedReplies.length === 0 ? null : (
+          <label className="block space-y-1.5">
+            <span className="type-label block">{t('savedReply')}</span>
+            <select
+              value=""
+              data-testid="saved-reply-picker"
+              onChange={(event) => {
+                const picked = savedReplies.find((reply) => reply.id === event.target.value);
+                if (picked !== undefined) {
+                  setDraft((current) =>
+                    current.trim().length === 0 ? picked.body : `${current}\n${picked.body}`,
+                  );
+                }
+              }}
+              className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+            >
+              <option value="">{t('savedReplyChoose')}</option>
+              {savedReplies.map((reply) => (
+                <option key={reply.id} value={reply.id}>
+                  {reply.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
 
-      <MediaUploader
-        ownerType="conversation"
-        ownerId={conversationId}
-        label={t('attach')}
-        accept="image/*,application/pdf"
-        onUploaded={(media) => setAttachments((current) => [...current, media.id])}
-      />
-      {attachments.length === 0 ? null : (
-        <p className="text-sm text-foreground-muted">{attachments.length}</p>
-      )}
+        <MediaUploader
+          ownerType="conversation"
+          ownerId={conversationId}
+          label={t('attach')}
+          accept="image/*,application/pdf"
+          onUploaded={(media) => setAttachments((current) => [...current, media.id])}
+        />
+        {attachments.length === 0 ? null : (
+          <p className="text-sm text-foreground-muted">{attachments.length}</p>
+        )}
 
-      <FormMessage state={state} />
-      <Button type="submit" loading={pending}>
-        {t('send')}
-      </Button>
-    </form>
+        <FormMessage state={state} />
+        <Button type="submit" loading={pending}>
+          {t('send')}
+        </Button>
+      </form>
+    </div>
   );
 }

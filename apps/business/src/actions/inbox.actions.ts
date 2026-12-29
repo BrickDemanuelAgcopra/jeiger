@@ -30,7 +30,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import { InboxAutomationRulesSchema } from '@jeiger/contracts';
+import { InboxAutomationRulesSchema, ReplyDraftSchema } from '@jeiger/contracts';
 
 import { failure, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
@@ -217,4 +217,40 @@ export async function removeSavedReplyAction(
   form: FormData,
 ): Promise<Done> {
   return writeReply(form, 'DELETE', false);
+}
+
+/* ------------------------------------------------------ AI draft (TASK-333) */
+
+/**
+ * Ask for a draft of a reply. It comes back to the reply box and is **not
+ * sent**: `replyAction` is still the only thing that sends, and a person
+ * presses it.
+ */
+export async function draftReplyAction(
+  _previous: ActionResult<{ draft: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ draft: string }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const conversationId = String(form.get('conversationId') ?? '');
+  const allowed = await authorise(form, businessId, INBOX);
+  if (!allowed.ok) return allowed;
+
+  try {
+    const answer = ReplyDraftSchema.loose().safeParse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `/businesses/${encodeURIComponent(businessId)}/inbox/${encodeURIComponent(conversationId)}/reply-draft`,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    if (!answer.success || answer.data.draft === null) {
+      return failure('No draft is available right now. Write your reply as usual.', {
+        code: 'conflict',
+      });
+    }
+    return success({ draft: answer.data.draft });
+  } catch (error) {
+    return apiFailure(error);
+  }
 }

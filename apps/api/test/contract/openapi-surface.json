@@ -13285,6 +13285,24 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/inbox/{conversationId}/reply-draft": {
+    "post": {
+      "operationId": "InboxAutomationController_draft_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:conversationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/inbox/{conversationId}/status": {
     "patch": {
       "operationId": "BusinessInboxController_setStatus_v1",
@@ -29472,6 +29490,22 @@
       "responses": {
         "200": "application/json:ReviewReplyResponse",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/reviews/{reviewId}/reply-draft": {
+    "post": {
+      "operationId": "ReviewsController_replyDraft_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:reviewId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto"
       }
     }

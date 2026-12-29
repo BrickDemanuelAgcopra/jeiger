@@ -1828,6 +1828,15 @@ Each task below extends this section with what it built; the rules here are the 
   `system` message whose text begins by saying it is automatic. The limits are `inbox.automation_rules`,
   which has no default: until it is set nothing can be saved and nothing is sent. Not built: email, push or
   SMS copies of an automatic line (SMS waits on q1340), and stopping a follow-up on a booking.
+- **AI-drafted replies (`INB-2`, `AI-1`; built by TASK-333).** `POST /businesses/:id/inbox/:conversationId/reply-draft`
+  (`permission.inbox.manage`) and `POST /reviews/:reviewId/reply-draft` (whoever may reply) answer
+  `{ draft, aiAvailable }`. The draft fills the reply box on the dashboard; no route sends or posts one, so
+  the person's own Send is the approval. Each calls `AI_ENGINE.run` once through `runBounded`
+  (`ai.reply_draft_timeout_ms`) with the prompt named by `inbox.reply_draft_prompt_key` or
+  `review.reply_draft_prompt_key`. A thread's model input is who spoke (`customer`, `business`, `system`)
+  and the words of its latest messages; a review's is the rating and the words. Any refusal by the engine
+  (the kill switch, no such prompt, a quota, a timeout) is "no draft". No prompt is seeded, so no draft is
+  offered until an administrator writes one.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

@@ -43,6 +43,7 @@ import {
   SavedReplyWriteSchema,
   fieldErrorsFromZod,
   type InboxAutomationView,
+  type ReplyDraft,
   type SavedReply,
 } from '@jeiger/contracts';
 
@@ -54,6 +55,8 @@ import {
   InboxAutomationRejectedError,
   InboxAutomationService,
 } from './inbox-automation.service.js';
+import { InboxRejectedError } from '../business-inbox.service.js';
+import { ReplyDraftService } from './reply-draft.service.js';
 
 const PERMISSION = 'permission.inbox.manage';
 const SCOPE = { scopeParam: 'businessId' } as const;
@@ -79,7 +82,42 @@ async function answer<T>(work: () => Promise<T>): Promise<T> {
 @ApiBearerAuth()
 @Controller({ path: 'businesses/:businessId', version: '1' })
 export class InboxAutomationController {
-  constructor(private readonly automation: InboxAutomationService) {}
+  constructor(
+    private readonly automation: InboxAutomationService,
+    private readonly drafts: ReplyDraftService,
+  ) {}
+
+  /**
+   * TASK-333. A draft for the reply box. **Nothing is sent**: the person sends
+   * through `POST /conversations/:id/messages`, as for any message.
+   */
+  @Post('inbox/:conversationId/reply-draft')
+  @RequiresPermission(PERMISSION, SCOPE)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Ask for an AI draft of a reply to this thread. Nothing is sent.',
+    description:
+      '`aiAvailable` is false when AI is switched off, unconfigured, refused or timed out; `draft` is null then.',
+  })
+  @ApiOkResponse({ description: 'The draft, or that none is available.' })
+  async draft(
+    @CurrentUser() principal: Principal,
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+  ): Promise<ReplyDraft> {
+    try {
+      return await this.drafts.draftFor(businessId, conversationId, {
+        userId: principal.id,
+        audience: 'business',
+        roles: principal.roles,
+      });
+    } catch (error) {
+      if (error instanceof InboxRejectedError) {
+        throw new NotFoundException('No such thread for this business.');
+      }
+      throw error;
+    }
+  }
 
   @Get('inbox-automation')
   @RequiresPermission(PERMISSION, SCOPE)

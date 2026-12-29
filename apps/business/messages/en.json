@@ -762,7 +762,10 @@
     },
     "automationLink": "Automatic messages and saved replies",
     "savedReply": "Saved reply",
-    "savedReplyChoose": "Insert a saved reply…"
+    "savedReplyChoose": "Insert a saved reply…",
+    "draftWithAi": "Draft a reply with AI",
+    "draftHint": "The draft goes in the reply box. Nothing is sent until you press Send.",
+    "draftReady": "Draft added to the reply box. Read it before you send."
   },
   "inboxAutomation": {
     "title": "Inbox automation",
@@ -811,7 +814,10 @@
     "replyPrivateHint": "Only the person who wrote the review sees this.",
     "replied": "You replied",
     "empty": "No reviews yet.",
-    "belowThreshold": "There are not enough reviews yet for an average to be shown publicly."
+    "belowThreshold": "There are not enough reviews yet for an average to be shown publicly.",
+    "draftWithAi": "Draft a reply with AI",
+    "draftHint": "The draft goes in the reply box. Nothing is posted until you post it.",
+    "draftReady": "Draft added to the reply box. Read it before you post."
   },
   "verification": {
     "licence": {

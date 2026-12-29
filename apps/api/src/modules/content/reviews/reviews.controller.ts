@@ -47,6 +47,7 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
+  Optional,
   Param,
   Patch,
   Post,
@@ -61,7 +62,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { ReviewQuerySchema } from '@jeiger/contracts';
+import { NO_REPLY_DRAFT, ReviewQuerySchema, type ReplyDraft } from '@jeiger/contracts';
 
 import { Public } from '../../../common/decorators/public.decorator.js';
 import { CurrentUser, type RequestWithPrincipal } from '../../identity/current-user.decorator.js';
@@ -86,6 +87,7 @@ import {
 } from './dto/review.dto.js';
 import type { ReviewReplyRow } from './entities/review-thread.entity.js';
 import { ReviewOfTheDayService } from './recognition/review-of-the-day.service.js';
+import { ReviewReplyDraftService } from './review-reply-draft.service.js';
 import { ReviewRejectedError, ReviewService, type ReviewView } from './review.service.js';
 
 @ApiTags('reviews')
@@ -94,6 +96,8 @@ export class ReviewsController {
   constructor(
     private readonly reviews: ReviewService,
     private readonly reviewOfTheDay: ReviewOfTheDayService,
+    /** TASK-333. Absent in a hand-built controller, which drafts nothing. */
+    @Optional() private readonly drafts?: ReviewReplyDraftService,
   ) {}
 
   /* --------------------------------------------------------------- reading */
@@ -264,6 +268,28 @@ export class ReviewsController {
   }
 
   /* -------------------------------------------------------------- replying */
+
+  /**
+   * TASK-333. A draft for the reply box. **Nothing is posted**; registered
+   * before `:entityType/:entityId`, which would otherwise answer it.
+   */
+  @Post(':reviewId/reply-draft')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Ask for an AI draft of an owner reply to a review. Nothing is posted.',
+    description:
+      '`aiAvailable` is false when AI is switched off, unconfigured, refused or timed out; `draft` is null then.',
+  })
+  @ApiOkResponse({ description: 'The draft, or that none is available.' })
+  async replyDraft(
+    @CurrentUser() principal: Principal,
+    @Param() params: ReviewIdParamDto,
+  ): Promise<ReplyDraft> {
+    const drafts = this.drafts;
+    if (drafts === undefined) return NO_REPLY_DRAFT;
+    return translate(() => drafts.draftFor(params.reviewId, principal));
+  }
 
   @Post(':reviewId/replies')
   @ApiBearerAuth()

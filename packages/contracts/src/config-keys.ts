@@ -4789,6 +4789,34 @@ const restaurantKeys = [
       'Minutes before a reservation its guest is reminded; one reminder per offset. Empty sends none.',
   }),
   define({
+    key: 'inbox.reply_draft_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'inbox.reply_draft',
+    scope: 'global',
+    source: 'PRD INB-2, AI-1; TASK-333; P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key that drafts a business reply to a customer thread from {{title}} and {{conversation}} (a JSON list of {from, text}). With no such prompt, no draft is offered. A draft is never sent: it fills the reply box for a person to send.',
+  }),
+  define({
+    key: 'review.reply_draft_prompt_key',
+    schema: AiPromptKeySchema,
+    default: 'review.reply_draft',
+    scope: 'global',
+    source: 'PRD INB-2, AI-1; TASK-333; P71 prompt-key pattern',
+    description:
+      'The `ai_prompts` key that drafts an owner reply to a review from {{rating}} and {{review}}. With no such prompt, no draft is offered. A draft is never posted: it fills the reply box for a person to post.',
+  }),
+  define({
+    key: 'ai.reply_draft_timeout_ms',
+    schema: z.int().min(100).max(60_000),
+    // A person is waiting on a form, so shorter than a worker's bound.
+    default: 15_000,
+    scope: 'global',
+    source: 'PRD INB-2; TASK-333 working default',
+    description:
+      'How long a reply draft waits for the model before it answers that none is available.',
+  }),
+  define({
     key: 'inbox.automation_sweep_cron',
     schema: z
       .string()

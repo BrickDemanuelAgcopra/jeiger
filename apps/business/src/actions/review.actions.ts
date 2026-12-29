@@ -27,12 +27,13 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { fromZod, success, type ActionResult } from '@/actions/action-result';
+import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { apiFailure } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
+import { ReplyDraftSchema } from '@jeiger/contracts';
 import { ReviewReplyFormSchema } from '@/lib/review-form';
 
 const EDIT = 'permission.business.edit';
@@ -63,6 +64,39 @@ export async function replyToReviewAction(
 
     revalidatePath(businessPath(businessId, 'reviews'));
     return success({ replyId: created.id });
+  } catch (error) {
+    return apiFailure(error);
+  }
+}
+
+/**
+ * TASK-333. Ask for a draft of a reply to a review. It fills the reply box and
+ * is **not posted**; the person still chooses who sees it and posts it.
+ */
+export async function draftReviewReplyAction(
+  _previous: ActionResult<{ draft: string }> | undefined,
+  form: FormData,
+): Promise<ActionResult<{ draft: string }>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const reviewId = String(form.get('reviewId') ?? '');
+  const allowed = await authorise(form, businessId, EDIT);
+  if (!allowed.ok) return allowed;
+
+  try {
+    const answer = ReplyDraftSchema.loose().safeParse(
+      await apiFetch<unknown>({
+        method: 'POST',
+        path: `/reviews/${encodeURIComponent(reviewId)}/reply-draft`,
+        accessToken: allowed.auth.token,
+        forward: await forwardedFromHeaders(),
+      }),
+    );
+    if (!answer.success || answer.data.draft === null) {
+      return failure('No draft is available right now. Write your reply as usual.', {
+        code: 'conflict',
+      });
+    }
+    return success({ draft: answer.data.draft });
   } catch (error) {
     return apiFailure(error);
   }

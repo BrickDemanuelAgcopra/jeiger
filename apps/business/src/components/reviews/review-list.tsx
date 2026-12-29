@@ -20,13 +20,13 @@
  * with a button, and the API is the thing that makes it impossible.
  */
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import { useTranslations, useFormatter } from 'next-intl';
 import type { Review } from '@jeiger/contracts';
 import { Badge, Button, RadioGroup, RatingStars } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
-import { replyToReviewAction } from '@/actions/review.actions';
+import { draftReviewReplyAction, replyToReviewAction } from '@/actions/review.actions';
 import { FormMessage } from '@/components/form-message';
 import { EmptyNotice } from '@/components/panel';
 
@@ -89,45 +89,74 @@ function ReplyForm({
   readonly csrfField: React.ReactNode;
 }): React.JSX.Element {
   const t = useTranslations('reviews');
+  // TASK-333: a draft fills the box; posting, and choosing who sees it, stays with the person.
+  const [body, setBody] = useState('');
   const [state, action, pending] = useActionState<
     ActionResult<{ replyId: string }> | undefined,
     FormData
-  >(replyToReviewAction, IDLE);
+  >(async (previous, form) => {
+    const result = await replyToReviewAction(previous, form);
+    // The box is controlled (a draft fills it), so a posted reply clears it here.
+    if (result.ok) setBody('');
+    return result;
+  }, IDLE);
+  const [drafted, askDraft, drafting] = useActionState<
+    ActionResult<{ draft: string }> | undefined,
+    FormData
+  >(async (previous, form) => {
+    const result = await draftReviewReplyAction(previous, form);
+    if (result.ok) setBody(result.data.draft);
+    return result;
+  }, IDLE);
 
   return (
-    <form action={action} className="max-w-3xl space-y-3">
-      {csrfField}
-      <input type="hidden" name="businessId" value={businessId} />
-      <input type="hidden" name="reviewId" value={reviewId} />
+    <div className="max-w-3xl space-y-3">
+      <form action={askDraft} className="space-y-2" data-testid="review-reply-draft-form">
+        {csrfField}
+        <input type="hidden" name="businessId" value={businessId} />
+        <input type="hidden" name="reviewId" value={reviewId} />
+        <Button type="submit" variant="secondary" loading={drafting}>
+          {t('draftWithAi')}
+        </Button>
+        <p className="text-sm text-foreground-muted">{t('draftHint')}</p>
+        <FormMessage state={drafted} success={t('draftReady')} />
+      </form>
+      <form action={action} className="space-y-3">
+        {csrfField}
+        <input type="hidden" name="businessId" value={businessId} />
+        <input type="hidden" name="reviewId" value={reviewId} />
 
-      <label className="block space-y-1.5">
-        <span className="type-label block">{t('reply')}</span>
-        <textarea
-          name="body"
-          rows={3}
-          required
-          className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+        <label className="block space-y-1.5">
+          <span className="type-label block">{t('reply')}</span>
+          <textarea
+            name="body"
+            rows={3}
+            required
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+          />
+        </label>
+
+        {/*
+         * No `defaultValue`. See the header: the choice is the point, and a
+         * default is how a private note becomes a public one.
+         */}
+        <RadioGroup
+          name="visibility"
+          aria-label={t('reply')}
+          layout="row"
+          options={[
+            { value: 'public', label: t('replyPublic'), description: t('replyPublicHint') },
+            { value: 'private', label: t('replyPrivate'), description: t('replyPrivateHint') },
+          ]}
         />
-      </label>
 
-      {/*
-       * No `defaultValue`. See the header: the choice is the point, and a
-       * default is how a private note becomes a public one.
-       */}
-      <RadioGroup
-        name="visibility"
-        aria-label={t('reply')}
-        layout="row"
-        options={[
-          { value: 'public', label: t('replyPublic'), description: t('replyPublicHint') },
-          { value: 'private', label: t('replyPrivate'), description: t('replyPrivateHint') },
-        ]}
-      />
-
-      <FormMessage state={state} success={t('replied')} />
-      <Button type="submit" size="sm" loading={pending}>
-        {t('reply')}
-      </Button>
-    </form>
+        <FormMessage state={state} success={t('replied')} />
+        <Button type="submit" size="sm" loading={pending}>
+          {t('reply')}
+        </Button>
+      </form>
+    </div>
   );
 }

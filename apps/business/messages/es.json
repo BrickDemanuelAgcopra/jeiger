@@ -762,7 +762,10 @@
     },
     "automationLink": "Mensajes automáticos y respuestas guardadas",
     "savedReply": "Respuesta guardada",
-    "savedReplyChoose": "Insertar una respuesta guardada…"
+    "savedReplyChoose": "Insertar una respuesta guardada…",
+    "draftWithAi": "Redactar una respuesta con IA",
+    "draftHint": "El borrador aparece en el cuadro de respuesta. No se envía nada hasta que pulses Enviar.",
+    "draftReady": "Borrador añadido al cuadro de respuesta. Léelo antes de enviarlo."
   },
   "inboxAutomation": {
     "title": "Automatización de la bandeja",
@@ -811,7 +814,10 @@
     "replyPrivateHint": "Solo lo ve quien escribió la reseña.",
     "replied": "Respondiste",
     "empty": "Todavía no hay reseñas.",
-    "belowThreshold": "Todavía no hay suficientes reseñas para mostrar una media en público."
+    "belowThreshold": "Todavía no hay suficientes reseñas para mostrar una media en público.",
+    "draftWithAi": "Redactar una respuesta con IA",
+    "draftHint": "El borrador aparece en el cuadro de respuesta. No se publica nada hasta que lo publiques.",
+    "draftReady": "Borrador añadido al cuadro de respuesta. Léelo antes de publicarlo."
   },
   "verification": {
     "licence": {
