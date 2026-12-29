@@ -25,6 +25,7 @@ import { one } from '@/components/pager';
 import { DataTable, Dash } from '@/components/table';
 import {
   AD_DECISION_LABELS,
+  AD_REVIEW_REASON_LABELS,
   adDecisionOf,
   adminCampaignDecisions,
   campaignReportRange,
@@ -76,7 +77,7 @@ export default async function CampaignPage({
     );
   }
 
-  const { campaign, transitions } = detail.data;
+  const { campaign, transitions, reviewReason } = detail.data;
   const decisions = adminCampaignDecisions(campaign.status, campaign.kind);
   const canDecide = can(session, 'permission.ad.manage');
 
@@ -191,6 +192,7 @@ export default async function CampaignPage({
             ['Body', campaign.creative.body ?? '—'],
             ['Image', campaign.creative.imageMediaId ?? '—'],
             ['Review', campaign.creative.reviewStatus],
+            ['Rule', reviewReason === null ? '—' : AD_REVIEW_REASON_LABELS[reviewReason]],
             ['Review note', campaign.creative.reviewNote ?? '—'],
             ['Quality', String(campaign.creative.quality)],
           ]}

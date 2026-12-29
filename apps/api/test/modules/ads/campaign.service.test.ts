@@ -67,6 +67,7 @@ function campaign(over: Partial<AdCampaignRow> = {}): AdCampaignRow {
     cta: 'view',
     reviewStatus: 'pending',
     reviewNote: null,
+    reviewReason: null,
     quality: '1.000',
     statusNote: null,
     createdBy: ACTOR,
@@ -546,6 +547,62 @@ describe('CampaignService.review', () => {
     seed({ kind: 'event_boost', status: 'in_review', durationDays: null });
     const row = await h.service.review(CAMPAIGN, ADMIN, true, null, NOW);
     expect(row.endsAt).toBeNull();
+  });
+
+  it('keeps the rule a rejection names, and clears it when the creative is approved (TASK-319)', async () => {
+    seed({ status: 'in_review' });
+    const rejected = await h.service.review(CAMPAIGN, ADMIN, false, 'No', NOW, 'trademark');
+    expect(rejected).toMatchObject({ reviewStatus: 'rejected', reviewReason: 'trademark' });
+    expect(h.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'ads.campaign.reject',
+        after: expect.objectContaining({ reason: 'trademark' }),
+      }),
+      expect.anything(),
+    );
+
+    // A reviewer who named no rule rejected for `other`: the note says everything.
+    h = harness();
+    seed({ status: 'in_review' });
+    expect(await h.service.review(CAMPAIGN, ADMIN, false, 'See the note', NOW)).toMatchObject({
+      reviewReason: 'other',
+    });
+
+    // Approved after an edit: the old reason does not outlive the decision.
+    h = harness();
+    seed({ status: 'in_review', reviewReason: 'trademark' });
+    expect(await h.service.review(CAMPAIGN, ADMIN, true, null, NOW)).toMatchObject({
+      reviewStatus: 'approved',
+      reviewReason: null,
+    });
+  });
+
+  it('refuses to submit what is filed under a category that may not advertise (TASK-319)', async () => {
+    const RESTRICTED = '66666666-6666-4666-8666-666666666666';
+    const lineage = vi.fn(async () => ['44444444-4444-4444-8444-444444444444', RESTRICTED]);
+    h = harness({ 'ads.restricted_category_ids': [RESTRICTED] });
+    Object.assign(h.subjects, {
+      categoryLineageOf: lineage,
+      listingOf: vi.fn(async () => SUBJECT),
+    });
+    seed({ status: 'draft' });
+    const refused = await refusal(h.service.submit(BUSINESS, CAMPAIGN, ACTOR));
+    expect(refused.reason).toBe('restricted_category');
+    // Refused before anything is priced or billed.
+    expect(h.pricing.assertBudget).not.toHaveBeenCalled();
+    expect(h.advertisers.assertBillable).not.toHaveBeenCalled();
+
+    // Filed elsewhere, it is submitted.
+    lineage.mockResolvedValue(['44444444-4444-4444-8444-444444444444']);
+    expect((await h.service.submit(BUSINESS, CAMPAIGN, ACTOR)).status).not.toBe('draft');
+
+    // The shipped list is empty, and then the listing's categories are not even read.
+    h = harness();
+    const unread = vi.fn(async () => [RESTRICTED]);
+    Object.assign(h.subjects, { categoryLineageOf: unread });
+    seed({ status: 'draft' });
+    await h.service.submit(BUSINESS, CAMPAIGN, ACTOR);
+    expect(unread).not.toHaveBeenCalled();
   });
 
   it('needs a reason to reject', async () => {

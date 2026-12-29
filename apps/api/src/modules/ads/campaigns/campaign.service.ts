@@ -28,6 +28,7 @@ import {
   type AdActor,
   type AdCampaignStatus,
   type AdCampaignWrite,
+  type AdReviewReason,
 } from '@jeiger/contracts';
 import type { EntityManager } from 'typeorm';
 
@@ -210,6 +211,7 @@ export class CampaignService {
       type: current.subjectType,
       id: current.subjectId,
     });
+    await this.assertAllowedToAdvertise(current);
     await this.assertPriced(current, null);
     await this.advertisers.assertBillable(businessId);
     const auto = (await this.config.get('ads.review_mode')) === 'auto';
@@ -317,6 +319,8 @@ export class CampaignService {
     approve: boolean,
     note: string | null,
     now = new Date(),
+    /** TASK-319 · the rule a rejection names; `other` when the reviewer chose none. */
+    reason: AdReviewReason | null = null,
   ): Promise<AdCampaignRow> {
     const decided = await this.store.transaction(async (manager) => {
       const locked = await this.lockAny(manager, campaignId);
@@ -335,6 +339,7 @@ export class CampaignService {
         await this.move(manager, locked, 'active', actor, note, {
           reviewStatus: 'approved',
           reviewNote: note,
+          reviewReason: null,
           ...window,
         });
       } else {
@@ -347,6 +352,7 @@ export class CampaignService {
         await this.move(manager, locked, 'rejected', actor, note, {
           reviewStatus: 'rejected',
           reviewNote: note,
+          reviewReason: reason ?? 'other',
         });
       }
       await this.audit.record(
@@ -356,7 +362,11 @@ export class CampaignService {
           entityType: 'ad_campaign',
           entityId: campaignId,
           before: { status: locked.status },
-          after: { status: approve ? 'active' : 'rejected', note },
+          after: {
+            status: approve ? 'active' : 'rejected',
+            note,
+            ...(approve ? {} : { reason: reason ?? 'other' }),
+          },
         },
         manager,
       );
@@ -489,6 +499,29 @@ export class CampaignService {
   }
 
   /* ---------------------------------------------------------------- private */
+
+  /**
+   * TASK-319 · `ads.restricted_category_ids`: a campaign whose subject is
+   * filed under a restricted category, or under anything below one, is not
+   * submitted. The list ships empty, and then nothing is asked at all.
+   *
+   * @throws AdsRejectedError `restricted_category`
+   */
+  private async assertAllowedToAdvertise(current: AdCampaignRow): Promise<void> {
+    const restricted = await this.config.get('ads.restricted_category_ids');
+    if (restricted.length === 0) return;
+    const subject = { type: current.subjectType, id: current.subjectId };
+    const listingId =
+      subject.type === 'business' ? subject.id : await this.subjects.listingOf(subject);
+    if (listingId === null) return;
+    const lineage = await this.subjects.categoryLineageOf(listingId);
+    if (lineage.some((id) => restricted.includes(id))) {
+      throw new AdsRejectedError(
+        'restricted_category',
+        'Advertising is not offered for this kind of business.',
+      );
+    }
+  }
 
   private async assertPriced(current: AdCampaignRow, write: AdCampaignWrite | null): Promise<void> {
     const bidModel = write?.bidModel ?? current.bidModel;

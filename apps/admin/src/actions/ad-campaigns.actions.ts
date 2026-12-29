@@ -22,7 +22,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { AD_CAMPAIGN_STATUSES } from '@jeiger/contracts';
+import { AD_CAMPAIGN_STATUSES, AD_REVIEW_REASONS, type AdReviewReason } from '@jeiger/contracts';
 import { z } from 'zod';
 
 import { failure, type ActionResult } from '@/actions/action-result';
@@ -71,7 +71,10 @@ export async function decideCampaignAction(
     });
   }
 
-  const request = requestFor(decision, rawNote.length === 0 ? undefined : rawNote);
+  // TASK-319 · a rejection names its rule; anything not in the list is `other`.
+  const reason =
+    AD_REVIEW_REASONS.find((value) => value === form.get('reason')) ?? ('other' as const);
+  const request = requestFor(decision, rawNote.length === 0 ? undefined : rawNote, reason);
   try {
     await apiFetch<unknown>({
       method: 'POST',
@@ -92,12 +95,13 @@ export async function decideCampaignAction(
 function requestFor(
   decision: AdDecision,
   note: string | undefined,
+  reason: AdReviewReason,
 ): { readonly route: string; readonly body: Record<string, unknown> } {
   switch (decision) {
     case 'approve':
       return { route: 'review', body: { approve: true, ...(note === undefined ? {} : { note }) } };
     case 'reject':
-      return { route: 'review', body: { approve: false, note } };
+      return { route: 'review', body: { approve: false, note, reason } };
     case 'suspend':
       return { route: 'suspend', body: { note } };
     case 'reinstate':

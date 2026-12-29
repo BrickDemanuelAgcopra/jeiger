@@ -83,6 +83,8 @@ const EXPLAINED_KEYS = [
   'ads.invalid_click_rules',
   'ads.attribution_window_hours',
   'ads.review_mode',
+  // TASK-319 · the categories that may not advertise.
+  'ads.restricted_category_ids',
   'ads.billing_cron',
   // TASK-318 · when a declined card is charged again.
   'ads.card_retry_days',
@@ -290,6 +292,8 @@ export class AdminAdsController {
       const transitions = await this.campaigns.transitions(campaignId);
       return {
         campaign: toCampaign(row),
+        // TASK-319 · beside the campaign, never inside it (the phone parses that shape).
+        reviewReason: row.reviewReason,
         transitions: transitions.map((entry) => ({
           from: entry.fromStatus,
           to: entry.toStatus,
@@ -321,6 +325,9 @@ export class AdminAdsController {
         principal.id,
         body.approve,
         body.note ?? null,
+        new Date(),
+        // TASK-319 · only a rejection has a reason.
+        body.approve ? null : (body.reason ?? null),
       );
       this.candidates.invalidate();
       return toCampaign(row);

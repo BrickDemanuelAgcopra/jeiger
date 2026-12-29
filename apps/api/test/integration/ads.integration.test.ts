@@ -47,6 +47,7 @@ import { AdAudiencesAndCreatives1789010300000 } from '../../src/migrations/17890
 import { SyndicatedEmailAds1789011100000 } from '../../src/migrations/1789011100000-SyndicatedEmailAds.js';
 import { AdChannelInvoicing1789011400000 } from '../../src/migrations/1789011400000-AdChannelInvoicing.js';
 import { AdCredits1789018900000 } from '../../src/migrations/1789018900000-AdCredits.js';
+import { AdReviewReason1789019000000 } from '../../src/migrations/1789019000000-AdReviewReason.js';
 import { AdsAnnouncer } from '../../src/modules/ads/ads.announcer.js';
 import { AdsRejectedError } from '../../src/modules/ads/ads.errors.js';
 import { AdsEventListener } from '../../src/modules/ads/ads.listener.js';
@@ -261,6 +262,8 @@ beforeAll(async () => {
     AdChannelInvoicing1789011400000,
     // TASK-318 · the credit ledger and the invoice's credit column.
     AdCredits1789018900000,
+    // TASK-319 · `ad_campaigns.review_reason`.
+    AdReviewReason1789019000000,
   ]) {
     await new Migration().up(runner);
   }

@@ -39,6 +39,7 @@ import { can } from '@/lib/membership';
 import {
   campaign as readCampaign,
   campaignReport,
+  campaignReview,
   campaignSuggestions,
   targetingOptions,
 } from '@/lib/server/ads';
@@ -102,14 +103,19 @@ export default async function CampaignPage({
   const mode = campaignEditMode(item);
   const editable = mode !== 'none' && outcome === 'allow';
 
-  const [report, suggestions, reach, detail, photos] = await Promise.all([
+  const [report, suggestions, reach, detail, photos, review] = await Promise.all([
     campaignReport(businessId, campaignId, range),
     campaignSuggestions(businessId, campaignId),
     // P106q · only an auction campaign can reach partner networks.
     item.kind === 'auction' ? networkReach(businessId, campaignId) : Promise.resolve(undefined),
     businessDetail(businessId),
     editable ? gallery(businessId) : Promise.resolve(undefined),
+    // TASK-319 · read only for a rejected creative: the rule the reviewer named.
+    item.creative.reviewStatus === 'rejected'
+      ? campaignReview(businessId, campaignId)
+      : Promise.resolve(undefined),
   ]);
+  const reviewReason = review?.ok === true ? review.data.reason : null;
   const subjects = editable
     ? await adSubjectOptions(businessId, detail.ok ? detail.data.name : mine.name)
     : [];
@@ -146,6 +152,14 @@ export default async function CampaignPage({
               {t(`reviewStatuses.${item.creative.reviewStatus}`)}
             </dd>
           </div>
+          {reviewReason === null ? null : (
+            <div className="sm:col-span-2">
+              <dt className="text-foreground-muted">{t('campaign.reviewReason')}</dt>
+              <dd data-testid="campaign-review-reason" data-reason={reviewReason}>
+                {t(`campaign.reviewReasons.${reviewReason}`)}
+              </dd>
+            </div>
+          )}
           {item.creative.reviewNote === null ? null : (
             <div className="sm:col-span-2">
               <dt className="text-foreground-muted">{t('campaign.reviewNote')}</dt>

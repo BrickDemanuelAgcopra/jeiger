@@ -18,6 +18,7 @@ import 'server-only';
 import {
   AdAdvertiserSchema,
   AdCampaignListSchema,
+  AdCampaignReviewSchema,
   AdCampaignSchema,
   AdCreditsSchema,
   AdInvoiceListSchema,
@@ -27,6 +28,7 @@ import {
   AdTargetingOptionsSchema,
   type AdAdvertiser,
   type AdCampaign,
+  type AdCampaignReview,
   type AdCredits,
   type AdInvoice,
   type AdPackage,
@@ -71,6 +73,17 @@ export async function campaign(
   return readApi(
     `${base(businessId)}/campaigns/${encodeURIComponent(campaignId)}`,
     AdCampaignSchema,
+  );
+}
+
+/** TASK-319 · what the reviewer decided about the creative, and the rule a rejection names. */
+export async function campaignReview(
+  businessId: string,
+  campaignId: string,
+): Promise<ReadResult<AdCampaignReview>> {
+  return readApi(
+    `${base(businessId)}/campaigns/${encodeURIComponent(campaignId)}/review`,
+    AdCampaignReviewSchema,
   );
 }
 

@@ -64,6 +64,7 @@ function row(id: string, over: Partial<AdCampaignRow> = {}): AdCampaignRow {
     cta: 'view',
     reviewStatus: 'approved',
     reviewNote: null,
+    reviewReason: null,
     quality: '0.800',
     statusNote: null,
     createdBy: ORGANIZER,

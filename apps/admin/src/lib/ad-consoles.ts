@@ -30,12 +30,19 @@ import {
   type AdCampaignStatus,
   type AdCreditKind,
   type AdCreditSource,
+  type AdReviewReason,
   type ConfigKey,
 } from '@jeiger/contracts';
 
 export const AD_CONSOLES = {
   campaigns: {
-    keys: ['ads.review_mode', 'ads.budget_limits', 'ads.attribution_window_hours'],
+    keys: [
+      'ads.review_mode',
+      // TASK-319 · the categories whose listings may not advertise.
+      'ads.restricted_category_ids',
+      'ads.budget_limits',
+      'ads.attribution_window_hours',
+    ],
   },
   placements: {
     keys: ['ads.inventory', 'ads.cache_seconds', 'ads.upgrade_prompt_hours'],
@@ -199,3 +206,13 @@ export function campaignReportRange(
   const from = new Date(to.getTime() - (days - 1) * 86_400_000);
   return { from: from.toISOString().slice(0, 10), to: to.toISOString().slice(0, 10) };
 }
+
+/** TASK-319 · the rule a rejection names, as the reviewer picks it. */
+export const AD_REVIEW_REASON_LABELS: Readonly<Record<AdReviewReason, string>> = {
+  misleading_claim: 'A claim a customer could not rely on',
+  prohibited_product: 'Something that may not be advertised',
+  restricted_category: 'A kind of business that may not advertise',
+  image_not_acceptable: 'A picture that cannot be shown',
+  trademark: 'Somebody else’s name or mark',
+  other: 'Other — the note says it',
+};

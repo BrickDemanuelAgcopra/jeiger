@@ -2905,6 +2905,15 @@
       "details": "Details",
       "review": "Review",
       "reviewNote": "Reviewer’s note",
+      "reviewReason": "Why it was rejected",
+      "reviewReasons": {
+        "misleading_claim": "It makes a claim a customer could not rely on.",
+        "prohibited_product": "It promotes something that may not be advertised here.",
+        "restricted_category": "Advertising is not offered for this kind of business.",
+        "image_not_acceptable": "Its picture cannot be shown.",
+        "trademark": "It uses a name or a mark that belongs to somebody else.",
+        "other": "See the reviewer’s note."
+      },
       "statusNote": "Note",
       "currency": "Billed in {currency}. Days are counted in {timezone}.",
       "actions": "What you can do",
@@ -3128,6 +3137,7 @@
       "package_code_taken": "That package code is already taken.",
       "boost_unavailable": "Boosts are not available at the moment.",
       "subject_not_live": "That event is not published, or has already happened.",
+      "restricted_category": "Advertising is not offered for this kind of business.",
       "too_many_boosts": "That event already has as many boosts as it may have.",
       "enterprise_unavailable": "Enterprise advertising is not available for this organization at the moment.",
       "no_contract": "No contract in force sells this to your organization.",

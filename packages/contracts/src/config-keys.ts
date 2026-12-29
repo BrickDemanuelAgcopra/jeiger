@@ -106,6 +106,7 @@ import {
   AdBudgetLimitsSchema,
   AdInventorySchema,
   AdAuctionPricingSchema,
+  AdRestrictedCategoriesSchema,
   AdReviewModeSchema,
   AdWeightsSchema,
   CLOSED_AD_INVENTORY,
@@ -4493,6 +4494,16 @@ const adsKeys = [
       'Feature map §39 ("Ad auction & CPC engine"); PRD §12 q508, q1515 — first price is the rule since P79, second price is the owner’s to switch on',
     description:
       'What an auction winner pays: its own bid (first), or the least that still beats the bidder ranked below it, never under the fee row’s minimum nor over the bid (second).',
+  }),
+  define({
+    key: 'ads.restricted_category_ids',
+    schema: AdRestrictedCategoriesSchema,
+    default: [],
+    scope: 'global',
+    source:
+      'Feature map §26 ("moderation"); PRD §12 q1515 — no document names a restricted trade, so the list ships empty and is the owner’s to fill',
+    description:
+      'Categories whose listings may not advertise: a campaign is refused at submission when what it promotes is filed under one of them or under anything below it. Empty: none.',
   }),
   define({
     key: 'ads.card_retry_days',

@@ -38,6 +38,7 @@ import {
   AdPromotionPurchaseSchema,
   type AdAdvertiser,
   type AdCampaign,
+  type AdCampaignReview,
   type AdCredits,
   type AdInvoice,
   type AdPromotionPurchaseResult,
@@ -331,6 +332,25 @@ export class BusinessAdsController {
     return answer(async () => {
       const campaign = await this.campaigns.get(params.businessId, params.campaignId);
       return this.stats.report(campaign, query.from, query.to);
+    });
+  }
+
+  @Get('campaigns/:campaignId/review')
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({
+    summary: 'What the reviewer decided about this campaign’s creative, and why (ADS-4).',
+    description:
+      'The rule a rejection names, beside the reviewer’s note. `reason` is null when nothing was rejected, or for a rejection made before reasons were kept.',
+  })
+  @ApiOkResponse({ description: '`{ reviewStatus, reason, note }`.' })
+  async review(@Param() params: BusinessCampaignParamsDto): Promise<AdCampaignReview> {
+    return answer(async () => {
+      const campaign = await this.campaigns.get(params.businessId, params.campaignId);
+      return {
+        reviewStatus: campaign.reviewStatus,
+        reason: campaign.reviewReason,
+        note: campaign.reviewNote,
+      };
     });
   }
 

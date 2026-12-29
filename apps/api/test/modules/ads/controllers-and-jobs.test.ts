@@ -117,6 +117,7 @@ function campaign(over: Partial<AdCampaignRow> = {}): AdCampaignRow {
     cta: 'view',
     reviewStatus: 'approved',
     reviewNote: null,
+    reviewReason: null,
     quality: '1.000',
     statusNote: null,
     createdBy: USER,
@@ -620,15 +621,43 @@ describe('AdminAdsController', () => {
 
   it('decides and drops the candidate cache after each decision', async () => {
     await controller.review(CAMPAIGN, principal, { approve: false, note: 'no' } as never);
-    expect(campaigns['review']).toHaveBeenCalledWith(CAMPAIGN, USER, false, 'no');
-    await controller.review(CAMPAIGN, principal, { approve: true } as never);
-    expect(campaigns['review']).toHaveBeenLastCalledWith(CAMPAIGN, USER, true, null);
+    expect(campaigns['review']).toHaveBeenCalledWith(
+      CAMPAIGN,
+      USER,
+      false,
+      'no',
+      expect.any(Date),
+      null,
+    );
+    // TASK-319 · a rejection carries the rule it names; an approval never does.
+    await controller.review(CAMPAIGN, principal, {
+      approve: false,
+      note: 'no',
+      reason: 'trademark',
+    } as never);
+    expect(campaigns['review']).toHaveBeenLastCalledWith(
+      CAMPAIGN,
+      USER,
+      false,
+      'no',
+      expect.any(Date),
+      'trademark',
+    );
+    await controller.review(CAMPAIGN, principal, { approve: true, reason: 'trademark' } as never);
+    expect(campaigns['review']).toHaveBeenLastCalledWith(
+      CAMPAIGN,
+      USER,
+      true,
+      null,
+      expect.any(Date),
+      null,
+    );
     await controller.suspend(CAMPAIGN, principal, { note: 'fraud' } as never);
     await controller.reinstate(CAMPAIGN, principal, { note: 'ok' } as never);
     expect(
       (await controller.quality(CAMPAIGN, principal, { quality: 0.5 } as never)).creative.quality,
     ).toBe(0.5);
-    expect(candidates.invalidate).toHaveBeenCalledTimes(5);
+    expect(candidates.invalidate).toHaveBeenCalledTimes(6);
   });
 
   it('maps a refused decision and does not drop the cache', async () => {

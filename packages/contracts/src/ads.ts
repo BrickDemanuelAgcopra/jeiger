@@ -352,6 +352,46 @@ export const AD_REVIEW_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export const AdReviewStatusSchema = z.enum(AD_REVIEW_STATUSES);
 export type AdReviewStatus = z.infer<typeof AdReviewStatusSchema>;
 
+/**
+ * TASK-319 · why a reviewer rejected a creative — a closed list beside the
+ * free-text note, so an advertiser is told the rule and a console can count
+ * by it. `other` is a rejection whose note says everything.
+ *
+ * It is **not** a field of `AdCampaign`: the phone app already on devices
+ * parses that shape strictly, and a field it has never heard of would fail
+ * every read of a person's boosts. It travels on `AdCampaignReview`, its own
+ * read, and beside the campaign on the console's detail.
+ */
+export const AD_REVIEW_REASONS = [
+  'misleading_claim',
+  'prohibited_product',
+  'restricted_category',
+  'image_not_acceptable',
+  'trademark',
+  'other',
+] as const;
+export const AdReviewReasonSchema = z.enum(AD_REVIEW_REASONS);
+export type AdReviewReason = z.infer<typeof AdReviewReasonSchema>;
+
+/** `GET /businesses/:id/ads/campaigns/:campaignId/review` — what the reviewer decided, and why. */
+export const AdCampaignReviewSchema = z
+  .object({
+    reviewStatus: AdReviewStatusSchema,
+    reason: AdReviewReasonSchema.nullable(),
+    note: z.string().nullable(),
+  })
+  .strict();
+export type AdCampaignReview = z.infer<typeof AdCampaignReviewSchema>;
+
+/**
+ * `ads.restricted_category_ids` — categories whose listings may not advertise
+ * (TASK-319). A campaign is refused at submission when what it promotes is
+ * filed under one of them or under anything below it. Empty, the shipped
+ * value, restricts nothing: which trades are restricted where is the owner's
+ * and counsel's to say.
+ */
+export const AdRestrictedCategoriesSchema = z.array(IdSchema).max(500);
+
 export const AD_ADVERTISER_STATUSES = ['active', 'past_due'] as const;
 export const AdAdvertiserStatusSchema = z.enum(AD_ADVERTISER_STATUSES);
 export type AdAdvertiserStatus = z.infer<typeof AdAdvertiserStatusSchema>;
@@ -675,7 +715,12 @@ export type AdCampaignTransition = z.infer<typeof AdCampaignTransitionSchema>;
 
 /** `GET /admin/ads/campaigns/:campaignId` — the campaign and every move it made. */
 export const AdCampaignDetailSchema = z
-  .object({ campaign: AdCampaignSchema, transitions: z.array(AdCampaignTransitionSchema) })
+  .object({
+    campaign: AdCampaignSchema,
+    transitions: z.array(AdCampaignTransitionSchema),
+    /** TASK-319 · why its creative was rejected, beside the campaign (see `AD_REVIEW_REASONS`). */
+    reviewReason: AdReviewReasonSchema.nullable(),
+  })
   .strict();
 export type AdCampaignDetail = z.infer<typeof AdCampaignDetailSchema>;
 
@@ -854,6 +899,8 @@ export type AdPromotionPurchaseResult = z.infer<typeof AdPromotionPurchaseResult
 export const AD_REJECT_REASONS = [
   'not_found',
   'subject_not_owned',
+  /* TASK-319. What the campaign promotes is filed under a category that may not advertise. */
+  'restricted_category',
   'image_not_owned',
   'placement_not_sold',
   'bid_below_floor',

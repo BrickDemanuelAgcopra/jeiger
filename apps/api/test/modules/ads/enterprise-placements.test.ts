@@ -172,6 +172,7 @@ function campaign(
     cta: 'view',
     reviewStatus: 'approved',
     reviewNote: null,
+    reviewReason: null,
     quality: '1',
     statusNote: null,
     createdBy: null,

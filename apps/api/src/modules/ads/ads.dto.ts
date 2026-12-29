@@ -18,6 +18,7 @@ import {
   AD_PACING_MODES,
   AD_PLACEMENTS,
   AD_PROMOTION_KINDS,
+  AD_REVIEW_REASONS,
   AD_SUBJECT_TYPES,
   FLAG_PLATFORMS,
   type AdAdvertiserStatus,
@@ -31,6 +32,7 @@ import {
   type AdPacingMode,
   type AdPlacement,
   type AdPromotionKind,
+  type AdReviewReason,
   type AdSubjectType,
   type FlagPlatform,
 } from '@jeiger/contracts';
@@ -498,6 +500,15 @@ export class AdminReviewDto {
   @MinLength(1)
   @MaxLength(500)
   note?: string;
+
+  @ApiPropertyOptional({
+    enum: AD_REVIEW_REASONS,
+    description:
+      'The rule a rejection names (TASK-319). Left out, a rejection is recorded as `other`.',
+  })
+  @IsOptional()
+  @IsIn(AD_REVIEW_REASONS)
+  reason?: AdReviewReason;
 }
 
 export class AdminNoteDto {

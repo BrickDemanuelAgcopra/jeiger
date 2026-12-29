@@ -4,7 +4,7 @@
  * directions so a new kind or source cannot ship as a bare key.
  */
 
-import { AD_CREDIT_KINDS, AD_CREDIT_SOURCES } from '@jeiger/contracts';
+import { AD_CREDIT_KINDS, AD_CREDIT_SOURCES, AD_REVIEW_REASONS } from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -12,6 +12,7 @@ import {
   AD_CREDIT_KIND_LABELS,
   AD_CREDIT_OUTCOMES,
   AD_CREDIT_SOURCE_LABELS,
+  AD_REVIEW_REASON_LABELS,
   adCreditOutcomeOf,
   advertiserPath,
   campaignReportRange,
@@ -121,5 +122,18 @@ describe('the window a campaign’s report is read for (TASK-320)', () => {
       from: '2026-03-01',
       to: '2026-03-01',
     });
+  });
+});
+
+describe('the rule a rejection names (TASK-319)', () => {
+  it('words every reason the reviewer may pick, and nothing else', () => {
+    expect(Object.keys(AD_REVIEW_REASON_LABELS).toSorted()).toEqual(
+      [...AD_REVIEW_REASONS].toSorted(),
+    );
+    expect(new Set(Object.values(AD_REVIEW_REASON_LABELS)).size).toBe(AD_REVIEW_REASONS.length);
+  });
+
+  it('explains the restricted categories beside the review setting', () => {
+    expect(AD_CONSOLES.campaigns.keys).toContain('ads.restricted_category_ids');
   });
 });

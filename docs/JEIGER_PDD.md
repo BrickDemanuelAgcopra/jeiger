@@ -1681,6 +1681,14 @@ Each task below extends this section with what it built; the rules here are the 
   `ad_invoices.next_retry_at` holds the instant; `AdInvoiceService.retryDue` moves a due invoice back to `pending`
   under its lock and charges it as a new attempt (new intent, new ledger row). `no_method` is never retried, an
   organization's invoice follows its contract, and paying by hand clears the schedule.
+- **Ad policy (`ADS-4`; built by TASK-319).** A rejection names a rule from `AD_REVIEW_REASONS` beside its
+  free-text note, stored as `ad_campaigns.review_reason` and cleared by an approval; a reviewer who picks none
+  rejects for `other`. **The reason is not a field of `AdCampaign`:** the phone app already on devices parses
+  that shape strictly, so it travels on its own read (`GET /businesses/:id/ads/campaigns/:id/review`, asked only
+  for a rejected creative) and beside the campaign on the console's detail. `ads.restricted_category_ids` lists
+  the categories whose listings may not advertise: `CampaignService.submit` refuses (`restricted_category`,
+  403) a campaign whose subject is filed under one or under anything below it, before pricing or billing is
+  asked. The list ships empty, and then the listing's categories are not read at all.
 - **Super Admin for advertising (`ADS-4`; built by TASK-320).** Advertising ▸ Advertisers ▸ one advertiser
   (`/advertising/advertisers/<businessId>`, no §40 node of its own) reads the credit ledger and that business's
   invoices on `permission.ad.read`, and grants or takes back a credit on `permission.ad.manage`; "take back" is

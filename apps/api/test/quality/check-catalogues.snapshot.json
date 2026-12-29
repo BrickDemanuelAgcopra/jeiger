@@ -28,6 +28,14 @@
     "business_page"
   ],
   "AD_PROMOTION_KINDS": ["event_boost", "featured_masonry"],
+  "AD_REVIEW_REASONS": [
+    "misleading_claim",
+    "prohibited_product",
+    "restricted_category",
+    "image_not_acceptable",
+    "trademark",
+    "other"
+  ],
   "AD_REVIEW_STATUSES": ["pending", "approved", "rejected"],
   "AD_SUBJECT_TYPES": ["business", "product", "event", "organization"],
   "AI_CAPABILITIES": ["chat", "embed", "vision", "transcribe", "speak"],

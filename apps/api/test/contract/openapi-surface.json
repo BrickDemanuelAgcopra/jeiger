@@ -10646,6 +10646,24 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/review": {
+    "get": {
+      "operationId": "BusinessAdsController_review_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:campaignId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/ads/campaigns/{campaignId}/submit": {
     "post": {
       "operationId": "BusinessAdsController_submit_v1",

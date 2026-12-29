@@ -62,6 +62,8 @@ export function mapAdsError(error: unknown): unknown {
     case 'unknown_code':
       return new UnprocessableEntityException(body);
     case 'subject_not_owned':
+    // TASK-319 · what it promotes may not advertise.
+    case 'restricted_category':
     case 'image_not_owned':
     case 'billing_member_not_allowed':
     case 'location_not_covered':

@@ -15,6 +15,7 @@ import {
   AD_CAMPAIGN_STATUSES,
   AD_PLACEMENTS,
   AD_REJECT_REASONS,
+  AD_REVIEW_REASONS,
   AD_SUBJECT_TYPES,
   AdCampaignWriteSchema,
   DENY_REASONS,
@@ -137,6 +138,20 @@ describe('refusals', () => {
   it('keeps the API sentence for a code it does not know', () => {
     expect(adRefusalKey('something_new')).toBeUndefined();
     expect(adRefusalKey(undefined)).toBeUndefined();
+  });
+
+  it('words every rule a reviewer may reject for, in both languages (TASK-319)', () => {
+    for (const file of ['en.json', 'es.json']) {
+      const catalogue = JSON.parse(
+        readFileSync(resolve(import.meta.dirname, '../../messages', file), 'utf8'),
+      ) as {
+        ads: { campaign: { reviewReasons?: Record<string, unknown>; reviewReason?: unknown } };
+      };
+      expect(catalogue.ads.campaign.reviewReason, file).toBeTypeOf('string');
+      expect(Object.keys(catalogue.ads.campaign.reviewReasons ?? {}).toSorted(), file).toEqual(
+        [...AD_REVIEW_REASONS].toSorted(),
+      );
+    }
   });
 
   it('labels every status, kind and placement', () => {

@@ -29,6 +29,7 @@ import type {
   AdPacingMode,
   AdPlacement,
   AdPromotionKind,
+  AdReviewReason,
   AdReviewStatus,
   AdSubjectType,
   AdTargeting,
@@ -240,6 +241,10 @@ export class AdCampaignRow {
 
   @Column({ name: 'review_note', type: 'text', nullable: true })
   reviewNote!: string | null;
+
+  /** TASK-319 · why the creative was rejected; `null` when it was not, or before the reason was kept. */
+  @Column({ name: 'review_reason', type: 'text', nullable: true })
+  reviewReason!: AdReviewReason | null;
 
   /** `numeric(4,3)`, read as a string by the driver. */
   @Column({ type: 'numeric', precision: 4, scale: 3, default: 1 })

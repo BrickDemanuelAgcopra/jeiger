@@ -10,13 +10,13 @@
  */
 
 import { useActionState, useTransition } from 'react';
-import type { AdCampaignStatus } from '@jeiger/contracts';
-import { Button, Input } from '@jeiger/ui';
+import { AD_REVIEW_REASONS, type AdCampaignStatus } from '@jeiger/contracts';
+import { Button, Input, Select } from '@jeiger/ui';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
 import { decideCampaignAction, setCampaignQualityAction } from '@/actions/ad-campaigns.actions';
 import { FormMessage } from '@/components/form-message';
-import { AD_DECISION_LABELS, type AdDecision } from '@/lib/ad-consoles';
+import { AD_DECISION_LABELS, AD_REVIEW_REASON_LABELS, type AdDecision } from '@/lib/ad-consoles';
 
 function fieldError(state: ActionResult<unknown> | undefined, path: string): string | undefined {
   if (state === undefined || state.ok) return undefined;
@@ -61,6 +61,17 @@ export function CampaignDecisionForm({
       <input type="hidden" name="campaignId" value={campaignId} />
       <input type="hidden" name="from" value={from} />
       <input type="hidden" name="decision" value={decision} />
+      {decision === 'reject' ? (
+        <Select
+          name="reason"
+          label="Rule"
+          defaultValue="other"
+          options={AD_REVIEW_REASONS.map((value) => ({
+            value,
+            label: AD_REVIEW_REASON_LABELS[value],
+          }))}
+        />
+      ) : null}
       <Input
         id={`note-${decision}`}
         name="note"
