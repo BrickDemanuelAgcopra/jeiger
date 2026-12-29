@@ -1005,7 +1005,8 @@
       "expires": "Expires",
       "note": "JEIGER checked this licence against the document the business supplied. You can confirm it with the issuer."
     },
-    "brandLocations": "See all {count} {name} locations"
+    "brandLocations": "See all {count} {name} locations",
+    "vouchersOnSale": "{count, plural, one {# deal or gift certificate on sale} other {# deals and gift certificates on sale}}"
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reviews} one {# review} other {# reviews}}",
@@ -1154,6 +1155,46 @@
     "none": "This brand has no location open here yet.",
     "away": "{distance} away",
     "more": "Showing {shown} of {count} locations."
+  },
+  "vouchers": {
+    "titleFor": "Deals and gift certificates at {name}",
+    "intro": "Buy now and spend it at the business, all at once or in parts.",
+    "backToListing": "Back to {name}",
+    "noneOnSale": "Nothing is on sale here right now.",
+    "dealTerms": "Pay {paid} for {face} of value — {saving}% off.",
+    "certificateTerms": "Pay {paid}; it is worth {paid}.",
+    "neverExpires": "What you pay never expires.",
+    "promoEnds": "The extra value ends {date}. The {paid} you pay never expires.",
+    "remaining": "{count, plural, =0 {None left} one {# left} other {# left}}",
+    "buy": {
+      "buy": "Buy for {price}",
+      "pay": "Pay {price}",
+      "payFailed": "The payment did not go through. Nothing was charged.",
+      "noStripe": "Card payments are not available here yet.",
+      "signIn": "Sign in to buy this."
+    },
+    "mine": {
+      "title": "Your vouchers",
+      "intro": "Show the code at the business to spend one. You can spend it in parts.",
+      "none": "You have not bought a voucher yet.",
+      "unavailable": "Your vouchers could not be loaded. Try again in a moment.",
+      "status": {
+        "pending": "Payment pending",
+        "active": "Ready to use",
+        "redeemed": "Used",
+        "refunded": "Refunded",
+        "cancelled": "Cancelled"
+      },
+      "left": "{total} left: {paid} paid value and {promo} extra value.",
+      "neverExpires": "It never expires.",
+      "promoEnds": "The extra value ends {date}; the paid value never does.",
+      "promoEnded": "The extra value has ended; the paid value never does.",
+      "pending": "We are waiting for your payment to finish. Reload this page in a moment.",
+      "refunded": "{amount} was refunded to you.",
+      "showCode": "Show the code",
+      "newCode": "Make a new code",
+      "codeIs": "Show this at the counter:"
+    }
   },
   "events": {
     "denied": {

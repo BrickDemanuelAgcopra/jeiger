@@ -6,17 +6,18 @@
 
 Part: Part K
 
-**State (2026-12-29):** the API is built end to end, with the business and admin screens for offers and the
-counter. A buyer has no screen yet, so nothing can be bought by a person.
+**State (2026-12-29):** built end to end on the API and on the web: the business's offers and counter, the
+admin's review, and the buyer's pages. The phone has no voucher screens.
 
 - Built: the rules and arithmetic (property tests), the fee stream and ledger type, the three tables;
   offers on the dashboard's Gifts page and their review on the admin's Money ▸ Gifts page; purchase with
   an on-session payment, activation when the payment is read as succeeded, a rotating code, partial
   redemption at the counter with the merchant's payout per redemption, an administrator's refund of
   unredeemed paid value and a retry for payouts; the "Redeem a voucher" panel on the dashboard.
-- Not built: the buyer's screens on web and phone (see offers on a listing, pay, hold and show a code);
-  disputes on a voucher's charge; a buyer's own refund request; admin buttons for refund and payout retry
-  (the routes exist).
+- Also built: the buyer's pages on the consumer site — a listing's offers at `/biz/<slug>/vouchers` with
+  payment, and `/vouchers` with each voucher's balance and its code.
+- Not built: the buyer's screens on the phone; disputes on a voucher's charge; a buyer's own refund
+  request; admin buttons for refund and payout retry (the routes exist).
 - Closed until the owner sets `voucher.rules` and a `voucher_fee` fee row. Production runs Stripe sandbox
   keys (q1300), so no real money can move yet.
 - A new offer's currency is typed by the merchant; a listing has no currency of its own.

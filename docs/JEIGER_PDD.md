@@ -1895,8 +1895,11 @@ Each task below extends this section with what it built; the rules here are the 
   `voucher-payout:<redemption>`, and one that failed is resent by `POST /admin/vouchers/:id/payouts`.
   `POST /admin/vouchers/:id/refund` (`permission.refund.issue`, audited) closes the voucher and returns its
   unredeemed paid value, keyed `voucher-refund:<voucher>:<amount>`, and retries a refund that did not go
-  through. The table's CHECKs bound redeemed, fee taken and refunded amounts. **Not built:** the buyer's
-  screens on web and phone, disputes on a voucher's charge, and a buyer's own refund request.
+  through. The table's CHECKs bound redeemed, fee taken and refunded amounts. On the consumer site a
+  listing links to `/biz/<slug>/vouchers` (open signed out; buying asks for a sign-in), where an offer is
+  bought with Stripe Elements and confirmed, and `/vouchers` lists a person's vouchers with their balance
+  and a "Show the code" button. **Not built:** the buyer's screens on the phone, disputes on a voucher's
+  charge, and a buyer's own refund request.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

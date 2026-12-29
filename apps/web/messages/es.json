@@ -1005,7 +1005,8 @@
       "expires": "Caduca",
       "note": "JEIGER comprobó esta licencia con el documento que aportó el negocio. Puedes confirmarla con quien la emitió."
     },
-    "brandLocations": "Ver las {count} ubicaciones de {name}"
+    "brandLocations": "Ver las {count} ubicaciones de {name}",
+    "vouchersOnSale": "{count, plural, one {# oferta o certificado de regalo en venta} other {# ofertas y certificados de regalo en venta}}"
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reseñas} one {# reseña} other {# reseñas}}",
@@ -1154,6 +1155,46 @@
     "none": "Esta marca aún no tiene ninguna ubicación abierta aquí.",
     "away": "a {distance}",
     "more": "Se muestran {shown} de {count} ubicaciones."
+  },
+  "vouchers": {
+    "titleFor": "Ofertas y certificados de regalo en {name}",
+    "intro": "Compra ahora y gástalo en el negocio, de una vez o por partes.",
+    "backToListing": "Volver a {name}",
+    "noneOnSale": "Ahora mismo no hay nada en venta aquí.",
+    "dealTerms": "Paga {paid} por {face} de valor: un {saving}% de descuento.",
+    "certificateTerms": "Paga {paid}; vale {paid}.",
+    "neverExpires": "Lo que pagas nunca caduca.",
+    "promoEnds": "El valor extra termina el {date}. Los {paid} que pagas nunca caducan.",
+    "remaining": "{count, plural, =0 {No queda ninguno} one {Queda #} other {Quedan #}}",
+    "buy": {
+      "buy": "Comprar por {price}",
+      "pay": "Pagar {price}",
+      "payFailed": "El pago no se completó. No se ha cobrado nada.",
+      "noStripe": "Los pagos con tarjeta aún no están disponibles aquí.",
+      "signIn": "Inicia sesión para comprarlo."
+    },
+    "mine": {
+      "title": "Tus vales",
+      "intro": "Muestra el código en el negocio para gastar uno. Puedes gastarlo por partes.",
+      "none": "Aún no has comprado ningún vale.",
+      "unavailable": "No se pudieron cargar tus vales. Inténtalo de nuevo en un momento.",
+      "status": {
+        "pending": "Pago pendiente",
+        "active": "Listo para usar",
+        "redeemed": "Usado",
+        "refunded": "Reembolsado",
+        "cancelled": "Cancelado"
+      },
+      "left": "Quedan {total}: {paid} de valor pagado y {promo} de valor extra.",
+      "neverExpires": "Nunca caduca.",
+      "promoEnds": "El valor extra termina el {date}; el valor pagado, nunca.",
+      "promoEnded": "El valor extra ha terminado; el valor pagado, nunca.",
+      "pending": "Estamos esperando a que termine tu pago. Recarga esta página en un momento.",
+      "refunded": "Se te reembolsaron {amount}.",
+      "showCode": "Mostrar el código",
+      "newCode": "Crear un código nuevo",
+      "codeIs": "Muestra esto en el mostrador:"
+    }
   },
   "events": {
     "denied": {

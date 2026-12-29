@@ -32,6 +32,8 @@ import { HoursTable } from '@/components/business/hours-table';
 import { LicenceDetails } from '@/components/business/licence-details';
 import { MeetTheOwner } from '@/components/business/meet-the-owner';
 import { listingOrganization } from '@/lib/server/organization-page';
+import { vouchersOnSale } from '@/lib/server/vouchers';
+import { businessVouchersHref } from '@/lib/voucher-view';
 import { BusinessSlideshow } from '@/components/business/slideshow';
 import {
   business,
@@ -129,35 +131,40 @@ export default async function BusinessOverviewPage({
   const country = listing.region;
   // TASK-325 · the owner's note is the Branded profile's: drawn while the plan holds.
   const owner = listing.upgrades.branding ? (listing.meetTheOwner ?? null) : null;
-  const [photos, catalogue, slideshow, ownerPhoto, licence, brand, fairPrices] = await Promise.all([
-    gallery('business', listing.id, { order: 'popular', limit: 6 }),
-    products(listing.id, { limit: 4 }),
-    /*
-     * §25 row 1's photo slideshow (P82b). `slideshowMediaIds` is empty unless
-     * the owner holds `branding` — the API decides that, on the owner's plan —
-     * so a page with no upgrade costs no round trip here.
-     */
-    cachedImages(listing.slideshowMediaIds),
-    owner?.photoMediaId == null ? Promise.resolve(undefined) : cachedImage(owner.photoMediaId),
-    // TASK-327 · asked only for a listing that shows the badge.
-    listing.badges.includes('verified_license') ? publicLicence(listing.id) : Promise.resolve(null),
-    // TASK-336 · the brand this listing is one location of, when it has others.
-    listingOrganization(listing.id),
-    /*
-     * TASK-106o · §39's fair-price estimate: each program the listing is
-     * certified in, for the country its rules resolve at — where the job is
-     * done and the currency it is priced in (the API's `region`, never the
-     * address). No region, no ranges; a program that is not open, or has none
-     * for this country, drops out.
-     */
-    country === null
-      ? Promise.resolve([])
-      : Promise.all(
-          listing.certifiedPrograms.map(async (program) =>
-            fairPriceEstimates(program.programId, country),
-          ),
-        ).then(fairPricesShown),
-  ]);
+  const [photos, catalogue, slideshow, ownerPhoto, licence, brand, onSale, fairPrices] =
+    await Promise.all([
+      gallery('business', listing.id, { order: 'popular', limit: 6 }),
+      products(listing.id, { limit: 4 }),
+      /*
+       * §25 row 1's photo slideshow (P82b). `slideshowMediaIds` is empty unless
+       * the owner holds `branding` — the API decides that, on the owner's plan —
+       * so a page with no upgrade costs no round trip here.
+       */
+      cachedImages(listing.slideshowMediaIds),
+      owner?.photoMediaId == null ? Promise.resolve(undefined) : cachedImage(owner.photoMediaId),
+      // TASK-327 · asked only for a listing that shows the badge.
+      listing.badges.includes('verified_license')
+        ? publicLicence(listing.id)
+        : Promise.resolve(null),
+      // TASK-336 · the brand this listing is one location of, when it has others.
+      listingOrganization(listing.id),
+      // TASK-338 · whether this listing sells deals or gift certificates; empty while vouchers are closed.
+      vouchersOnSale(listing.id),
+      /*
+       * TASK-106o · §39's fair-price estimate: each program the listing is
+       * certified in, for the country its rules resolve at — where the job is
+       * done and the currency it is priced in (the API's `region`, never the
+       * address). No region, no ranges; a program that is not open, or has none
+       * for this country, drops out.
+       */
+      country === null
+        ? Promise.resolve([])
+        : Promise.all(
+            listing.certifiedPrograms.map(async (program) =>
+              fairPriceEstimates(program.programId, country),
+            ),
+          ).then(fairPricesShown),
+    ]);
 
   // TASK-325 · the slideshow's one video: whichever of its ids is not a picture.
   // No such id — every slideshow before this — costs no round trip.
@@ -266,6 +273,17 @@ export default async function BusinessOverviewPage({
               </h2>
               <p className="whitespace-pre-line text-sm">{listing.history}</p>
             </section>
+          )}
+
+          {onSale.length === 0 ? null : (
+            <p className={glassPanel('p-4 text-sm')} data-testid="vouchers-link">
+              <Link
+                href={businessVouchersHref(slug) as Route}
+                className="text-link underline underline-offset-2"
+              >
+                {t('vouchersOnSale', { count: onSale.length })}
+              </Link>
+            </p>
           )}
 
           {brand === null ? null : (
