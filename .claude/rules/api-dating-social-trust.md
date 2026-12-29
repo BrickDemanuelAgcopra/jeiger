@@ -222,3 +222,13 @@ Loaded only when Claude works with files matching the paths above.
   read-modify-write under the flag's row lock — `FlagsService.update` — never `rowFor` + `set`, which lost
   one of two concurrent invites when the lock was removed. A cohort is personal data: erasure takes the id
   out of every flag's `targeting.cohort` (`flag_cohorts`).
+- **Automatic lines in somebody's thread, and a schedule that a reply cancels (`social/inbox/automation`,
+  TASK-332).** React to `message.sent` only when `senderId` is a string: a system line has none, which is
+  what stops an automatic line answering itself. Record which side wrote in one upsert that **answers the
+  row as it was before** (a CTE reading before the write), so "first message" is a fact of the database and
+  a redelivered event sees a later state. Each line is **claimed before it is written** (a conditional
+  stamp, or the scheduled row leaving `pending`), so the failure mode is a missing line, never a duplicate.
+  A scheduled line is a row with a `due_at` column read by one sweep on a queue the worker already drains
+  (its own job name on `messaging-retention`, no new queue to claim in `values.yaml`), and it is **judged
+  again at send time** by a pure contracts function with named verdicts. New literal paths never go under a
+  controller that owns `/:id` at that level. The limits are a config key with no default.

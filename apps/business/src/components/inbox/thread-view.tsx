@@ -114,20 +114,39 @@ export function ThreadStatusControls({
   );
 }
 
+const NO_REPLIES: readonly {
+  readonly id: string;
+  readonly title: string;
+  readonly body: string;
+}[] = [];
+
 export function ReplyComposer({
   businessId,
   conversationId,
   csrfField,
+  savedReplies = NO_REPLIES,
 }: {
   readonly businessId: string;
   readonly conversationId: string;
   readonly csrfField: React.ReactNode;
+  /** TASK-332: replies the team keeps to hand; choosing one fills the box, nothing is sent. */
+  readonly savedReplies?: readonly {
+    readonly id: string;
+    readonly title: string;
+    readonly body: string;
+  }[];
 }): React.JSX.Element {
   const t = useTranslations('inbox');
+  const [draft, setDraft] = useState('');
   const [state, action, pending] = useActionState<
     ActionResult<{ sent: true }> | undefined,
     FormData
-  >(replyAction, IDLE);
+  >(async (previous, form) => {
+    const result = await replyAction(previous, form);
+    // The box is controlled (a saved reply fills it), so a sent message clears it here.
+    if (result.ok) setDraft('');
+    return result;
+  }, IDLE);
   const [attachments, setAttachments] = useState<readonly string[]>([]);
 
   return (
@@ -144,9 +163,36 @@ export function ReplyComposer({
         <textarea
           name="body"
           rows={4}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
           className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
         />
       </label>
+      {savedReplies.length === 0 ? null : (
+        <label className="block space-y-1.5">
+          <span className="type-label block">{t('savedReply')}</span>
+          <select
+            value=""
+            data-testid="saved-reply-picker"
+            onChange={(event) => {
+              const picked = savedReplies.find((reply) => reply.id === event.target.value);
+              if (picked !== undefined) {
+                setDraft((current) =>
+                  current.trim().length === 0 ? picked.body : `${current}\n${picked.body}`,
+                );
+              }
+            }}
+            className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+          >
+            <option value="">{t('savedReplyChoose')}</option>
+            {savedReplies.map((reply) => (
+              <option key={reply.id} value={reply.id}>
+                {reply.title}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <MediaUploader
         ownerType="conversation"

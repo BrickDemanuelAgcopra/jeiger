@@ -759,6 +759,44 @@
     "themeNotice": {
       "title": "Theme notice",
       "body": "One of your products is the theme of an event. This is a notice — there is nothing to accept or decline. Reply in the thread if you want to talk to the organizer."
+    },
+    "automationLink": "Automatic messages and saved replies",
+    "savedReply": "Saved reply",
+    "savedReplyChoose": "Insert a saved reply…"
+  },
+  "inboxAutomation": {
+    "title": "Inbox automation",
+    "subtitle": "Messages your inbox sends for you, and replies you keep to hand.",
+    "back": "Back to the inbox",
+    "closed": "Inbox automation is not available yet.",
+    "messages": "Automatic messages",
+    "on": "On",
+    "save": "Save",
+    "saved": "Saved.",
+    "disclosure": "Each of these is written into the conversation and marked automatic, so the customer knows nobody typed it. No text message is sent.",
+    "instant": {
+      "title": "Instant reply",
+      "hint": "Sent once, when a customer writes to you for the first time."
+    },
+    "away": {
+      "title": "Away message",
+      "hint": "Sent once to a customer who writes while you are away, instead of the instant reply.",
+      "until": "Back at (leave empty to stay away until you turn this off)"
+    },
+    "followUps": {
+      "title": "Follow-ups",
+      "hint": "Sent when a customer has not answered your last message. A follow-up is never sent after they reply, ask you to stop, or the conversation is archived. Between {min} and {max} hours, each later than the one before.",
+      "hours": "Follow-up {n}: hours after your message",
+      "body": "Follow-up {n}: what it says"
+    },
+    "replies": {
+      "title": "Saved replies",
+      "hint": "Pick one while answering and it fills the reply box; nothing is sent until you press Send. Up to {max}.",
+      "empty": "No saved replies yet.",
+      "name": "Name",
+      "words": "What it says",
+      "add": "Add reply",
+      "remove": "Remove"
     }
   },
   "reviews": {

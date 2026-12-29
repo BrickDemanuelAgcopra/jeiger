@@ -5,3 +5,21 @@
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
 
 Part: Part K
+
+**State (2026-12-29):** built and pushed, not closed.
+
+- Built: saved replies, instant reply, away message, follow-up sequence; the API routes, the listener, the
+  sweep, the dashboard page at `/b/<id>/inbox/automation` and the saved-reply picker in the thread composer.
+- Closed until `inbox.automation_rules` is set by the owner (no default).
+- Not built: an email or push copy of an automatic line (it is written into the thread only); SMS (no
+  registered sender, q1340); stopping a follow-up when the customer books.
+- Not yet checked: a signed-in browser walk on the deployed site.
+
+**Decided while building:**
+
+- An automatic line is a system message that starts with "Automatic reply:", "Automatic away message:" or
+  "Automatic follow-up:", so a customer can tell nobody typed it.
+- A follow-up is judged again at the moment it is due, and is marked sent before the line is written. A
+  failed write loses one line; it never sends two.
+- The routes are `/inbox-automation` and `/saved-replies`, not under `/inbox/`, where
+  `GET /inbox/:conversationId` would answer them.

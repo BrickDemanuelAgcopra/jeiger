@@ -30,10 +30,12 @@
  */
 
 import { revalidatePath } from 'next/cache';
+import { InboxAutomationRulesSchema } from '@jeiger/contracts';
 
 import { failure, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { apiFailure } from '@/lib/server/api-failure';
+import { readAutomationForm } from '@/lib/inbox-automation-form';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -112,4 +114,107 @@ export async function replyAction(
   revalidatePath(businessPath(businessId, `inbox/${conversationId}`));
   revalidatePath(businessPath(businessId, 'inbox'));
   return success({ sent: true });
+}
+
+/* ------------------------------------------------- automation (TASK-332) */
+
+type Done = ActionResult<{ done: true }>;
+
+/** Save the instant reply, the away message and the follow-ups as one document. */
+export async function saveInboxAutomationAction(
+  _previous: Done | undefined,
+  form: FormData,
+): Promise<Done> {
+  const businessId = String(form.get('businessId') ?? '');
+  const allowed = await authorise(form, businessId, INBOX);
+  if (!allowed.ok) return allowed;
+
+  // The limits the page was drawn with; the API judges again with its own.
+  let rules;
+  try {
+    rules = InboxAutomationRulesSchema.safeParse(JSON.parse(String(form.get('rules') ?? 'null')));
+  } catch {
+    rules = undefined;
+  }
+  if (rules === undefined || !rules.success) {
+    return failure('Inbox automation is not available yet.', { code: 'conflict' });
+  }
+  const read = readAutomationForm(form, rules.data);
+  if (!read.ok) {
+    return failure(read.fieldErrors[0]?.message ?? 'Check the highlighted boxes.', {
+      fieldErrors: [...read.fieldErrors],
+      code: 'validation_failed',
+    });
+  }
+
+  try {
+    await apiFetch({
+      method: 'PUT',
+      path: `/businesses/${encodeURIComponent(businessId)}/inbox-automation`,
+      body: { settings: read.settings },
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'inbox/automation'));
+  return success({ done: true });
+}
+
+function replyFields(form: FormData): { title: string; body: string } | null {
+  const title = String(form.get('title') ?? '').trim();
+  const body = String(form.get('replyBody') ?? '').trim();
+  return title.length === 0 || body.length === 0 ? null : { title, body };
+}
+
+async function writeReply(
+  form: FormData,
+  method: 'POST' | 'PUT' | 'DELETE',
+  withBody: boolean,
+): Promise<Done> {
+  const businessId = String(form.get('businessId') ?? '');
+  const replyId = String(form.get('replyId') ?? '');
+  const allowed = await authorise(form, businessId, INBOX);
+  if (!allowed.ok) return allowed;
+
+  const fields = withBody ? replyFields(form) : null;
+  if (withBody && fields === null) {
+    return failure('Give the reply a title and some words.', { code: 'validation_failed' });
+  }
+  const base = `/businesses/${encodeURIComponent(businessId)}/saved-replies`;
+  try {
+    await apiFetch({
+      method,
+      path: method === 'POST' ? base : `${base}/${encodeURIComponent(replyId)}`,
+      ...(fields === null ? {} : { body: fields }),
+      accessToken: allowed.auth.token,
+      forward: await forwardedFromHeaders(),
+    });
+  } catch (error) {
+    return apiFailure(error);
+  }
+  revalidatePath(businessPath(businessId, 'inbox/automation'));
+  return success({ done: true });
+}
+
+export async function addSavedReplyAction(
+  _previous: Done | undefined,
+  form: FormData,
+): Promise<Done> {
+  return writeReply(form, 'POST', true);
+}
+
+export async function editSavedReplyAction(
+  _previous: Done | undefined,
+  form: FormData,
+): Promise<Done> {
+  return writeReply(form, 'PUT', true);
+}
+
+export async function removeSavedReplyAction(
+  _previous: Done | undefined,
+  form: FormData,
+): Promise<Done> {
+  return writeReply(form, 'DELETE', false);
 }

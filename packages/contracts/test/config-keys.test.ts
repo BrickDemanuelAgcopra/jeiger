@@ -276,6 +276,10 @@ describe('CONFIG_KEYS', () => {
       // P103b. Feature map §14 row 6 states no bound on a gift; unset is no
       // bound, the dues posture (q1042).
       'fundraising.amount_limits',
+      // TASK-332. How many automatic messages a business may send a customer
+      // and how soon. A decision about people's inboxes no document makes, so
+      // inbox automation is closed until it is written (PRD §12 q1520).
+      'inbox.automation_rules',
       // P67. Feature map §32 names the "expiring match" notice and no offset;
       // an unset key sends no notice rather than one at an invented hour.
       'match.expiring_notice_hours',

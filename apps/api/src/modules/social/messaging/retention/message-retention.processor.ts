@@ -46,8 +46,8 @@
  */
 
 import { Processor } from '@nestjs/bullmq';
-import { Injectable } from '@nestjs/common';
-import type { Job } from 'bullmq';
+import { Injectable, Optional } from '@nestjs/common';
+import { UnrecoverableError, type Job } from 'bullmq';
 
 import { JeigerWorkerHost } from '../../../../infra/queue/base.processor.js';
 import { QueueService } from '../../../../infra/queue/queue.service.js';
@@ -55,6 +55,8 @@ import type { QueueName } from '../../../../infra/queue/queue.constants.js';
 import { messageBucketsBetween } from '../../social.constants.js';
 import { ConversationStore } from '../conversation.store.js';
 import { MessageStore } from '../message.store.js';
+import { INBOX_AUTOMATION_SWEEP_JOB } from '../../inbox/automation/inbox-automation.scheduler.js';
+import { InboxAutomationService } from '../../inbox/automation/inbox-automation.service.js';
 import { MessagingRulesService } from '../messaging-rules.service.js';
 import { MESSAGE_RETENTION_SWEEP_JOB, type MessageRetentionSweepJob } from './retention.jobs.js';
 
@@ -79,12 +81,27 @@ export class MessageRetentionProcessor extends JeigerWorkerHost<
     private readonly conversations: ConversationStore,
     private readonly messages: MessageStore,
     private readonly rules: MessagingRulesService,
+    /**
+     * TASK-332 · the inbox automation sweep rides this queue under its own job
+     * name. Absent in a hand-built test, which enqueues no such job.
+     */
+    @Optional() private readonly automation?: InboxAutomationService,
   ) {
     super(queues);
   }
 
   protected async handle(job: Job<MessageRetentionSweepJob>): Promise<RetentionSweepResult> {
-    void job;
+    if (job.name === INBOX_AUTOMATION_SWEEP_JOB) {
+      // Idempotent: a follow-up leaves `pending` before its line is written,
+      // so a redelivered run finds nothing left to send.
+      if (this.automation === undefined) {
+        throw new UnrecoverableError(
+          `${INBOX_AUTOMATION_SWEEP_JOB} reached a worker with no automation service.`,
+        );
+      }
+      await this.automation.sweep(new Date());
+      return { deleted: 0, more: false, enabled: true };
+    }
 
     /*
      * Global scope, deliberately. The key is `region`-scoped in the catalogue so

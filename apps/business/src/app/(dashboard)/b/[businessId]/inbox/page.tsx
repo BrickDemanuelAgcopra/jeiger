@@ -73,6 +73,15 @@ export default async function InboxPage({
   return (
     <>
       <PageHeader title={t('title')} description={t('subtitle')} />
+      <p className="mb-4 text-sm">
+        <Link
+          href={businessPath(businessId, 'inbox/automation') as Route}
+          className="text-link underline underline-offset-2"
+          data-testid="inbox-automation-link"
+        >
+          {t('automationLink')}
+        </Link>
+      </p>
 
       <Panel title={t('title')}>
         {/*

@@ -114,6 +114,11 @@ import {
   NOTIFICATION_BROADCASTER,
 } from './gateways/notification-broadcaster.port.js';
 import { NotificationsGateway } from './gateways/notifications.gateway.js';
+import { InboxAutomationController } from './inbox/automation/inbox-automation.controller.js';
+import { InboxAutomationListener } from './inbox/automation/inbox-automation.listener.js';
+import { InboxAutomationScheduler } from './inbox/automation/inbox-automation.scheduler.js';
+import { InboxAutomationService } from './inbox/automation/inbox-automation.service.js';
+import { InboxAutomationStore } from './inbox/automation/inbox-automation.store.js';
 import { BusinessInboxController } from './inbox/business-inbox.controller.js';
 import { BusinessInboxService } from './inbox/business-inbox.service.js';
 import { ConversationMediaOwnerContributor } from './messaging/conversation-media-owner.contributor.js';
@@ -158,6 +163,8 @@ import { JitsiTokenService } from './calls/jitsi-provider.js';
 const PROCESSORS: Provider[] = [
   MessageRetentionProcessor,
   MessageRetentionScheduler,
+  // TASK-332 · `INB-2`: the follow-up sweep, on the same queue under its own job name.
+  InboxAutomationScheduler,
   // TASK-104a · `SOC-3`: a ring nobody answered, a call at its cap.
   CallTimerProcessor,
 ];
@@ -226,6 +233,8 @@ export class SocialModule {
         BlocksController,
         ConversationsController,
         BusinessInboxController,
+        // TASK-332 · `INB-2`: its own paths, so `inbox/:conversationId` cannot answer them.
+        InboxAutomationController,
         // P71 · `SOC-2`: GIF search and the Question Game catalogue.
         ChatExtrasController,
         // P88b · `SOC-4`: the Talk forum, and its Content ▸ Talk console.
@@ -262,6 +271,10 @@ export class SocialModule {
         BlockService,
         SocialGraphService,
         BusinessInboxService,
+        // TASK-332 · `INB-2`: automatic messages in a business thread.
+        InboxAutomationStore,
+        InboxAutomationService,
+        InboxAutomationListener,
         ConversationService,
         MessageService,
 

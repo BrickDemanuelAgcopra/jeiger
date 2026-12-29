@@ -66,6 +66,7 @@ import { bookingActionCopy } from '@/lib/booking-copy';
 import { can } from '@/lib/membership';
 import { businessDetail } from '@/lib/server/business';
 import { messages, thread } from '@/lib/server/inbox';
+import { savedReplies } from '@/lib/server/inbox-automation';
 import { membership, viewerId } from '@/lib/server/memberships';
 import {
   tournamentHolds,
@@ -100,7 +101,12 @@ export default async function ThreadPage({
   const header = await thread(businessId, conversationId);
   if (!header.ok && header.reason === 'not_found') notFound();
 
-  const [timeline, viewer] = await Promise.all([messages(conversationId), viewerId()]);
+  const [timeline, viewer, replies] = await Promise.all([
+    messages(conversationId),
+    viewerId(),
+    // TASK-332: an unreadable list is an empty picker, never a broken thread.
+    savedReplies(businessId),
+  ]);
 
   const subjectType = header.ok ? header.data.subjectType : null;
   const subjectId = header.ok ? header.data.subjectId : null;
@@ -185,6 +191,7 @@ export default async function ThreadPage({
           businessId={businessId}
           conversationId={conversationId}
           csrfField={<CsrfField />}
+          savedReplies={replies.ok ? replies.data.items : []}
         />
       </Panel>
     </>

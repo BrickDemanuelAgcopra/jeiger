@@ -70,6 +70,7 @@ import { MessageReviewRulesSchema } from './chat-safety.js';
 import { GifProviderSchema, GifRatingSchema } from './messaging.js';
 import { CountryCodeSchema, CurrencyCodeSchema, IdSchema } from './primitives.js';
 import { QaLimitsSchema, QaRagGroundingSchema } from './qa.js';
+import { InboxAutomationRulesSchema } from './inbox-automation.js';
 import { ReservationFeeRulesSchema } from './reservation-fees.js';
 import {
   DEFAULT_RESERVATION_BOOKING_RULES,
@@ -4786,6 +4787,34 @@ const restaurantKeys = [
       'Feature map §22 ("reminders"), §32; PRD RST-1 — ADR-089 working default (PRD §12 q533)',
     description:
       'Minutes before a reservation its guest is reminded; one reminder per offset. Empty sends none.',
+  }),
+  define({
+    key: 'inbox.automation_sweep_cron',
+    schema: z
+      .string()
+      .min(9)
+      .max(100)
+      .regex(/^[\d*,/\s?-]+$/u, 'Expected a cron pattern'),
+    // Every ten minutes: a follow-up is set in hours, so ten minutes late is
+    // on time, and a sweep that finds nothing due is one indexed read.
+    default: '*/10 * * * *',
+    scope: 'global',
+    source: 'PRD INB-2; TASK-332 working default',
+    description:
+      'When the inbox automation sweep runs (UTC): it sends the follow-ups that have fallen due and stops the ones a reply, an opt-out or a closed thread ended.',
+  }),
+  define({
+    key: 'inbox.automation_rules',
+    schema: InboxAutomationRulesSchema,
+    // No default (PRD §12 q1520, "Still open: sequence limits"): how many
+    // automatic messages a business may send a customer, and how soon, is the
+    // platform's decision about people's inboxes. Unset, inbox automation is
+    // closed: nothing can be saved and nothing is sent.
+    // Global: the inbox module knows a thread's business by id, not where it is.
+    scope: 'global',
+    source: 'PRD INB-2, §12 q1520; TASK-332',
+    description:
+      'The limits on a business’s inbox automation: saved replies, follow-ups per sequence, how soon and how late a follow-up may be sent, and the longest automatic message. Unset, the feature is closed.',
   }),
   define({
     key: 'reservation.fee_charge_rules',

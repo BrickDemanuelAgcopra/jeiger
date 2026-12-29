@@ -1814,6 +1814,20 @@ Each task below extends this section with what it built; the rules here are the 
   sending a server off or back carries nothing. `GET …/floor/servers` lists the people holding the
   reservation permission at the business by display name, which is what lets the floor set-up choose a
   section's server.
+- **Inbox automation (`INB-2`; built by TASK-332, PRD §12 q1520).** A business keeps one settings document
+  (`inbox_automation`: instant reply, away message, follow-up steps) and its saved replies
+  (`inbox_saved_replies`), written through `/businesses/:id/inbox-automation` and `/saved-replies` at
+  `permission.inbox.manage`. A `message.sent` listener records which side wrote
+  (`inbox_thread_activity`), then: a customer's first message gets the instant reply once per thread; a
+  customer writing while the business is away gets the away message once per away period; a business
+  message schedules its follow-ups as rows (`inbox_follow_ups`, unique on thread, anchor and step) with the
+  words frozen. A customer's message stops every waiting follow-up, and an opt-out word (`STOP` and the
+  like, alone) stops them for good in that thread. A sweep on the `messaging-retention` queue
+  (`inbox.automation_sweep_cron`) judges each due row again with the pure `followUpVerdict`, moves it out of
+  `pending` first and only then writes the line, so nothing is written twice. Every automatic line is a
+  `system` message whose text begins by saying it is automatic. The limits are `inbox.automation_rules`,
+  which has no default: until it is set nothing can be saved and nothing is sent. Not built: email, push or
+  SMS copies of an automatic line (SMS waits on q1340), and stopping a follow-up on a booking.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

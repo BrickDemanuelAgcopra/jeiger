@@ -316,6 +316,14 @@
   "LEAD_CREDIT_REASONS": ["invalid_contact", "duplicate", "outside_service_area", "wrong_service"],
   "LEAD_CREDIT_STATUSES": ["pending", "approved", "rejected"],
   "GUEST_SURVEY_STATUSES": ["sent", "answered", "expired"],
+  "INBOX_FOLLOW_UP_STATUSES": ["pending", "sent", "stopped"],
+  "INBOX_FOLLOW_UP_STOPS": [
+    "customer_replied",
+    "opted_out",
+    "thread_closed",
+    "business_wrote_again",
+    "switched_off"
+  ],
   "INTEGRATION_CONNECTION_STATUSES": ["active", "error"],
   "GREETING_CARD_STATUSES": ["draft", "shared", "withdrawn"],
   "INVITATION_ART": ["balloons", "candles", "blanket", "dice", "glasses", "rocket"],

@@ -759,6 +759,44 @@
     "themeNotice": {
       "title": "Aviso de temática",
       "body": "Uno de tus productos es la temática de un evento. Es un aviso: no hay nada que aceptar ni rechazar. Responde en el hilo si quieres hablar con quien lo organiza."
+    },
+    "automationLink": "Mensajes automáticos y respuestas guardadas",
+    "savedReply": "Respuesta guardada",
+    "savedReplyChoose": "Insertar una respuesta guardada…"
+  },
+  "inboxAutomation": {
+    "title": "Automatización de la bandeja",
+    "subtitle": "Mensajes que tu bandeja envía por ti y respuestas que tienes a mano.",
+    "back": "Volver a la bandeja",
+    "closed": "La automatización de la bandeja aún no está disponible.",
+    "messages": "Mensajes automáticos",
+    "on": "Activado",
+    "save": "Guardar",
+    "saved": "Guardado.",
+    "disclosure": "Cada uno se escribe en la conversación y se marca como automático, para que el cliente sepa que nadie lo escribió. No se envía ningún SMS.",
+    "instant": {
+      "title": "Respuesta instantánea",
+      "hint": "Se envía una vez, cuando un cliente te escribe por primera vez."
+    },
+    "away": {
+      "title": "Mensaje de ausencia",
+      "hint": "Se envía una vez a un cliente que escribe mientras estás ausente, en lugar de la respuesta instantánea.",
+      "until": "De vuelta el (déjalo vacío para seguir ausente hasta que lo desactives)"
+    },
+    "followUps": {
+      "title": "Seguimientos",
+      "hint": "Se envían cuando un cliente no ha respondido a tu último mensaje. Nunca se envía un seguimiento después de que responda, te pida parar o se archive la conversación. Entre {min} y {max} horas, cada uno posterior al anterior.",
+      "hours": "Seguimiento {n}: horas después de tu mensaje",
+      "body": "Seguimiento {n}: qué dice"
+    },
+    "replies": {
+      "title": "Respuestas guardadas",
+      "hint": "Elige una al responder y rellena el cuadro de respuesta; no se envía nada hasta que pulses Enviar. Hasta {max}.",
+      "empty": "Aún no hay respuestas guardadas.",
+      "name": "Nombre",
+      "words": "Qué dice",
+      "add": "Añadir respuesta",
+      "remove": "Quitar"
     }
   },
   "reviews": {
