@@ -995,7 +995,16 @@
     },
     "slideshow": "Fotos de este negocio",
     "slideshowVideo": "Vídeo de {name}",
-    "meetTheOwner": "Conoce al propietario"
+    "meetTheOwner": "Conoce al propietario",
+    "licence": {
+      "heading": "Datos de la licencia",
+      "trade": "Licencia para",
+      "issuingAuthority": "Emitida por",
+      "region": "Válida en",
+      "number": "Número de licencia",
+      "expires": "Caduca",
+      "note": "JEIGER comprobó esta licencia con el documento que aportó el negocio. Puedes confirmarla con quien la emitió."
+    }
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reseñas} one {# reseña} other {# reseñas}}",

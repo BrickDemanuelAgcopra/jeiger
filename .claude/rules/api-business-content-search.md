@@ -428,3 +428,17 @@ recommendation_decided_by IS NULL`), never a read-then-write, and the _reason_ a
   (`not_for_services`), clear it when the kind changes (read the old type only when the type changes), carry
   stored terms across two types of the same kind, and judge stored terms again when a write moves the column
   they are relative to (the price under a range's maximum).
+- **A badge that stands on dated rows, and the renewal that cleared it (`business/verification`, TASK-327).**
+  When a badge column is earned by rows that expire, the expiry statement clears the column only when **no
+  other approved, unexpired row of that kind** stands behind it: a renewed licence holds two approved rows for
+  a while, and the old one lapsing used to take the badge the new one had earned. In one statement the rows
+  being expired are still `approved` in its snapshot, so exclude them **by their own date**, not by status,
+  and return which expiries took a badge with them so only those are announced. Something that happens to a
+  row with nobody deciding (expiry, a warning before it) needs a **scheduled job** — an admin "run now" route
+  alone means it happens when somebody remembers — and can ride the module's existing daily job behind its own
+  `try`, each notice keyed by the row. Fields only one kind of a shared row has go in **their own table keyed
+  by the row**, so the suites that borrow the shared table learn no column. A rule that would close a free
+  capability the day it ships (a paid right no plan grants yet) ships as a switch that is **off**. Tightening
+  what a submit route accepts breaks every existing caller and test at once: keep the wire optional, put the
+  strict rule in the form's own contracts function, and check evidence ownership with the lookup the module
+  already injects.

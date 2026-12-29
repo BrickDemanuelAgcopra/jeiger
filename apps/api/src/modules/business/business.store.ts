@@ -44,6 +44,7 @@ import {
   type DatedHours,
   type HoursClosure,
   type SubmissionStatus,
+  type LicenceDetails,
   type VerificationKind,
   type VerificationStatus,
   type VerificationSubjectType,
@@ -1203,34 +1204,159 @@ export class BusinessStore {
 
   /**
    * Expire every approved verification whose document has passed its date, and
-   * clear the badge column it stood behind.
+   * clear the badge column it stood behind — **unless a newer approval of the
+   * same kind is still live**.
    *
    * One statement rather than a read-then-write loop: the sweep runs on a
    * schedule over rows nobody is looking at, and a loop would race with an
    * administrator approving a renewal.
+   *
+   * TASK-327 · the renewal defect. A listing that renewed its licence holds two
+   * approved rows for a while: the old one about to lapse and the new one. The
+   * old row expiring used to clear the badge the new row had just earned. The
+   * badge is now cleared only when no other approved row of that kind for that
+   * listing is unexpired at `now`. `badgeCleared` says which expiries took a
+   * badge with them, so only those are announced.
    */
-  async expireVerifications(now: Date, manager?: EntityManager): Promise<string[]> {
-    const rows = await this.manager(manager).query<{ id: string }[]>(
+  async expireVerificationRows(
+    now: Date,
+    manager?: EntityManager,
+  ): Promise<
+    {
+      id: string;
+      subjectType: VerificationSubjectType;
+      subjectId: string;
+      kind: VerificationKind;
+      badgeCleared: boolean;
+    }[]
+  > {
+    return this.manager(manager).query(
       `
       WITH expired AS (
         UPDATE verifications
            SET status = 'expired', updated_at = now()
          WHERE status = 'approved' AND expires_at IS NOT NULL AND expires_at <= $1
         RETURNING id, subject_type, subject_id, kind
+      ), lapsed AS (
+        -- The (listing, kind) pairs no other approved, unexpired row still stands behind.
+        -- The rows this statement is expiring are still 'approved' in its snapshot, so
+        -- they are excluded by their own date rather than by their status.
+        SELECT DISTINCT e.subject_id, e.kind
+          FROM expired e
+         WHERE e.subject_type = 'business'
+           AND NOT EXISTS (
+             SELECT 1 FROM verifications live
+              WHERE live.subject_type = 'business'
+                AND live.subject_id = e.subject_id
+                AND live.kind = e.kind
+                AND live.status = 'approved'
+                AND (live.expires_at IS NULL OR live.expires_at > $1)
+           )
       ), cleared AS (
         UPDATE businesses b
-           SET verified_at = CASE WHEN e.kind = 'business' THEN NULL ELSE b.verified_at END,
-               license_verified_at = CASE WHEN e.kind = 'license' THEN NULL ELSE b.license_verified_at END,
+           SET verified_at = CASE
+                 WHEN EXISTS (SELECT 1 FROM lapsed l WHERE l.subject_id = b.id AND l.kind = 'business')
+                 THEN NULL ELSE b.verified_at END,
+               license_verified_at = CASE
+                 WHEN EXISTS (SELECT 1 FROM lapsed l WHERE l.subject_id = b.id AND l.kind = 'license')
+                 THEN NULL ELSE b.license_verified_at END,
                updated_at = now()
-          FROM expired e
-         WHERE e.subject_type = 'business' AND b.id = e.subject_id
+         WHERE b.id IN (SELECT subject_id FROM lapsed)
         RETURNING b.id
       )
-      SELECT id FROM expired
+      SELECT e.id,
+             e.subject_type AS "subjectType",
+             e.subject_id   AS "subjectId",
+             e.kind,
+             EXISTS (
+               SELECT 1 FROM lapsed l WHERE l.subject_id = e.subject_id AND l.kind = e.kind
+             ) AS "badgeCleared"
+        FROM expired e
       `,
       [now],
     );
-    return rows.map((row) => row.id);
+  }
+
+  /** The ids the sweep expired — `expireVerificationRows` for a caller that only counts. */
+  async expireVerifications(now: Date, manager?: EntityManager): Promise<string[]> {
+    return (await this.expireVerificationRows(now, manager)).map((row) => row.id);
+  }
+
+  /* ------------------------------------------- TASK-327 · a licence's own fields */
+
+  async insertLicenceDetails(
+    verificationId: string,
+    details: LicenceDetails,
+    manager?: EntityManager,
+  ): Promise<void> {
+    await this.manager(manager).query(
+      `INSERT INTO verification_licences (verification_id, trade, issuing_authority, region)
+       VALUES ($1, $2, $3, $4)`,
+      [verificationId, details.trade, details.issuingAuthority, details.region],
+    );
+  }
+
+  /** The details of some verifications, by id. One with none (an older request) is absent. */
+  async licenceDetailsOf(verificationIds: readonly string[]): Promise<Map<string, LicenceDetails>> {
+    if (verificationIds.length === 0) return new Map();
+    const rows = await this.manager().query<
+      { id: string; trade: string; issuingAuthority: string; region: string }[]
+    >(
+      `SELECT verification_id AS id, trade, issuing_authority AS "issuingAuthority", region
+         FROM verification_licences WHERE verification_id = ANY($1::uuid[])`,
+      [[...verificationIds]],
+    );
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        { trade: row.trade, issuingAuthority: row.issuingAuthority, region: row.region },
+      ]),
+    );
+  }
+
+  /**
+   * The licence a listing's badge stands on: its approved, unexpired `license`
+   * verification with the latest expiry (no expiry counts as latest).
+   */
+  async liveLicenceOf(businessId: string, now: Date): Promise<VerificationRow | undefined> {
+    const row = await this.manager()
+      .getRepository(VerificationRow)
+      .createQueryBuilder('v')
+      .where('v.subject_type = :type', { type: 'business' })
+      .andWhere('v.subject_id = :businessId', { businessId })
+      .andWhere(`v.kind = 'license' AND v.status = 'approved'`)
+      .andWhere('(v.expires_at IS NULL OR v.expires_at > :now)', { now })
+      .orderBy('v.expires_at', 'DESC', 'NULLS FIRST')
+      .addOrderBy('v.decided_at', 'DESC')
+      .getOne();
+    return row ?? undefined;
+  }
+
+  /**
+   * Approved licences that run out on one UTC day **and are the last thing
+   * their badge stands on** — a listing that already holds a later approval is
+   * not warned about the old one.
+   */
+  async licencesExpiringOn(day: string, limit: number): Promise<VerificationRow[]> {
+    return this.manager()
+      .getRepository(VerificationRow)
+      .createQueryBuilder('v')
+      .where(`v.subject_type = 'business' AND v.kind = 'license' AND v.status = 'approved'`)
+      .andWhere(`v.expires_at >= CAST(:day AS date) AND v.expires_at < CAST(:day AS date) + 1`, {
+        day,
+      })
+      .andWhere(
+        `NOT EXISTS (
+           SELECT 1 FROM verifications later
+            WHERE later.subject_type = 'business' AND later.subject_id = v.subject_id
+              AND later.kind = 'license' AND later.status = 'approved'
+              AND later.id <> v.id
+              AND (later.expires_at IS NULL OR later.expires_at > v.expires_at)
+         )`,
+      )
+      .orderBy('v.id', 'ASC')
+      .take(limit)
+      .getMany();
   }
 
   /*

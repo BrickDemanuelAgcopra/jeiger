@@ -808,6 +808,82 @@ describe('the business module', () => {
       expect((await store.findById(id))?.licenseVerifiedAt).not.toBeNull();
     });
 
+    it('keeps the badge when a renewed licence’s old row lapses, and takes it when the renewal does (TASK-327)', async () => {
+      const id = await seedBusiness();
+      const approved = (expiresAt: Date) =>
+        store.insertVerification({
+          subjectType: 'business',
+          subjectId: id,
+          kind: 'license',
+          status: 'approved',
+          decidedBy: USER,
+          decidedAt: new Date('2026-01-01T00:00:00Z'),
+          expiresAt,
+        });
+      const old = await approved(new Date('2026-06-01T00:00:00Z'));
+      const renewal = await approved(new Date('2027-06-01T00:00:00Z'));
+      await store.update(id, { licenseVerifiedAt: new Date('2026-05-01T00:00:00Z') });
+
+      // The old row lapses: it is expired, and the badge the renewal earned stays.
+      const first = await store.expireVerificationRows(new Date('2026-07-01T00:00:00Z'));
+      expect(first).toEqual([
+        {
+          id: old.id,
+          subjectType: 'business',
+          subjectId: id,
+          kind: 'license',
+          badgeCleared: false,
+        },
+      ]);
+      expect((await store.findVerification(old.id))?.status).toBe('expired');
+      expect((await store.findById(id))?.licenseVerifiedAt).not.toBeNull();
+      expect((await store.liveLicenceOf(id, new Date('2026-07-01T00:00:00Z')))?.id).toBe(
+        renewal.id,
+      );
+
+      // A year on the renewal lapses too, and nothing stands behind the badge.
+      const second = await store.expireVerificationRows(new Date('2027-07-01T00:00:00Z'));
+      expect(second).toEqual([
+        {
+          id: renewal.id,
+          subjectType: 'business',
+          subjectId: id,
+          kind: 'license',
+          badgeCleared: true,
+        },
+      ]);
+      expect((await store.findById(id))?.licenseVerifiedAt).toBeNull();
+      expect(await store.liveLicenceOf(id, new Date('2027-07-01T00:00:00Z'))).toBeUndefined();
+    });
+
+    it('clears the badge when two rows lapse in the same sweep, and warns only about the last one standing (TASK-327)', async () => {
+      const id = await seedBusiness();
+      const approved = (expiresAt: Date) =>
+        store.insertVerification({
+          subjectType: 'business',
+          subjectId: id,
+          kind: 'license',
+          status: 'approved',
+          decidedBy: USER,
+          decidedAt: new Date('2026-01-01T00:00:00Z'),
+          expiresAt,
+        });
+      const earlier = await approved(new Date('2026-06-01T09:00:00Z'));
+      const later = await approved(new Date('2026-06-20T09:00:00Z'));
+      await store.update(id, { licenseVerifiedAt: new Date('2026-01-01T00:00:00Z') });
+
+      // Only the later one is what the badge will stand on last.
+      expect(await store.licencesExpiringOn('2026-06-01', 10)).toEqual([]);
+      expect((await store.licencesExpiringOn('2026-06-20', 10)).map((row) => row.id)).toEqual([
+        later.id,
+      ]);
+
+      const expired = await store.expireVerificationRows(new Date('2026-07-01T00:00:00Z'));
+      expect(expired.map((row) => row.id).toSorted()).toEqual([earlier.id, later.id].toSorted());
+      expect(expired.every((row) => row.badgeCleared)).toBe(true);
+      expect((await store.findById(id))?.licenseVerifiedAt).toBeNull();
+    });
+
     it('leaves a business verification’s badge alone when a licence lapses', async () => {
       const id = await seedBusiness();
       await store.insertVerification({

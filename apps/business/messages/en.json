@@ -776,6 +776,13 @@
     "belowThreshold": "There are not enough reviews yet for an average to be shown publicly."
   },
   "verification": {
+    "licence": {
+      "hint": "These show behind your Verified License badge, so customers can check the licence with its issuer.",
+      "trade": "What the licence is for",
+      "issuingAuthority": "Issued by",
+      "region": "Where it is valid",
+      "number": "Licence number"
+    },
     "title": "Verification",
     "subtitle": "Prove the business is yours, and that your licences are current.",
     "kind": "What you are proving",

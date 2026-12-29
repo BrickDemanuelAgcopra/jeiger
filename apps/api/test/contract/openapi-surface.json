@@ -9532,6 +9532,23 @@
       }
     }
   },
+  "/api/v1/admin/verifications/{verificationId}/licence": {
+    "get": {
+      "operationId": "AdminVerificationsController_licence_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:verificationId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/virtual-goods/items": {
     "get": {
       "operationId": "AdminVirtualGoodsController_list_v1",
@@ -13213,6 +13230,19 @@
         "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/licence": {
+    "get": {
+      "operationId": "BusinessLicenceController_licence_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty"
       }
     }
   },

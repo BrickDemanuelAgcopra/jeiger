@@ -66,7 +66,8 @@ function build() {
     store as never,
     audit as never,
     events,
-    { mediaIdsFor: async () => [] } as never,
+    // TASK-327 · evidence is the listing's own media: `MEDIA` is, and nothing else.
+    { mediaIdsFor: async () => [MEDIA] } as never,
   );
 
   const reports = new BusinessReportService(

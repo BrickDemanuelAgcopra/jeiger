@@ -776,6 +776,13 @@
     "belowThreshold": "Todavía no hay suficientes reseñas para mostrar una media en público."
   },
   "verification": {
+    "licence": {
+      "hint": "Se muestran detrás de tu distintivo de Licencia verificada, para que los clientes puedan comprobar la licencia con quien la emitió.",
+      "trade": "Para qué es la licencia",
+      "issuingAuthority": "Emitida por",
+      "region": "Dónde es válida",
+      "number": "Número de licencia"
+    },
     "title": "Verificación",
     "subtitle": "Demuestra que el negocio es tuyo y que tus licencias están vigentes.",
     "kind": "Qué estás demostrando",

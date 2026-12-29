@@ -37,7 +37,7 @@ import {
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable, pageSummary } from '@/components/table';
 import { can } from '@/lib/operator';
-import { listVerifications } from '@/lib/server/businesses';
+import { licenceDetailsFor, listVerifications } from '@/lib/server/businesses';
 import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'Verification & Licenses' };
@@ -61,6 +61,12 @@ export default async function VerificationLicensesPage({
   ]);
 
   const canVerify = session !== undefined && can(session, 'permission.business.verify');
+  // TASK-327 · what each licence request is a licence for, to check against the document.
+  const licences = verifications.ok
+    ? await licenceDetailsFor(
+        verifications.data.items.filter((row) => row.kind === 'license').map((row) => row.id),
+      )
+    : new Map<string, never>();
 
   return (
     <>
@@ -150,7 +156,7 @@ export default async function VerificationLicensesPage({
                     ))}
                   </span>
                 ),
-                reference: row.reference ?? '—',
+                reference: <LicenceCell reference={row.reference} licence={licences.get(row.id)} />,
                 expires: row.expiresAt?.slice(0, 10) ?? 'no date',
                 status: (
                   <Badge mono size="sm" tone={row.status === 'approved' ? 'success' : 'neutral'}>
@@ -201,4 +207,27 @@ export default async function VerificationLicensesPage({
 function one(value: string | string[] | undefined): string | undefined {
   const first = Array.isArray(value) ? value[0] : value;
   return first === undefined || first.length === 0 ? undefined : first;
+}
+
+/**
+ * TASK-327 · the reference, and for a licence what it is a licence for. A
+ * reviewer approves a badge customers will read these fields behind, so they
+ * are beside the number rather than a click away.
+ */
+function LicenceCell({
+  reference,
+  licence,
+}: {
+  readonly reference: string | null;
+  readonly licence: { trade: string; issuingAuthority: string; region: string } | undefined;
+}): React.JSX.Element {
+  if (licence === undefined) return <>{reference ?? '—'}</>;
+  return (
+    <span className="flex flex-col gap-0.5" data-testid="licence-details">
+      <span>{reference ?? '—'}</span>
+      <span className="font-sans text-xs text-foreground-muted">
+        {licence.trade} · {licence.issuingAuthority} · {licence.region}
+      </span>
+    </span>
+  );
 }

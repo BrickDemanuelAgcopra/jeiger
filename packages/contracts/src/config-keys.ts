@@ -7440,6 +7440,31 @@ const productKeys = [
       'How many days before an approved permit expires the business is told it is expiring soon. 0 sends no warning.',
   }),
   define({
+    key: 'verification.license_expiry_notice_days',
+    schema: z.int().min(0).max(120),
+    // Thirty days, the permit warning's working default: a trade licence is
+    // renewed with an authority, and that takes weeks. Zero sends no warning.
+    default: 30,
+    scope: 'global',
+    source:
+      'PRD PAGE-2 ("removed automatically when it lapses"); TASK-327 working default, mirroring `product.permit_expiry_notice_days`',
+    description:
+      'How many days before an approved licence expires the business is told it is expiring soon. 0 sends no warning.',
+  }),
+  define({
+    key: 'verification.license_requires_plan',
+    schema: z.boolean(),
+    // Off: licence verification stays open to every listing, as it was, until
+    // a plan actually grants `licenses`. Turned on with no such plan it would
+    // close the badge to everybody.
+    default: false,
+    scope: 'region',
+    source:
+      'PRD PAGE-2 ("Verified licence as a paid right"); §12 q1513. Off until the owner prices the add-on (TASK-327)',
+    description:
+      'When on, a licence verification can be submitted only for a listing whose plan or add-ons grant `licenses`.',
+  }),
+  define({
     key: 'product.likes_per_user_per_day',
     schema: z.int().positive(),
     /*

@@ -19,7 +19,7 @@
 import type { Metadata } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { fairPricesShown } from '@jeiger/contracts';
 
 import { AdSlot } from '@/components/ads/ad-slot';
@@ -28,9 +28,16 @@ import { BusinessAttributeSections } from '@/components/business/attribute-secti
 import { FairPrice } from '@/components/business/fair-price';
 import { BusinessJsonLd } from '@/components/business/json-ld';
 import { HoursTable } from '@/components/business/hours-table';
+import { LicenceDetails } from '@/components/business/licence-details';
 import { MeetTheOwner } from '@/components/business/meet-the-owner';
 import { BusinessSlideshow } from '@/components/business/slideshow';
-import { business, fairPriceEstimates, gallery, products } from '@/lib/server/business';
+import {
+  business,
+  fairPriceEstimates,
+  gallery,
+  products,
+  publicLicence,
+} from '@/lib/server/business';
 import { loadBusinessPage } from '@/lib/server/business-page';
 import {
   cachedImage,
@@ -107,10 +114,11 @@ export default async function BusinessOverviewPage({
 }): Promise<React.JSX.Element> {
   const { slug } = await params;
 
-  const [data, t, headerList] = await Promise.all([
+  const [data, t, headerList, locale] = await Promise.all([
     loadBusinessPage(slug),
     getTranslations('business'),
     headers(),
+    getLocale(),
   ]);
 
   const { business: listing } = data;
@@ -119,7 +127,7 @@ export default async function BusinessOverviewPage({
   const country = listing.region;
   // TASK-325 · the owner's note is the Branded profile's: drawn while the plan holds.
   const owner = listing.upgrades.branding ? (listing.meetTheOwner ?? null) : null;
-  const [photos, catalogue, slideshow, ownerPhoto, fairPrices] = await Promise.all([
+  const [photos, catalogue, slideshow, ownerPhoto, licence, fairPrices] = await Promise.all([
     gallery('business', listing.id, { order: 'popular', limit: 6 }),
     products(listing.id, { limit: 4 }),
     /*
@@ -129,6 +137,8 @@ export default async function BusinessOverviewPage({
      */
     cachedImages(listing.slideshowMediaIds),
     owner?.photoMediaId == null ? Promise.resolve(undefined) : cachedImage(owner.photoMediaId),
+    // TASK-327 · asked only for a listing that shows the badge.
+    listing.badges.includes('verified_license') ? publicLicence(listing.id) : Promise.resolve(null),
     /*
      * TASK-106o · §39's fair-price estimate: each program the listing is
      * certified in, for the country its rules resolve at — where the job is
@@ -252,6 +262,28 @@ export default async function BusinessOverviewPage({
               </h2>
               <p className="whitespace-pre-line text-sm">{listing.history}</p>
             </section>
+          )}
+
+          {licence === null ? null : (
+            <LicenceDetails
+              licence={licence}
+              labels={{
+                heading: t('licence.heading'),
+                trade: t('licence.trade'),
+                issuingAuthority: t('licence.issuingAuthority'),
+                region: t('licence.region'),
+                number: t('licence.number'),
+                expires: t('licence.expires'),
+                note: t('licence.note'),
+              }}
+              expiresOn={
+                licence.expiresAt === null
+                  ? undefined
+                  : new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: 'UTC' }).format(
+                      new Date(licence.expiresAt),
+                    )
+              }
+            />
           )}
 
           {owner === null ? null : (

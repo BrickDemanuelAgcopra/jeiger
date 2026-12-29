@@ -27,23 +27,30 @@
  * path.
  */
 
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import type {
-  VerificationDecision,
-  VerificationKind,
-  VerificationStatus,
-  VerificationSubmit,
-  VerificationSubjectType,
+import {
+  licenceSubmitProblems,
+  type FieldError,
+  type LicenceDetails,
+  type PublicLicence,
+  type VerificationDecision,
+  type VerificationKind,
+  type VerificationStatus,
+  type VerificationSubmit,
+  type VerificationSubjectType,
 } from '@jeiger/contracts';
 
 import { AuditService } from '../../config/audit.service.js';
+import { ConfigStore } from '../../config/config-store.service.js';
 import { MEDIA_LOOKUP, type MediaLookupPort } from '../../content/media/media-lookup.port.js';
 import { BUSINESS_AUDIT_ACTIONS, BUSINESS_ENTITY_TYPES } from '../business.constants.js';
 import { BusinessEvents } from '../business.events.js';
 import { BusinessStore } from '../business.store.js';
+import type { BusinessRow } from '../entities/business.entity.js';
 import type { VerificationRow } from '../entities/verification.entity.js';
+import { PageUpgradesService } from '../page/page-upgrades.service.js';
 
 export class VerificationRejectedError extends Error {
   constructor(
@@ -53,8 +60,15 @@ export class VerificationRejectedError extends Error {
       | 'already_pending'
       | 'wrong_subject'
       // P70: organizer evidence that is not the organizer's own verification media.
-      | 'invalid_documents',
+      // TASK-327: or a listing's evidence that is not the listing's own media.
+      | 'invalid_documents'
+      // TASK-327: licence fields on another kind of request, or blank ones.
+      | 'incomplete_licence'
+      // TASK-327: the listing's plan does not include a Verified License.
+      | 'plan_required',
     message: string,
+    /** Field problems, for a refusal that is about what was typed. */
+    readonly fieldErrors: readonly FieldError[] = [],
   ) {
     super(message);
     this.name = 'VerificationRejectedError';
@@ -69,6 +83,9 @@ export class VerificationService {
     private readonly audit: AuditService,
     private readonly events: BusinessEvents,
     @Inject(MEDIA_LOOKUP) private readonly media: MediaLookupPort,
+    // TASK-327 · both optional, so a hand-built service keeps the licence free.
+    @Optional() private readonly upgrades?: PageUpgradesService,
+    @Optional() private readonly config?: ConfigStore,
   ) {}
 
   async get(id: string): Promise<VerificationRow> {
@@ -114,8 +131,37 @@ export class VerificationService {
         `A ${input.kind} verification cannot be filed on a ${subjectType}.`,
       );
     }
-    if (subjectType === 'business' && (await this.store.findById(subjectId)) === undefined) {
+    const listing = subjectType === 'business' ? await this.store.findById(subjectId) : undefined;
+    if (subjectType === 'business' && listing === undefined) {
       throw new VerificationRejectedError('not_found', 'No such business.');
+    }
+
+    // TASK-327 · only a licence request carries licence fields.
+    const problems = licenceSubmitProblems(input);
+    if (problems.length > 0) {
+      throw new VerificationRejectedError(
+        'incomplete_licence',
+        'That licence request is not complete.',
+        problems,
+      );
+    }
+    if (listing !== undefined) {
+      // TASK-327 · evidence is the listing's own. A media id from another
+      // listing or another account is the same refusal as one that does not
+      // exist, so the route cannot be used to ask whose a file is.
+      const owned = new Set(await this.media.mediaIdsFor('business', subjectId));
+      if (!input.documentMediaIds.every((id) => owned.has(id))) {
+        throw new VerificationRejectedError(
+          'invalid_documents',
+          'Every document has to be one this listing uploaded.',
+        );
+      }
+      if (input.kind === 'license' && !(await this.licenceIncluded(listing))) {
+        throw new VerificationRejectedError(
+          'plan_required',
+          'A Verified License is not included in this listing’s plan.',
+        );
+      }
     }
 
     const existing = await this.store.verificationsFor(subjectType, subjectId);
@@ -126,19 +172,94 @@ export class VerificationService {
       );
     }
 
-    return this.store.insertVerification({
-      subjectType,
-      subjectId,
-      kind: input.kind,
-      status: 'pending',
-      documentMediaIds: [...input.documentMediaIds],
-      reference: input.reference ?? null,
-      submittedBy,
-      expiresAt:
-        input.expiresAt === undefined || input.expiresAt === null
-          ? null
-          : new Date(input.expiresAt),
+    const licence =
+      input.licence == null
+        ? null
+        : {
+            trade: input.licence.trade.trim(),
+            issuingAuthority: input.licence.issuingAuthority.trim(),
+            region: input.licence.region.trim(),
+          };
+    if (licence !== null && Object.values(licence).some((value) => value.length === 0)) {
+      throw new VerificationRejectedError(
+        'incomplete_licence',
+        'That licence request is not complete.',
+        [
+          {
+            path: 'licence',
+            code: 'required',
+            message: 'Say what the licence is for, who issued it and where it is valid.',
+          },
+        ],
+      );
+    }
+    return this.dataSource.transaction(async (manager) => {
+      const row = await this.store.insertVerification(
+        {
+          subjectType,
+          subjectId,
+          kind: input.kind,
+          status: 'pending',
+          documentMediaIds: [...input.documentMediaIds],
+          reference: input.reference ?? null,
+          submittedBy,
+          expiresAt:
+            input.expiresAt === undefined || input.expiresAt === null
+              ? null
+              : new Date(input.expiresAt),
+        },
+        manager,
+      );
+      // The request and what it is a licence for, together or not at all.
+      if (licence !== null) await this.store.insertLicenceDetails(row.id, licence, manager);
+      return row;
     });
+  }
+
+  /**
+   * TASK-327 · whether this listing may ask for a Verified License. Open to
+   * every listing unless `verification.license_requires_plan` is on where the
+   * listing is; then it is the listing's plan or add-ons (`licenses`). A switch
+   * or a plan that cannot be read refuses: the paid right is not given away
+   * because a lookup failed, and the request can be made again.
+   */
+  private async licenceIncluded(listing: BusinessRow): Promise<boolean> {
+    if (this.config === undefined || this.upgrades === undefined) return true;
+    try {
+      const context = await this.upgrades.regionOf(listing);
+      if (!(await this.config.get('verification.license_requires_plan', context))) return true;
+      return await this.upgrades.includesLicences(listing);
+    } catch {
+      return false;
+    }
+  }
+
+  /* ------------------------------------------- TASK-327 · a licence's own fields */
+
+  /** What some verifications are licences for, by id. */
+  licenceDetailsOf(verificationIds: readonly string[]): Promise<Map<string, LicenceDetails>> {
+    return this.store.licenceDetailsOf(verificationIds);
+  }
+
+  /**
+   * What a reader sees behind a listing's Verified License badge, or `null`:
+   * only for a published listing that holds the badge, from the approved,
+   * unexpired licence it stands on. A badge earned before licences had fields
+   * has no details to show, and answers `null`.
+   */
+  async publicLicenceOf(businessId: string, now: Date = new Date()): Promise<PublicLicence | null> {
+    const listing = await this.store.findById(businessId);
+    if (listing?.status !== 'published' || listing.licenseVerifiedAt === null) return null;
+    const live = await this.store.liveLicenceOf(businessId, now);
+    if (live === undefined) return null;
+    const details = (await this.store.licenceDetailsOf([live.id])).get(live.id);
+    if (details === undefined) return null;
+    return {
+      ...details,
+      number: live.reference,
+      expiresAt: live.expiresAt?.toISOString() ?? null,
+      verifiedAt: (live.decidedAt ?? listing.licenseVerifiedAt).toISOString(),
+    };
   }
 
   /**

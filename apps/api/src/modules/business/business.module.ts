@@ -131,6 +131,7 @@ import { BusinessBrandingSource } from './page/business-branding.source.js';
 import { BusinessOpenStateSource } from './hours/business-open-state.source.js';
 import { BusinessQaSource } from './qa/business-qa.source.js';
 import { ProductFeedSource } from './products/product-feed.source.js';
+import { BusinessLicenceController } from './business-licence.controller.js';
 import { BusinessesController } from './businesses.controller.js';
 // P82 · `PAGE-1` — the page upgrades, the posts and the portfolio.
 import { AdminBusinessPostsController } from './page/admin-business-page.controller.js';
@@ -215,6 +216,7 @@ import {
   BusinessVenueModeController,
 } from './venue/venue-mode.controllers.js';
 import { VenueService } from './venue/venue.service.js';
+import { LicenceSweepService } from './verification/licence-sweep.service.js';
 import { VerificationService } from './verification/verification.service.js';
 import { BusinessStagingSeedContributor } from './staging-seed.contributor.js';
 import { BusinessAnalyticsSource } from './analytics/business-analytics.source.js';
@@ -318,6 +320,8 @@ export class BusinessModule {
         // pattern from another controller registered ahead of it would swallow the
         // literal segment.
         BusinessesController,
+        // TASK-327 · the licence behind the badge. A literal second segment, shadowed by nothing.
+        BusinessLicenceController,
         // `MeBusinessesController` declares `/me/businesses` — the location
         // switcher's read, on a path no other controller here touches.
         MeBusinessesController,
@@ -411,6 +415,8 @@ export class BusinessModule {
         ProductPermitStore,
         ProductPermitService,
         PermitEnforcementService,
+        // TASK-327 · `PAGE-2`: a licence expires, and warns first, with no admin click.
+        LicenceSweepService,
         ProductService,
         ProductSearchService,
         ProductActionService,

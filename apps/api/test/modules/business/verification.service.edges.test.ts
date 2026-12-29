@@ -129,7 +129,7 @@ describe('the sweep', () => {
   it('reports how many it expired, defaulting to now', async () => {
     const seen: Date[] = [];
     class SweepStore extends FakeBusinessStore {
-      async expireVerifications(now: Date): Promise<string[]> {
+      override async expireVerifications(now: Date): Promise<string[]> {
         seen.push(now);
         return ['a', 'b'];
       }

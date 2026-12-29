@@ -1765,8 +1765,21 @@ Each task below extends this section with what it built; the rules here are the 
   ends the page is sold again within the entitlement cache's lifetime. A page asking about its own listing
   names it (`EntitlementContext.listingId`), so add-ons bought for that listing (TASK-324) count on its own
   page whatever the plan-holder switch says; before this the public page read only the owner's account plans.
-- **Verified licence (`PAGE-2`).** A daily job on the `business` queue clears a badge only when no later approval
-  is live, and reminds the owner before the expiry date.
+- **Verified licence (`PAGE-2`, `VER-2`; built by TASK-327).** A licence is fields: trade, issuing authority
+  and region in `verification_licences` (keyed by the verification, written once with the request), with the
+  number in the request's `reference` and the expiry in `expires_at`. The API keeps them optional (a reviewer
+  may still set the expiry with the decision) and refuses them only on a request that is not a licence; the
+  dashboard's form asks for all five (`licenceFormProblems`). **Evidence is the listing's own media** — a
+  document id that is not, whoever's it is, is one refusal. `verification.license_requires_plan` (off) makes a
+  licence request ask the listing's plan and add-ons for `licenses`; off, the badge is open to every listing as
+  before. **Expiry is one statement** (`expireVerificationRows`): rows past their date become `expired`, and a
+  badge is cleared only when no other approved, unexpired row of that kind stands behind it, so a renewal keeps
+  its badge when the old row lapses. `LicenceSweepService` runs it on the business module's existing daily job
+  (after the permits), announces a listing whose badge went, tells the owner and the filer
+  (`business.license_expired`), and warns `verification.license_expiry_notice_days` ahead
+  (`business.license_expiring`) — each once, keyed by the verification, and not for a licence a later approval
+  already covers. `GET /businesses/:id/licence` (public) answers what stands behind the badge, and the review
+  queue reads the fields beside the number.
 - **Reservation fees (`RST-8`).** A charge is a `transactions` row on its own stream, then a Connect transfer of
   the amount less the platform fee — the platform-charge-then-transfer model gifts and tickets use.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and

@@ -42,6 +42,11 @@ export function VerificationForm({
     FormData
   >(submitVerificationAction, IDLE);
   const [documents, setDocuments] = useState<readonly string[]>([]);
+  const [kind, setKind] = useState<string>('business');
+  const fieldError = (path: string): string | undefined =>
+    state === undefined || state.ok
+      ? undefined
+      : state.fieldErrors.find((entry) => entry.path === path)?.message;
   const [, startTransition] = useTransition();
 
   /*
@@ -65,7 +70,8 @@ export function VerificationForm({
       <Select
         name="kind"
         label={t('kind')}
-        defaultValue="business"
+        value={kind}
+        onChange={setKind}
         /*
          * Two of the catalogue's three. `organizer` verifies a *person* running
          * groups and its subject is a user rather than a business, so a
@@ -77,8 +83,50 @@ export function VerificationForm({
         ]}
       />
 
-      <Input name="reference" label={t('reference')} mono />
-      <Input name="expiresAt" type="date" label={t('expiresAt')} />
+      {/*
+       * TASK-327 · `PAGE-2`. A licence is fields, not only a file: what it
+       * permits, who issued it, where it is valid, its number and the day it
+       * runs out. They are what a reviewer checks against the document and
+       * what a customer sees behind the badge.
+       */}
+      {kind === 'license' ? (
+        <fieldset className="space-y-4" data-testid="licence-fields">
+          <legend className="text-sm text-foreground-muted">{t('licence.hint')}</legend>
+          <Input
+            name="trade"
+            label={t('licence.trade')}
+            maxLength={120}
+            {...(fieldError('trade') === undefined ? {} : { error: fieldError('trade') })}
+          />
+          <Input
+            name="issuingAuthority"
+            label={t('licence.issuingAuthority')}
+            maxLength={160}
+            {...(fieldError('issuingAuthority') === undefined
+              ? {}
+              : { error: fieldError('issuingAuthority') })}
+          />
+          <Input
+            name="region"
+            label={t('licence.region')}
+            maxLength={120}
+            {...(fieldError('region') === undefined ? {} : { error: fieldError('region') })}
+          />
+        </fieldset>
+      ) : null}
+
+      <Input
+        name="reference"
+        label={kind === 'license' ? t('licence.number') : t('reference')}
+        mono
+        {...(fieldError('reference') === undefined ? {} : { error: fieldError('reference') })}
+      />
+      <Input
+        name="expiresAt"
+        type="date"
+        label={t('expiresAt')}
+        {...(fieldError('expiresAt') === undefined ? {} : { error: fieldError('expiresAt') })}
+      />
 
       <MediaUploader
         ownerType="business"

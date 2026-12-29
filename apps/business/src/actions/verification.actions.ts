@@ -27,13 +27,13 @@
 
 import { revalidatePath } from 'next/cache';
 
-import { fromZod, success, type ActionResult } from '@/actions/action-result';
+import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { apiFailure } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
-import { VerificationFormSchema } from '@/lib/verification-form';
+import { VerificationFormSchema, readVerificationForm } from '@/lib/verification-form';
 
 const EDIT = 'permission.business.edit';
 
@@ -45,15 +45,15 @@ export async function submitVerificationAction(
   const allowed = await authorise(form, businessId, EDIT);
   if (!allowed.ok) return allowed;
 
-  const parsed = VerificationFormSchema.safeParse({
-    kind: form.get('kind'),
-    documentMediaIds: form
-      .getAll('documentMediaIds')
-      .map((value) => String(value))
-      .filter((value) => value.length > 0),
-    reference: emptyToNull(String(form.get('reference') ?? '')),
-    expiresAt: emptyToNull(String(form.get('expiresAt') ?? '')),
-  });
+  // TASK-327 · a licence states what it is for, its number and its expiry.
+  const read = readVerificationForm(form, new Date().toISOString().slice(0, 10));
+  if (!read.ok) {
+    return failure('Fill in the licence’s details before sending it.', {
+      code: 'validation_failed',
+      fieldErrors: read.fieldErrors,
+    });
+  }
+  const parsed = VerificationFormSchema.safeParse(read.input);
   if (!parsed.success) return fromZod(parsed.error, 'That submission could not be made.');
 
   try {
@@ -70,9 +70,4 @@ export async function submitVerificationAction(
   } catch (error) {
     return apiFailure(error);
   }
-}
-
-function emptyToNull(value: string): string | null {
-  const trimmed = value.trim();
-  return trimmed.length === 0 ? null : trimmed;
 }

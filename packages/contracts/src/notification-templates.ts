@@ -897,6 +897,24 @@ const businessTemplates = [
     channels: ['email', 'push', 'inbox'],
     ...pending,
   }),
+  define({
+    key: 'business.license_expiring',
+    category: 'business',
+    description:
+      'An approved licence expires soon (`verification.license_expiry_notice_days`), so its Verified License badge will go unless a new one is approved.',
+    source: 'PRD PAGE-2, VER-2; TASK-327',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
+  define({
+    key: 'business.license_expired',
+    category: 'business',
+    description:
+      'A licence expired with no newer approval, and the listing lost its Verified License badge.',
+    source: 'PRD PAGE-2, VER-2; TASK-327',
+    channels: ['email', 'push', 'inbox'],
+    ...pending,
+  }),
   /*
    * TASK-247c (`TRN-6`, `RST-7`; PRD §12 q1417): a tournament asked the venue to
    * keep a round's tee times or lanes (a Tournament request thread), fired by

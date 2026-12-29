@@ -34,7 +34,7 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import { pageUpgradesFor, type PageUpgrades } from '@jeiger/contracts';
+import { pageUpgradesFor, type ConfigContext, type PageUpgrades } from '@jeiger/contracts';
 
 import { RbacService } from '../../config/rbac/rbac.service.js';
 import type { EntitlementContext } from '../../entitlement/can/entitlement-context.js';
@@ -144,9 +144,24 @@ export class PageUpgradesService {
     return this.allows(await this.contextFor(row), 'page.no_competitor_ads');
   }
 
+  /** The config context of where a listing is: its country, or nothing. */
+  regionOf(row: BusinessRow): Promise<ConfigContext> {
+    return this.businesses.configContext(row.locationId);
+  }
+
+  /**
+   * TASK-327 · whether this listing's plan or add-ons include a Verified
+   * License (`licenses`). Asked only where `verification.license_requires_plan`
+   * is on; an unclaimed listing has bought nothing.
+   */
+  async includesLicences(row: BusinessRow): Promise<boolean> {
+    if (row.ownerUserId === null) return false;
+    return this.allows(await this.contextFor(row), 'licenses');
+  }
+
   private async allows(
     context: EntitlementContext,
-    key: 'branding' | 'highlights' | 'portfolio' | 'page.no_competitor_ads',
+    key: 'branding' | 'highlights' | 'portfolio' | 'page.no_competitor_ads' | 'licenses',
   ): Promise<boolean> {
     const decision = await this.resolver.can(context, key, { consume: false });
     return decision.allowed;

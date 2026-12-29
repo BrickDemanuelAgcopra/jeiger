@@ -39,6 +39,7 @@ import {
   MinorUnitsSchema,
 } from './primitives.js';
 import { CalendarDateSchema, WeeklyHoursSchema } from './business-hours.js';
+import type { FieldError } from './errors.js';
 import type { AttributeType, AttributeWithOptions } from './taxonomy.js';
 import { VenueAvailabilityHintSchema } from './venue-booking.js';
 import { VenueTypeSummarySchema } from './venue-types.js';
@@ -1066,6 +1067,30 @@ export type Verification = z.infer<typeof VerificationSchema>;
 /** The most documents one verification request carries (the API's DTO says the same). */
 export const VERIFICATION_DOCUMENTS_MAX = 10;
 
+/*
+ * ---------------------------------------------------------------------------
+ * A licence, as fields (TASK-327 · `PAGE-2`, `VER-2`)
+ *
+ * A Verified License badge stands for a real document: a trade, the body that
+ * issued it, where it is valid, its number and the day it runs out. The number
+ * is the request's `reference` and the day its `expiresAt`; the other three
+ * are these fields. They are what a reviewer checks against the document and
+ * what a reader sees behind the badge.
+ * ---------------------------------------------------------------------------
+ */
+
+export const LicenceDetailsSchema = z
+  .object({
+    /** What the licence permits: "Electrician", "General contractor". */
+    trade: z.string().trim().min(1).max(120),
+    /** The body that issued it. */
+    issuingAuthority: z.string().trim().min(1).max(160),
+    /** Where it is valid: a state, a province, a country — as the document says. */
+    region: z.string().trim().min(1).max(120),
+  })
+  .strict();
+export type LicenceDetails = z.infer<typeof LicenceDetailsSchema>;
+
 export const VerificationSubmitSchema = z
   .object({
     kind: VerificationKindSchema,
@@ -1074,9 +1099,113 @@ export const VerificationSubmitSchema = z
     reference: z.string().trim().min(1).max(120).nullish(),
     /** When the document itself expires; the badge expires with it. */
     expiresAt: IsoDateTimeSchema.nullish(),
+    /** TASK-327 · a licence's own fields. Only a `license` request carries them. */
+    licence: LicenceDetailsSchema.nullish(),
   })
   .strict();
 export type VerificationSubmit = z.infer<typeof VerificationSubmitSchema>;
+
+/**
+ * What the API refuses about a request's licence fields.
+ *
+ * Only what can never be right: licence fields on a request that is not for a
+ * licence. The fields themselves stay optional on the wire — a reviewer may
+ * read the expiry off the document and set it with the decision, as before —
+ * and {@link licenceFormProblems} is what a form asks for.
+ */
+export function licenceSubmitProblems(
+  input: Pick<VerificationSubmit, 'kind' | 'licence'>,
+): FieldError[] {
+  return input.kind === 'license' || input.licence == null
+    ? []
+    : [
+        {
+          path: 'licence',
+          code: 'not_a_licence',
+          message: 'Only a licence request carries licence details.',
+        },
+      ];
+}
+
+/**
+ * What a licence form is missing, as field problems: the trade, the issuing
+ * authority, the region, the number, and an expiry that has not passed. A
+ * badge with none of them is one nobody can check and that never lapses, so
+ * the dashboard asks for all five before it sends anything. Each problem's
+ * `path` is the request field the box feeds (`expiresAt` for the day typed).
+ */
+export function licenceFormProblems(
+  input: {
+    readonly trade: string;
+    readonly issuingAuthority: string;
+    readonly region: string;
+    readonly reference: string;
+    /** A calendar day, `YYYY-MM-DD`, or empty. */
+    readonly expiresOn: string;
+  },
+  today: string,
+): FieldError[] {
+  const problems: FieldError[] = [];
+  const required = (path: string, value: string, message: string): void => {
+    if (value.trim().length === 0) problems.push({ path, code: 'required', message });
+  };
+  required('trade', input.trade, 'Say what the licence is for.');
+  required('issuingAuthority', input.issuingAuthority, 'Say who issued it.');
+  required('region', input.region, 'Say where it is valid.');
+  required('reference', input.reference, 'Enter the licence number.');
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(input.expiresOn)) {
+    problems.push({
+      path: 'expiresAt',
+      code: 'required',
+      message: 'Enter the day the licence expires.',
+    });
+  } else if (input.expiresOn <= today) {
+    problems.push({
+      path: 'expiresAt',
+      code: 'expired',
+      message: 'That licence has already expired.',
+    });
+  }
+  return problems;
+}
+
+/** `GET /businesses/:id/licence` — what a reader sees behind the Verified License badge. */
+export const PublicLicenceSchema = z
+  .object({
+    trade: z.string(),
+    issuingAuthority: z.string(),
+    region: z.string(),
+    /** The licence number, a public record a customer can check with the issuer. */
+    number: z.string().nullable(),
+    /** The day it runs out. The badge goes with it unless a newer one is approved. */
+    expiresAt: IsoDateTimeSchema.nullable(),
+    verifiedAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type PublicLicence = z.infer<typeof PublicLicenceSchema>;
+
+/** The route's whole answer: `licence` is `null` when there is no badge or nothing to show behind it. */
+export const PublicLicenceReadSchema = z
+  .object({ licence: PublicLicenceSchema.nullable() })
+  .strict();
+export type PublicLicenceRead = z.infer<typeof PublicLicenceReadSchema>;
+
+/** `GET /admin/verifications/:id/licence` — what a reviewer checks the document against. */
+export const LicenceDetailsReadSchema = z
+  .object({ licence: LicenceDetailsSchema.nullable() })
+  .strict();
+export type LicenceDetailsRead = z.infer<typeof LicenceDetailsReadSchema>;
+
+/**
+ * The day a licence's owner is warned, `noticeDays` before it runs out, as a
+ * UTC calendar day — or `null` when no warning is configured.
+ */
+export function licenceNoticeDay(today: string, noticeDays: number): string | null {
+  if (!Number.isInteger(noticeDays) || noticeDays <= 0) return null;
+  return new Date(Date.parse(`${today}T00:00:00Z`) + noticeDays * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+}
 
 /*
  * ---------------------------------------------------------------------------

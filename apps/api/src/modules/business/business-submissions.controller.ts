@@ -30,6 +30,7 @@ import {
   ConflictException,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   GoneException,
   HttpCode,
@@ -306,6 +307,15 @@ async function translate<T>(run: () => Promise<T>): Promise<T> {
           throw new ConflictException({
             message: error.message,
             ...(error instanceof SubmissionRejectedError ? (error.details ?? {}) : {}),
+          });
+        // TASK-327 · the listing's plan does not include a Verified License.
+        case 'plan_required':
+          throw new ForbiddenException({ message: error.message, reason: 'plan' });
+        // TASK-327 · what a licence request is missing, field by field.
+        case 'incomplete_licence':
+          throw new BadRequestException({
+            message: error.message,
+            fieldErrors: error instanceof VerificationRejectedError ? error.fieldErrors : [],
           });
         default:
           throw new BadRequestException(error.message);

@@ -22,9 +22,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsISO8601,
   IsIn,
   IsInt,
-  IsISO8601,
   IsObject,
   IsOptional,
   IsString,
@@ -32,6 +32,7 @@ import {
   Length,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import {
   BUSINESS_REPORT_KINDS,
@@ -324,6 +325,24 @@ export class ReportPageResponse {
 
 /* ----------------------------------------------------------- verifications */
 
+/** TASK-327 · what a licence request is a licence for. */
+export class LicenceDetailsDto {
+  @ApiProperty({ description: 'What the licence permits: "Electrician", "General contractor".' })
+  @IsString()
+  @Length(1, 120)
+  trade!: string;
+
+  @ApiProperty({ description: 'The body that issued it.' })
+  @IsString()
+  @Length(1, 160)
+  issuingAuthority!: string;
+
+  @ApiProperty({ description: 'Where it is valid, as the document says.' })
+  @IsString()
+  @Length(1, 120)
+  region!: string;
+}
+
 export class SubmitVerificationDto {
   @ApiProperty({ enum: VERIFICATION_KINDS })
   @IsIn(VERIFICATION_KINDS)
@@ -353,6 +372,17 @@ export class SubmitVerificationDto {
   @IsOptional()
   @IsISO8601({ strict: true })
   expiresAt?: string | null;
+
+  @ApiPropertyOptional({
+    type: LicenceDetailsDto,
+    nullable: true,
+    description:
+      'TASK-327. What a `license` request is a licence for; refused on any other kind. The number is `reference` and the expiry `expiresAt`.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LicenceDetailsDto)
+  licence?: LicenceDetailsDto | null;
 }
 
 export class VerificationParamDto {

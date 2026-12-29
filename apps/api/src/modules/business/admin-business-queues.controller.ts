@@ -39,6 +39,8 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 
+import type { LicenceDetailsRead } from '@jeiger/contracts';
+
 import { AdminOnly, RequiresPermission } from '../config/rbac/roles.guard.js';
 import { CurrentUser } from '../identity/current-user.decorator.js';
 import type { Principal } from '../identity/identity.types.js';
@@ -192,6 +194,19 @@ export class AdminVerificationsController {
       offset: query.offset ?? 0,
     });
     return { items: page.items.map((row) => projectVerification(row)), total: page.total };
+  }
+
+  @Get(':verificationId/licence')
+  @RequiresPermission('permission.business.read')
+  @ApiOperation({
+    summary: 'What a licence request is a licence for: trade, issuing authority and region.',
+    description:
+      'TASK-327. The number and the expiry are the request’s own `reference` and `expiresAt`. `licence` is null for another kind, and for a request made before licences had fields.',
+  })
+  @ApiOkResponse({ description: 'The fields a reviewer checks the document against.' })
+  async licence(@Param() params: VerificationParamDto): Promise<LicenceDetailsRead> {
+    const details = await this.verifications.licenceDetailsOf([params.verificationId]);
+    return { licence: details.get(params.verificationId) ?? null };
   }
 
   @Post(':verificationId/decision')

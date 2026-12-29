@@ -495,6 +495,103 @@ export class FakeBusinessStore {
     return this.verifications.get(id);
   }
 
+  /* TASK-327 · a licence's own fields, and the expiry sweep as the SQL answers it. */
+  readonly licenceDetails = new Map<
+    string,
+    { trade: string; issuingAuthority: string; region: string }
+  >();
+
+  async insertLicenceDetails(
+    verificationId: string,
+    details: { trade: string; issuingAuthority: string; region: string },
+  ): Promise<void> {
+    this.licenceDetails.set(verificationId, details);
+  }
+
+  async licenceDetailsOf(verificationIds: readonly string[]) {
+    return new Map(
+      verificationIds.flatMap((id) => {
+        const details = this.licenceDetails.get(id);
+        return details === undefined ? [] : [[id, details] as const];
+      }),
+    );
+  }
+
+  private liveOfKind(subjectId: string, kind: string, now: Date): VerificationRow[] {
+    return [...this.verifications.values()].filter(
+      (row) =>
+        row.subjectType === 'business' &&
+        row.subjectId === subjectId &&
+        row.kind === kind &&
+        row.status === 'approved' &&
+        (row.expiresAt === null || row.expiresAt.getTime() > now.getTime()),
+    );
+  }
+
+  async liveLicenceOf(businessId: string, now: Date): Promise<VerificationRow | undefined> {
+    return this.liveOfKind(businessId, 'license', now).toSorted(
+      (a, b) =>
+        (b.expiresAt?.getTime() ?? Number.POSITIVE_INFINITY) -
+        (a.expiresAt?.getTime() ?? Number.POSITIVE_INFINITY),
+    )[0];
+  }
+
+  async licencesExpiringOn(day: string): Promise<VerificationRow[]> {
+    const all = [...this.verifications.values()];
+    return all.filter(
+      (row) =>
+        row.subjectType === 'business' &&
+        row.kind === 'license' &&
+        row.status === 'approved' &&
+        row.expiresAt?.toISOString().slice(0, 10) === day &&
+        !all.some(
+          (later) =>
+            later.id !== row.id &&
+            later.subjectType === 'business' &&
+            later.subjectId === row.subjectId &&
+            later.kind === 'license' &&
+            later.status === 'approved' &&
+            (later.expiresAt === null ||
+              later.expiresAt.getTime() > (row.expiresAt?.getTime() ?? 0)),
+        ),
+    );
+  }
+
+  async expireVerificationRows(now: Date) {
+    const due = [...this.verifications.values()].filter(
+      (row) =>
+        row.status === 'approved' &&
+        row.expiresAt !== null &&
+        row.expiresAt.getTime() <= now.getTime(),
+    );
+    for (const row of due) this.verifications.set(row.id, { ...row, status: 'expired' });
+    return due.map((row) => {
+      const badgeCleared =
+        row.subjectType === 'business' &&
+        this.liveOfKind(row.subjectId, row.kind, now).length === 0;
+      if (badgeCleared) {
+        const listing = this.businesses.get(row.subjectId);
+        if (listing !== undefined) {
+          this.businesses.set(row.subjectId, {
+            ...listing,
+            ...(row.kind === 'license' ? { licenseVerifiedAt: null } : { verifiedAt: null }),
+          });
+        }
+      }
+      return {
+        id: row.id,
+        subjectType: row.subjectType,
+        subjectId: row.subjectId,
+        kind: row.kind,
+        badgeCleared,
+      };
+    });
+  }
+
+  async expireVerifications(now: Date): Promise<string[]> {
+    return (await this.expireVerificationRows(now)).map((row) => row.id);
+  }
+
   async updateVerification(
     id: string,
     patch: Partial<VerificationRow>,

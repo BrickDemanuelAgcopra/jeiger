@@ -57,23 +57,25 @@ import {
   BusinessDigestSchema,
   CertifiedProgramBadgeSchema,
   CustomCtaSchema,
+  dietaryMarksOf,
   FairPriceEstimatesSchema,
   isSupportedTimezone,
   OpenStateNameSchema,
   PageUpgradesSchema,
   PriceLevelSchema,
-  dietaryMarksOf,
+  PublicLicenceReadSchema,
   resolveBusinessActions,
   type AttributeGroupWithAttributes,
-  type DietaryMark,
-  type FairPriceEstimates,
   type BusinessAction,
   type BusinessActionContext,
   type BusinessActionOutcome,
+  type DietaryMark,
+  type FairPriceEstimates,
   type FeatureKey,
   type GateOutcome,
   type ProductServiceTerms,
   type ProductUnitPricing,
+  type PublicLicence,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -324,6 +326,26 @@ export async function fairPriceEstimates(
     });
     const parsed = FairPriceEstimatesSchema.safeParse(payload);
     return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * TASK-327 · `PAGE-2`. What stands behind a listing's Verified License badge:
+ * the trade, who issued it, where it is valid, its number and its expiry.
+ * `null` when there is nothing to show (no badge, or one earned before
+ * licences had fields) and for any failure — it is one section of a page, and
+ * a listing without it is still a listing.
+ */
+export async function publicLicence(businessId: string): Promise<PublicLicence | null> {
+  try {
+    const payload = await apiFetch<unknown>({
+      forward: await forwardedFromHeaders(),
+      path: `/businesses/${encodeURIComponent(businessId)}/licence`,
+    });
+    const parsed = PublicLicenceReadSchema.safeParse(payload);
+    return parsed.success ? parsed.data.licence : null;
   } catch {
     return null;
   }

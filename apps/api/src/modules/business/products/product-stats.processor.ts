@@ -48,6 +48,7 @@ import { JeigerWorkerHost } from '../../../infra/queue/base.processor.js';
 import type { QueueName } from '../../../infra/queue/queue.constants.js';
 import { QueueService } from '../../../infra/queue/queue.service.js';
 import { PermitEnforcementService, type PermitSweepResult } from './permit-enforcement.service.js';
+import { LicenceSweepService } from '../verification/licence-sweep.service.js';
 import { PERMIT_SWEEP_JOB } from './product-permit.jobs.js';
 import { PRODUCT_COUNTER_FIELDS } from './product.constants.js';
 import { ProductStore, ZERO_COUNTS, type DailyCounts } from './product.store.js';
@@ -85,6 +86,11 @@ export class ProductStatsProcessor extends JeigerWorkerHost<
      * Absent in a hand-built test, which enqueues no sweep.
      */
     @Optional() private readonly permits?: PermitEnforcementService,
+    /**
+     * TASK-327 · the licence sweep rides the same daily job, after the permits.
+     * Absent in a hand-built test, and in a root that does not provide it.
+     */
+    @Optional() private readonly licences?: LicenceSweepService,
   ) {
     super(queues);
   }
@@ -100,7 +106,19 @@ export class ProductStatsProcessor extends JeigerWorkerHost<
           `${PERMIT_SWEEP_JOB} reached a worker with no permit service.`,
         );
       }
-      return this.permits.sweep(new Date());
+      const now = new Date();
+      const result = await this.permits.sweep(now);
+      // TASK-327 · its own failure is its own: a licence that could not be
+      // swept today is swept tomorrow, and must not fail the permit run that
+      // has already moved products.
+      try {
+        await this.licences?.sweep(now);
+      } catch (error) {
+        this.logger.error(
+          `the licence sweep failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
+      }
+      return result;
     }
 
     const { productId, day } = job.data ?? { productId: undefined, day: undefined };

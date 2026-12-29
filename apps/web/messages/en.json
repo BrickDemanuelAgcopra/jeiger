@@ -995,7 +995,16 @@
     },
     "slideshow": "Photos from this business",
     "slideshowVideo": "Video from {name}",
-    "meetTheOwner": "Meet the owner"
+    "meetTheOwner": "Meet the owner",
+    "licence": {
+      "heading": "Licence details",
+      "trade": "Licensed for",
+      "issuingAuthority": "Issued by",
+      "region": "Valid in",
+      "number": "Licence number",
+      "expires": "Expires",
+      "note": "JEIGER checked this licence against the document the business supplied. You can confirm it with the issuer."
+    }
   },
   "reviews": {
     "heading": "{count, plural, =0 {Reviews} one {# review} other {# reviews}}",

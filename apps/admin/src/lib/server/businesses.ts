@@ -27,9 +27,11 @@ import 'server-only';
 
 import {
   DuplicateSuggestionSchema,
+  LicenceDetailsReadSchema,
   ProductSchema,
   type BusinessStatus,
   type DuplicateSuggestion,
+  type LicenceDetails,
   type ProductStatus,
   type SubmissionStatus,
   type VerificationStatus,
@@ -208,6 +210,29 @@ export async function listVerifications(
       limit: BUSINESS_PAGE_SIZE,
     })}`,
   );
+}
+
+/**
+ * TASK-327 · what the licence requests on a queue page are licences for:
+ * trade, issuing authority and region, by verification id. One read per
+ * licence row on the page (a page is `BUSINESS_PAGE_SIZE` rows at most). A
+ * request with no fields, or one that could not be read, is simply absent —
+ * the queue still draws, and the reviewer still has the document.
+ */
+export async function licenceDetailsFor(
+  verificationIds: readonly string[],
+): Promise<Map<string, LicenceDetails>> {
+  const reads = await Promise.all(
+    verificationIds.map(async (id) => {
+      const read = await readApi<unknown>(`/admin/verifications/${encodeURIComponent(id)}/licence`);
+      if (!read.ok) return undefined;
+      const parsed = LicenceDetailsReadSchema.safeParse(read.data);
+      return parsed.success && parsed.data.licence !== null
+        ? ([id, parsed.data.licence] as const)
+        : undefined;
+    }),
+  );
+  return new Map(reads.filter((entry) => entry !== undefined));
 }
 
 /* ---------------------------------------------------------------- reports */
