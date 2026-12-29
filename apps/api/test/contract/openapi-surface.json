@@ -25225,6 +25225,22 @@
       }
     }
   },
+  "/api/v1/me/service-projects/{projectId}/matches": {
+    "get": {
+      "operationId": "MeServiceProjectsController_matches_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:projectId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/me/service-projects/{projectId}/quotes": {
     "get": {
       "operationId": "MeServiceProjectsController_compare_v1",

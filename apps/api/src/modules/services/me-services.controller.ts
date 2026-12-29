@@ -27,6 +27,7 @@ import {
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
   Appointment,
+  ServiceMatchList,
   ServiceProject,
   ServiceProjectLead,
   ServiceQuoteComparison,
@@ -107,6 +108,21 @@ export class MeServiceProjectsController {
     @Body() body: ServiceProjectWriteDto,
   ): Promise<ServiceProject> {
     return answer(() => this.projects.updateDraft(callerOf(principal, request), projectId, body));
+  }
+
+  @Get(':projectId/matches')
+  @ApiOperation({
+    summary: 'Businesses this project could be sent to (SVC-2).',
+    description:
+      'Filed under the project’s category or one above it, near the work, taking leads and not yet holding one; the best responders first. `remaining` is how many more it may be sent to. A suggestion: sending still asks each business.',
+  })
+  @ApiOkResponse({ description: '`{ items, remaining }`.' })
+  async matches(
+    @CurrentUser() principal: Principal,
+    @Req() request: ServicesHttpRequest,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ): Promise<ServiceMatchList> {
+    return answer(() => this.projects.matches(callerOf(principal, request), projectId));
   }
 
   @Post(':projectId/send')

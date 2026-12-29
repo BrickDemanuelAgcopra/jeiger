@@ -68,6 +68,11 @@ export class ServiceTargetsService {
     return this.providers.describe(businessIds);
   }
 
+  /** TASK-321 · published, claimed listings near a point, filed under these categories. */
+  async near(input: Parameters<ServiceProvidersPort['near']>[0]) {
+    return this.providers.near(input);
+  }
+
   /** A verdict for each business, in one batch per store. */
   async verdicts(
     businessIds: readonly string[],

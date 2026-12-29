@@ -462,6 +462,66 @@ export const ServiceProjectSendSchema = z
   .strict();
 export type ServiceProjectSend = z.infer<typeof ServiceProjectSendSchema>;
 
+/*
+ * ---------------------------------------------------------------------------
+ * Matching businesses (TASK-321 · `SVC-2`, PRD §12 q1516)
+ * ---------------------------------------------------------------------------
+ */
+
+/**
+ * One business a project could be sent to: filed under the project's category
+ * or one above it, within the lead rules' radius of the work, taking leads,
+ * and not yet holding one. How far it is, and how it answers — the two things
+ * a person choosing between strangers can use.
+ */
+export const ServiceMatchSchema = z
+  .object({
+    businessId: IdSchema,
+    name: z.string().min(1),
+    slug: z.string().min(1),
+    /** From the work's rounded point, to one decimal. */
+    distanceKm: z.number().nonnegative(),
+    /** `null` until the business has answered enough leads to be measured. */
+    responseRate: z.number().min(0).max(1).nullable(),
+    medianResponseMinutes: z.number().nonnegative().nullable(),
+  })
+  .strict();
+export type ServiceMatch = z.infer<typeof ServiceMatchSchema>;
+
+/** `GET /me/service-projects/:id/matches`. */
+export const ServiceMatchListSchema = z
+  .object({
+    items: z.array(ServiceMatchSchema),
+    /** How many more businesses this project may still be sent to directly. */
+    remaining: z.int().nonnegative(),
+  })
+  .strict();
+export type ServiceMatchList = z.infer<typeof ServiceMatchListSchema>;
+
+/**
+ * The order matches are offered in: the businesses that answer most of their
+ * leads first, the faster of two that answer alike, then the nearer, and a
+ * business not measured yet after those that are. A total order — the id
+ * breaks every tie — so two reads of one project agree.
+ */
+export function rankServiceMatches<
+  T extends {
+    readonly businessId: string;
+    readonly distanceKm: number;
+    readonly responseRate: number | null;
+    readonly medianResponseMinutes: number | null;
+  },
+>(matches: readonly T[]): T[] {
+  return matches.toSorted(
+    (a, b) =>
+      (b.responseRate ?? -1) - (a.responseRate ?? -1) ||
+      (a.medianResponseMinutes ?? Number.POSITIVE_INFINITY) -
+        (b.medianResponseMinutes ?? Number.POSITIVE_INFINITY) ||
+      a.distanceKm - b.distanceKm ||
+      (a.businessId < b.businessId ? -1 : a.businessId > b.businessId ? 1 : 0),
+  );
+}
+
 /** "Broadcast updates" — one line to every business still quoting. */
 export const ServiceProjectBroadcastSchema = z
   .object({ message: z.string().trim().min(1).max(2000) })

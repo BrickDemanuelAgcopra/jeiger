@@ -36,6 +36,7 @@ import {
   AppointmentOptionsSchema,
   AppointmentSchema,
   LocationSchema,
+  ServiceMatchListSchema,
   ServiceProjectLeadSchema,
   ServiceProjectSchema,
   ServiceQuestionSchema,
@@ -45,6 +46,7 @@ import {
   type Appointment,
   type AppointmentList,
   type AppointmentOptions,
+  type ServiceMatchList,
   type ServiceProject,
   type ServiceProjectLead,
   type ServiceProjectStatus,
@@ -270,6 +272,27 @@ export async function projectLeads(
     z.array(ServiceProjectLeadSchema),
     { session: true },
   );
+}
+
+const NO_MATCHES: ServiceMatchList = { items: [], remaining: 0 };
+
+/**
+ * TASK-321 · businesses this project could be sent to, best responders first.
+ * A suggestion the send still checks; a failed read is no suggestions, never a
+ * broken page.
+ */
+export async function projectMatches(projectId: string): Promise<ServiceMatchList> {
+  try {
+    const result = await read(
+      'GET /me/service-projects/:id/matches',
+      `/me/service-projects/${encodeURIComponent(projectId)}/matches`,
+      ServiceMatchListSchema,
+      { session: true },
+    );
+    return result === null || isRefused(result) ? NO_MATCHES : result;
+  } catch {
+    return NO_MATCHES;
+  }
 }
 
 export async function projectQuotes(projectId: string): Promise<Read<ServiceQuoteComparison>> {

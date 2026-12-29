@@ -9,7 +9,11 @@ import { Injectable } from '@nestjs/common';
 import { BusinessStore } from '../business.store.js';
 import { HoursService } from '../hours/hours.service.js';
 import { BusinessService } from '../listing/business.service.js';
-import type { ServiceProviderFacts, ServiceProvidersPort } from './service-providers.port.js';
+import type {
+  NearbyServiceProvider,
+  ServiceProviderFacts,
+  ServiceProvidersPort,
+} from './service-providers.port.js';
 
 @Injectable()
 export class ServiceProvidersSource implements ServiceProvidersPort {
@@ -57,5 +61,14 @@ export class ServiceProvidersSource implements ServiceProvidersPort {
       }),
     );
     return new Map(facts.map((fact) => [fact.businessId, fact]));
+  }
+
+  async near(input: {
+    readonly point: { readonly latitude: number; readonly longitude: number };
+    readonly categoryIds: readonly string[];
+    readonly radiusKm: number;
+    readonly limit: number;
+  }): Promise<readonly NearbyServiceProvider[]> {
+    return this.store.publishedNear(input);
   }
 }

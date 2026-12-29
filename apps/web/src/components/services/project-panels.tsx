@@ -67,6 +67,12 @@ function submitWith(dispatch: (data: FormData) => void) {
 export interface SendCandidate {
   readonly businessId: string;
   readonly name: string;
+  /**
+   * TASK-321 · a suggested business is offered unticked — the person chooses —
+   * with how far it is and how it answers; the business the request started
+   * from is ticked. Absent: ticked, as before.
+   */
+  readonly suggested?: { readonly detail: string } | undefined;
 }
 
 /**
@@ -136,10 +142,17 @@ export function SendPanel({
                   type="checkbox"
                   name="businessId"
                   value={candidate.businessId}
-                  defaultChecked
-                  data-testid="send-business"
+                  defaultChecked={candidate.suggested === undefined}
+                  data-testid={candidate.suggested === undefined ? 'send-business' : 'send-match'}
                 />
-                {candidate.name}
+                <span>
+                  {candidate.name}
+                  {candidate.suggested === undefined ? null : (
+                    <span className="block text-xs text-foreground-muted">
+                      {candidate.suggested.detail}
+                    </span>
+                  )}
+                </span>
               </label>
             ))}
           </fieldset>

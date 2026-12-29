@@ -46,6 +46,7 @@ import {
   isRefused,
   myProject,
   projectLeads,
+  projectMatches,
   projectPhotos,
   projectQuotes,
   projectUpdates,
@@ -156,8 +157,27 @@ export default async function ProjectPage({
     actions.includes('send') && businessId !== undefined && !offered.has(businessId)
       ? await listing(businessId)
       : null;
-  const candidates: SendCandidate[] =
-    from === null ? [] : [{ businessId: from.id, name: from.name }];
+  // TASK-321 · and the businesses that could take it, best responders first:
+  // offered unticked, each with how far it is and how it answers.
+  const matches = actions.includes('send') ? await projectMatches(project.id) : null;
+  const candidates: SendCandidate[] = [
+    ...(from === null ? [] : [{ businessId: from.id, name: from.name }]),
+    ...(matches?.items ?? [])
+      .filter((match) => match.businessId !== from?.id)
+      .map((match) => ({
+        businessId: match.businessId,
+        name: match.name,
+        suggested: {
+          detail:
+            match.responseRate === null
+              ? t('send.matchNew', { km: match.distanceKm })
+              : t('send.matchMeasured', {
+                  km: match.distanceKm,
+                  percent: Math.round(match.responseRate * 100),
+                }),
+        },
+      })),
+  ];
 
   const refused = refusedDeliveriesOf(query['refused']);
   const refusedNames = Object.fromEntries(

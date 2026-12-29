@@ -36,7 +36,28 @@ export interface ServiceProviderFacts {
   readonly timezone: string | null;
 }
 
+/** One published, claimed listing near a point (TASK-321). */
+export interface NearbyServiceProvider {
+  readonly businessId: string;
+  /** For the consumer's link to the listing; the facts carry none. */
+  readonly slug: string;
+  readonly distanceKm: number;
+}
+
 export interface ServiceProvidersPort {
   /** Facts for each id that exists. A missing id is absent from the map. */
   describe(businessIds: readonly string[]): Promise<ReadonlyMap<string, ServiceProviderFacts>>;
+  /**
+   * TASK-321 · published, claimed listings filed under any of these
+   * categories within `radiusKm` of a point, nearest first — what a consumer's
+   * project is matched against, the mirror of Nearby Jobs. The owner filters
+   * and pages its own table; nothing but the id, the address and the distance
+   * leaves, and whether a listing takes leads is still asked of each.
+   */
+  near(input: {
+    readonly point: Coordinates;
+    readonly categoryIds: readonly string[];
+    readonly radiusKm: number;
+    readonly limit: number;
+  }): Promise<readonly NearbyServiceProvider[]>;
 }

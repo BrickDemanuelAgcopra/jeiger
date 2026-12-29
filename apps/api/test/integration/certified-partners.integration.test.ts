@@ -148,6 +148,10 @@ const providers: ServiceProvidersPort = {
       }),
     );
   },
+  // TASK-321 · this suite sends no project, so nothing is ever near.
+  async near() {
+    return [];
+  },
 };
 
 const leadCategories = new Map<string, string>();

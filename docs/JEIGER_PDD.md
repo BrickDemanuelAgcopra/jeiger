@@ -1698,6 +1698,16 @@ Each task below extends this section with what it built; the rules here are the 
   **Cancel for good**, `POST /admin/ads/campaigns/:id/cancel`, for an auction campaign only: the transition table
   always allowed it and no route took it. A paid promotion is refused (rejecting it in review refunds it; what a
   live one's cancellation owes its buyer is open). `GET /admin/ads/invoices` pages businesses' invoices.
+- **Matching businesses (`SVC-2`; built by TASK-321).** `GET /me/service-projects/:id/matches` offers the
+  businesses a project could be sent to. `SERVICE_PROVIDERS.near` — the business module filtering its own table —
+  answers published, claimed listings filed under the project's `category_path` within
+  `services.lead_rules.nearbyRadiusKm` of the work's rounded point, the mirror of Nearby Jobs; `ProjectService`
+  drops any that already holds a lead, asks each the verdict `send` asks (`eligible` only), measures each with
+  `computeResponseMetrics`, and orders them with `rankServiceMatches`: best responder, the faster of two alike,
+  the nearer, the unmeasured last. At most as many as the project may still be sent to
+  (`maxBusinessesPerProject` less its direct leads). A match carries its distance, never a coordinate, and is a
+  suggestion — `send` asks every verdict again under its lock. On the web the send panel draws each as an
+  unticked box beside the business the request started from; the phone's panel is TASK-321b.
 - **Sponsored quote requests (`SVC-2`).** A `quote_flow` placement fills at most the configured number of
   suggested businesses. The click is written when the lead row is, in one transaction, so an undelivered request
   costs nothing.

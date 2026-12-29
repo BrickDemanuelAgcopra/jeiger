@@ -5579,6 +5579,8 @@
         "heading": "Enviar la solicitud",
         "headingMore": "Enviar a más negocios",
         "noBusiness": "Para enviarla a un negocio concreto, abre su página y elige Pedir presupuesto.",
+        "matchNew": "A {km} km · nuevo en las solicitudes",
+        "matchMeasured": "A {km} km · responde al {percent}% de las solicitudes",
         "businesses": "Enviar a",
         "nearby": "Dejar que los negocios cercanos la encuentren",
         "nearbyHint": "Los negocios adecuados de tu zona podrán pedir presupuestarla.",

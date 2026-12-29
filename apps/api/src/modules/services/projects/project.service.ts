@@ -41,8 +41,10 @@ import {
   canTransitionServiceLead,
   canTransitionServiceProject,
   compareQuotes,
+  computeResponseMetrics,
   isOpenServiceLead,
   planLeadDistribution,
+  rankServiceMatches,
   roundServiceCoordinates,
   serviceProjectExpiry,
   validateServiceAnswers,
@@ -50,6 +52,7 @@ import {
   type FlagContext,
   type ServiceDeliveryRefusal,
   type ServiceLeadRules,
+  type ServiceMatchList,
   type ServiceProject,
   type ServiceProjectLead,
   type ServiceProjectStatus,
@@ -87,6 +90,13 @@ export interface DeliveryResult {
 }
 
 const MS_PER_DAY = 86_400_000;
+
+/**
+ * TASK-321 · how many nearby listings are asked about before the best are
+ * kept. A bound on work per read, not a product rule: what is shown is capped
+ * by `services.lead_rules.maxBusinessesPerProject`.
+ */
+const MATCH_POOL = 40;
 
 @Injectable()
 export class ProjectService {
@@ -193,6 +203,75 @@ export class ProjectService {
       return (await this.store.findProject(projectId, manager)) as ServiceProjectRow;
     });
     return this.view(row);
+  }
+
+  /**
+   * TASK-321 · the businesses this project could be sent to (`SVC-2`): filed
+   * under its category or one above it, within the lead rules' radius of the
+   * work, taking leads, and not holding one already. Best responders first
+   * (`rankServiceMatches`), at most as many as the project may still be sent
+   * to. A suggestion only — `send` asks every verdict again under its lock.
+   *
+   * The work's point never leaves: a match carries its distance from it.
+   */
+  async matches(
+    caller: ServiceCaller,
+    projectId: string,
+    now = new Date(),
+  ): Promise<ServiceMatchList> {
+    await this.assertEnabled(caller);
+    const project = await this.settled(await this.owned(caller.userId, projectId), now);
+    if (project.status !== 'draft' && project.status !== 'open') return { items: [], remaining: 0 };
+
+    const rules = await this.rulesFor(project.region ?? caller.country);
+    const existing = await this.store.leadsOfProject(projectId);
+    const remaining = Math.max(
+      0,
+      rules.maxBusinessesPerProject - existing.filter((lead) => lead.source === 'direct').length,
+    );
+    const point = (await this.store.coordinatesOf([projectId])).get(projectId);
+    if (remaining === 0 || point === undefined) return { items: [], remaining };
+
+    const held = new Set(existing.map((lead) => lead.businessId));
+    const near = (
+      await this.targets.near({
+        point,
+        categoryIds: project.categoryPath,
+        radiusKm: rules.nearbyRadiusKm,
+        limit: MATCH_POOL,
+      })
+    ).filter((candidate) => !held.has(candidate.businessId));
+    if (near.length === 0) return { items: [], remaining };
+
+    const answers = await this.targets.verdicts(
+      near.map((candidate) => candidate.businessId),
+      caller.userId,
+    );
+    const metricsRules = await this.config.get('services.metrics_rules');
+    const since = new Date(now.getTime() - metricsRules.windowDays * 86_400_000);
+    const measured = await Promise.all(
+      near
+        .filter((candidate) => answers.get(candidate.businessId)?.verdict === 'eligible')
+        .map(async (candidate) => {
+          const metrics = computeResponseMetrics(
+            await this.store.metricsLeads(candidate.businessId, since),
+            now,
+            metricsRules,
+          );
+          return {
+            businessId: candidate.businessId,
+            name: answers.get(candidate.businessId)?.facts?.name ?? '',
+            slug: candidate.slug,
+            distanceKm: Math.round(candidate.distanceKm * 10) / 10,
+            responseRate: metrics.responseRate,
+            medianResponseMinutes: metrics.medianResponseMinutes,
+          };
+        }),
+    );
+    return {
+      items: rankServiceMatches(measured.filter((match) => match.name !== '')).slice(0, remaining),
+      remaining,
+    };
   }
 
   /**

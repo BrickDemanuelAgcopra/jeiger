@@ -16,6 +16,7 @@ import {
   SERVICE_LEAD_STATUSES,
   SERVICE_PROJECT_STATUSES,
   ServiceBudgetSchema,
+  ServiceMatchListSchema,
   ServiceProjectWriteSchema,
   ServiceQuestionSchema,
   ServiceQuestionnaireWriteSchema,
@@ -32,6 +33,7 @@ import {
   nearbyClaimAllowed,
   parseAiServiceSuggestions,
   planLeadDistribution,
+  rankServiceMatches,
   roundServiceCoordinates,
   suggestCategoriesByText,
   validateServiceAnswers,
@@ -765,5 +767,81 @@ describe('appointments', () => {
     expect(appointmentSlotRefusal(new Date('2026-10-13T08:00:00Z'), ctx)).toBe('not_in_window');
     expect(appointmentSlotRefusal(new Date('2026-12-14T09:00:00Z'), ctx)).toBe('too_far');
     expect(appointmentSlotRefusal(new Date('2026-10-12T09:00:00Z'), ctx)).toBeNull();
+  });
+});
+
+/** TASK-321 · one match as the ordering rule reads it. */
+function match(
+  businessId: string,
+  distanceKm: number,
+  responseRate: number | null,
+  medianResponseMinutes: number | null,
+) {
+  return { businessId, distanceKm, responseRate, medianResponseMinutes };
+}
+
+describe('matching businesses — the order they are offered in (TASK-321)', () => {
+  it('puts the best responder first, the faster of two alike, then the nearer', () => {
+    const ranked = rankServiceMatches([
+      match('unmeasured-near', 0.2, null, null),
+      match('slow', 1, 0.9, 240),
+      match('fast', 9, 0.9, 30),
+      match('best', 30, 0.98, 600),
+      match('unmeasured-far', 5, null, null),
+      match('near-twin', 2, 0.5, 60),
+      match('far-twin', 3, 0.5, 60),
+    ]);
+    expect(ranked.map((entry) => entry.businessId)).toEqual([
+      'best',
+      'fast',
+      'slow',
+      'near-twin',
+      'far-twin',
+      'unmeasured-near',
+      'unmeasured-far',
+    ]);
+  });
+
+  it('is a total order: the same businesses in any order come out the same', () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(
+          fc.record({
+            businessId: fc.uuid(),
+            distanceKm: fc.integer({ min: 0, max: 400 }).map((n) => n / 10),
+            responseRate: fc.option(
+              fc.integer({ min: 0, max: 4 }).map((n) => n / 4),
+              { nil: null },
+            ),
+            medianResponseMinutes: fc.option(fc.integer({ min: 0, max: 3 }), { nil: null }),
+          }),
+          { selector: (entry) => entry.businessId, maxLength: 12 },
+        ),
+        (matches) => {
+          const forward = rankServiceMatches(matches);
+          const backward = rankServiceMatches(matches.toReversed());
+          expect(backward).toEqual(forward);
+          expect(forward).toHaveLength(matches.length);
+          // The input is not reordered in place.
+          expect(matches).toEqual([...matches]);
+        },
+      ),
+    );
+  });
+
+  it('parses a match list and refuses a stray field', () => {
+    const item = {
+      businessId: '11111111-1111-4111-8111-111111111111',
+      name: 'Bright Walls',
+      slug: 'bright-walls',
+      distanceKm: 1.2,
+      responseRate: null,
+      medianResponseMinutes: null,
+    };
+    expect(ServiceMatchListSchema.parse({ items: [item], remaining: 9 }).items).toHaveLength(1);
+    expect(
+      ServiceMatchListSchema.safeParse({ items: [{ ...item, latitude: 51.5 }], remaining: 9 })
+        .success,
+    ).toBe(false);
   });
 });

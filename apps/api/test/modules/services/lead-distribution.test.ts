@@ -325,3 +325,93 @@ describe('Nearby Jobs claims', () => {
     );
   });
 });
+
+/** TASK-321 · one listing as the business module answers it: its id, address and distance. */
+function near(businessId: string, distanceKm: number) {
+  return { businessId, slug: `biz-${businessId.slice(-4)}`, distanceKm };
+}
+
+describe('matching businesses for a project (TASK-321)', () => {
+  it('offers the businesses nearby that may take it, and none that already holds a lead', async () => {
+    const h = servicesHarness();
+    const [close, far, holding] = [h.business(), h.business(), h.business()];
+    const off = h.business();
+    h.store.settings.get(off.businessId)!.acceptingLeads = false;
+    const unpriced = h.business();
+    h.resolver.denied.set(unpriced.ownerUserId!, { allowed: false, reason: 'plan' });
+    const own = h.business();
+    h.rbac.members.add(`${h.consumerId}:${own.businessId}`);
+    h.providers.nearby = [
+      near(holding.businessId, 0.5),
+      near(close.businessId, 1.24),
+      near(off.businessId, 2),
+      near(unpriced.businessId, 3),
+      near(own.businessId, 4),
+      near(far.businessId, 12.96),
+    ];
+
+    const project = await h.draft();
+    await h.projects.send(h.caller, project.id, { businessIds: [holding.businessId] });
+    const matches = await h.projects.matches(h.caller, project.id);
+
+    // Nobody is measured yet, so the nearer comes first; distance is to one decimal.
+    expect(matches.items).toEqual([
+      {
+        businessId: close.businessId,
+        name: close.name,
+        slug: `biz-${close.businessId.slice(-4)}`,
+        distanceKm: 1.2,
+        responseRate: null,
+        medianResponseMinutes: null,
+      },
+      expect.objectContaining({ businessId: far.businessId, distanceKm: 13 }),
+    ]);
+    // Ten may be sent to; one already was.
+    expect(matches.remaining).toBe(9);
+    // Asked of the business module with the project's own category path and the rules' radius.
+    expect(h.providers.nearAsked.at(-1)).toMatchObject({
+      categoryIds: expect.arrayContaining([PAINTERS]),
+      radiusKm: 40,
+    });
+    // The work's point is the rounded one a business may be measured from, never the typed one.
+    expect(h.providers.nearAsked.at(-1)?.point).toEqual({ latitude: 51.534, longitude: -0.106 });
+  });
+
+  it('offers no more than the project may still be sent to, and nothing once it is full', async () => {
+    const rules = {
+      maxBusinessesPerProject: 2,
+      nearbyRadiusKm: 40,
+      maxNearbyLeadsPerProject: 5,
+      projectOpenDays: 30,
+      maxLiveProjectsPerUser: 10,
+      maxSendsPerDay: 5,
+    };
+    const h = servicesHarness({ config: { 'services.lead_rules': rules } });
+    const all = [h.business(), h.business(), h.business(), h.business()];
+    h.providers.nearby = all.map((fact, index) => near(fact.businessId, index + 1));
+    const project = await h.draft();
+
+    expect((await h.projects.matches(h.caller, project.id)).items).toHaveLength(2);
+    await h.projects.send(h.caller, project.id, { businessIds: [all[0]!.businessId] });
+    const one = await h.projects.matches(h.caller, project.id);
+    expect(one.remaining).toBe(1);
+    expect(one.items.map((item) => item.businessId)).toEqual([all[1]!.businessId]);
+    await h.projects.send(h.caller, project.id, { businessIds: [all[1]!.businessId] });
+    const asked = h.providers.nearAsked.length;
+    expect(await h.projects.matches(h.caller, project.id)).toEqual({ items: [], remaining: 0 });
+    // Full: the business module is not even asked.
+    expect(h.providers.nearAsked).toHaveLength(asked);
+  });
+
+  it('is somebody else’s 404, and offers nothing for a project that is over', async () => {
+    const h = servicesHarness();
+    const business = h.business();
+    h.providers.nearby = [near(business.businessId, 1)];
+    const project = await h.draft();
+    const stranger = { ...h.caller, userId: uuid() };
+    expect((await rejection(h.projects.matches(stranger, project.id))).reason).toBe('not_found');
+
+    await h.projects.cancel(h.caller, project.id);
+    expect(await h.projects.matches(h.caller, project.id)).toEqual({ items: [], remaining: 0 });
+  });
+});

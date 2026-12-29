@@ -223,6 +223,48 @@ export class BusinessStore {
     return new Map(rows.map((row) => [row.id, { row, coordinates: pinById.get(row.id) ?? null }]));
   }
 
+  /**
+   * TASK-321 · published, claimed listings filed under any of these categories
+   * within a radius of a point, nearest first (`SERVICE_PROVIDERS.near`). The
+   * GIST index on `geom` serves the radius; a listing with no pin is nowhere.
+   */
+  async publishedNear(input: {
+    readonly point: { readonly latitude: number; readonly longitude: number };
+    readonly categoryIds: readonly string[];
+    readonly radiusKm: number;
+    readonly limit: number;
+  }): Promise<{ businessId: string; slug: string; distanceKm: number }[]> {
+    if (input.categoryIds.length === 0 || input.limit <= 0) return [];
+    const rows = await this.manager().query<
+      { id: string; slug: string; distance_m: number | string }[]
+    >(
+      `SELECT b.id, b.slug,
+              ST_Distance(b.geom::geography, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography) AS distance_m
+         FROM businesses b
+        WHERE b.status = 'published'
+          AND b.owner_user_id IS NOT NULL
+          AND b.geom IS NOT NULL
+          AND EXISTS (SELECT 1 FROM business_categories c
+                       WHERE c.business_id = b.id AND c.category_id = ANY($3::uuid[]))
+          AND ST_DWithin(b.geom::geography,
+                         ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography, $4)
+        ORDER BY distance_m, b.id
+        LIMIT $5`,
+      [
+        input.point.longitude,
+        input.point.latitude,
+        [...input.categoryIds],
+        input.radiusKm * 1000,
+        input.limit,
+      ],
+    );
+    return rows.map((row) => ({
+      businessId: row.id,
+      slug: row.slug,
+      distanceKm: Number(row.distance_m) / 1000,
+    }));
+  }
+
   /** Categories for several listings at once — the indexer's batch read. */
   async categoriesForMany(
     businessIds: readonly string[],

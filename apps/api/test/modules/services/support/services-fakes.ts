@@ -394,6 +394,20 @@ export class FakeProviders {
       ids.flatMap((id) => (this.facts.has(id) ? [[id, this.facts.get(id)!] as const] : [])),
     );
   }
+
+  /** TASK-321 · what `near` answers, nearest first as the owner would, and what it was asked. */
+  nearby: { businessId: string; slug: string; distanceKm: number }[] = [];
+  readonly nearAsked: {
+    point: { latitude: number; longitude: number };
+    categoryIds: readonly string[];
+    radiusKm: number;
+    limit: number;
+  }[] = [];
+
+  async near(input: FakeProviders['nearAsked'][number]) {
+    this.nearAsked.push(input);
+    return this.nearby.slice(0, input.limit);
+  }
 }
 
 /** A `can()` that answers per owner, recording every context it was asked with. */
