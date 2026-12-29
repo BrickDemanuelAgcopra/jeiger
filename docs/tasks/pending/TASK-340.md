@@ -49,3 +49,4 @@ Part: Part K
 **Released (2026-12-30):** v0.7.143 (commit 54c623b3; full CI run 52473913694 green; deploy run 52477375235, smoke 29 of 29). On production `GET /admin/finance/recoveries` and `GET /businesses/<id>/earnings` answer 401 signed out. The finance check screens follow in v0.7.144 (commit 5fae7faf; full CI run 52475340170 green).
 
 - Released (2026-12-29): v0.7.145 (commit 68649696; full CI run 52587779173 green, 50 jobs; deploy run 52591986563, smoke 29 of 29). On production the routes this release added answer 401 without a session where an unknown route answers 404. Not yet checked: signed in, in a browser or on a phone.
+- Decided (owner, 2026-12-29): a lost donation dispute is taken back from the organizer; the recovery stays (PRD §12 q1038).
