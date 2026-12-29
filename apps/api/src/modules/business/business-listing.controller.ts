@@ -243,6 +243,7 @@ export class BusinessListingController {
     description:
       'TASK-325. The vocabulary is `business.highlight_keys` where the listing is. Not gated by a plan; the write is.',
   })
+  @ApiOkResponse({ description: 'The keys on offer and the keys the listing holds.' })
   async highlightOptions(@Param() params: BusinessParamDto): Promise<HighlightOptions> {
     return translate(() => this.businesses.highlightOptions(params.businessId));
   }

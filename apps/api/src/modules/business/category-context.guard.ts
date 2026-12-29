@@ -85,7 +85,8 @@ export class BusinessCategoryContextGuard implements CanActivate {
         userId: subject?.ownerUserId ?? null,
         audience: 'business',
         // TASK-324 · this listing's own add-ons apply beside its owner's plans.
-        ...(subject === undefined ? {} : { businessId }),
+        // An unclaimed listing has no holder to read them beside, and names none.
+        ...(subject?.ownerUserId == null ? {} : { businessId }),
       };
     } catch (error) {
       // Left absent, which denies exactly as the empty list does. See the header.

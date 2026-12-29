@@ -9,8 +9,9 @@
  * any member with the permission may cancel, so an add-on does not outlive the
  * person who bought it leaving the business.
  *
- * **No `@Requires()`** (waived `acquisition`, as `/me/subscriptions`): this is
- * how a listing acquires a right, and gating it on a right would be circular.
+ * **No `@Requires()`**: this is how a listing acquires a right, and gating it
+ * on a right would be circular. The scoped permission is the gate, which is
+ * also what the route sweep counts.
  * Which plans may be bought here is the plan builder's `addons` list, read by
  * the service; this controller states no plan.
  *
@@ -33,7 +34,9 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiConflictResponse,
+  ApiCreatedResponse,
   ApiHeader,
+  ApiOkResponse,
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
@@ -69,6 +72,7 @@ export class BusinessPlanSubscriptionsController {
     description:
       'Prices are the plan catalogue’s (`GET /plans?audience=business`); this names the plans by id.',
   })
+  @ApiOkResponse({ description: 'The add-on plan ids and every add-on that has not ended.' })
   list(
     @CurrentUser() principal: Principal,
     @Param('businessId', ParseUUIDPipe) businessId: string,
@@ -89,6 +93,7 @@ export class BusinessPlanSubscriptionsController {
     description:
       'Refused for a plan that no active plan names as an add-on, and for one the listing already holds.',
   })
+  @ApiCreatedResponse({ description: 'The add-on as this listing now holds it.' })
   @ApiConflictResponse({ description: 'That add-on is already active on this listing.' })
   @ApiBadRequestResponse({
     description:
@@ -130,6 +135,7 @@ export class BusinessPlanSubscriptionsController {
     description:
       'Ends at the end of the period already paid for unless `immediate` is set. Any member who may manage the listing’s billing may cancel it, not only the one whose card pays.',
   })
+  @ApiOkResponse({ description: 'The add-on, cancelled or set to end with its paid period.' })
   @ApiBadRequestResponse({ description: 'Reason `other` needs a comment.' })
   async cancel(
     @CurrentUser() principal: Principal,
