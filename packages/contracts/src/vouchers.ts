@@ -332,6 +332,16 @@ export function voucherOfferOnSale(
 
 /* -------------------------------------------------- buying and redeeming */
 
+/**
+ * The discount of a deal, in whole percent, rounded down; 0 for a gift
+ * certificate. The one figure a buyer compares offers by, on the web and on
+ * the phone.
+ */
+export function voucherSavingPercent(paidMinor: number, faceMinor: number): number {
+  if (faceMinor <= 0 || paidMinor >= faceMinor) return 0;
+  return Math.floor(((faceMinor - paidMinor) * 100) / faceMinor);
+}
+
 /** What a buyer sees of an offer on sale. */
 export const VoucherOnSaleSchema = z
   .object({

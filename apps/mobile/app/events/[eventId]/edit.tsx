@@ -344,6 +344,7 @@ export default function EditEventScreen() {
           <VenueHoldSection
             key={event.venueBusinessId}
             eventId={event.id}
+            venueBusinessId={event.venueBusinessId}
             instantOn={courtFlags.instant}
             paymentsOn={courtFlags.payments}
             locked={event.status !== 'draft' && event.status !== 'published'}

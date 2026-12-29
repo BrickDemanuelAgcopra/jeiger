@@ -653,6 +653,23 @@ export const PortfolioRulesSchema = z
   .strict();
 export type PortfolioRules = z.infer<typeof PortfolioRulesSchema>;
 
+/**
+ * What an album says a job like it cost, as a range — or `null` when it says
+ * nothing. A currency is required whenever either bound is set, so a missing
+ * one means no cost; one bound alone is a range of that one figure. The words
+ * around it are each surface's own.
+ */
+export function portfolioCostRange(
+  album: Pick<PortfolioAlbum, 'costMinMinor' | 'costMaxMinor' | 'costCurrency'>,
+): { readonly lowMinor: number; readonly highMinor: number; readonly currency: string } | null {
+  const { costMinMinor, costMaxMinor, costCurrency } = album;
+  if (costCurrency === null) return null;
+  const low = costMinMinor ?? costMaxMinor;
+  const high = costMaxMinor ?? costMinMinor;
+  if (low === null || high === null) return null;
+  return { lowMinor: low, highMinor: high, currency: costCurrency };
+}
+
 /** `GET /businesses/:idOrSlug/portfolio` and its dashboard twin. */
 export const PortfolioAlbumListSchema = z.object({ items: z.array(PortfolioAlbumSchema) }).strict();
 export type PortfolioAlbumList = z.infer<typeof PortfolioAlbumListSchema>;

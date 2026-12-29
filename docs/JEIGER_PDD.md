@@ -1929,6 +1929,32 @@ Each task below extends this section with what it built; the rules here are the 
   listing, with the platform's share, what was sent, what was held back, and what is still owed. **Not covered:** sellers that pay several charges with one
   transfer (settlements, tickets, dues, donations, venue bookings, tournaments), refunds after payout, and
   the offset on payouts other than gifts and vouchers.
+- **The same on the phone (`SVC-2`, `PAGE-2`, `ADS-5`, `PAY-4`, `MON-6`; TASK-321b and the phone parts
+  of TASK-328, TASK-336, TASK-338 and TASK-339).** No new API route and no new wire field: every screen
+  reads what the web already reads. Each path is the site's own, so a shared link opens the same thing in
+  the app: `/biz/:slug/portfolio`, `/biz/:slug/vouchers`, `/vouchers`, `/brands/:organizationId`. Four
+  rules the two surfaces both apply moved to `@jeiger/contracts` first and the web calls them:
+  `voucherSavingPercent`, `organizationDistanceKm`, `portfolioCostRange`, `playableVideoOf`.
+  - _Send panel._ The request screen reads `GET /me/service-projects/:id/matches` when the project can be
+    sent and offers each match unticked under the listing the request started from, with its distance,
+    its response rate and "Sponsored" where it paid. The cap stays the API's: a business over it comes
+    back under "Not sent to".
+  - _Listing._ The custom call to action is one of the action row's own buttons, reworded and drawn
+    first (`resolveCustomCta` against what the listing can offer); a button the phone does not draw
+    (Save, Check in, Create event, View products) is not promoted. The slideshow's video is a tile with a
+    Play button; pressing it mounts a WebView holding a page the app writes (`video-page.ts`): one
+    `<video>` with the platform's controls, muted, JavaScript off, a policy that loads media and images
+    only, and every navigation refused. The app carries no video player, and one clip does not earn a
+    native dependency. The portfolio is its own screen, offered when an album is published.
+  - _Vouchers._ What a listing sells and what a person holds are native; **the card stays in the
+    browser** (q474, q688), so Buy opens the site's page for the listing and the wallet re-reads on focus.
+    A code is made by a press, shown as characters, and held in the screen's state only.
+  - _Brand page._ Locations in name order until "Find the nearest" is pressed; only that press asks for a
+    position (foreground, one reading, no system settings sheet), rounded to three decimals and sent to
+    the public read alone. The location permission sentence names this use beside the dating fix.
+  - _Click-outs._ "Book on their site" and a venue's own booking site post
+    `POST /businesses/:id/click-outs` with `surface: 'phone'`, no session and one token per link per
+    screen visit; the link opens whether or not the count is written.
 
 ## 9. Rock-Paper-Scissors Game Architecture (`RPS-*`)
 

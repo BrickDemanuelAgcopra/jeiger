@@ -44,6 +44,10 @@ jest.mock('@/lib/api/discovery', () => ({
   dietaryMarks: (...a: unknown[]) => mockDiscovery.dietaryMarks(...a),
 }));
 jest.mock('@/lib/api/content', () => ({ reviewSummary: () => Promise.resolve(null) }));
+// TASK-328, -336, -338: the listing's portfolio, vouchers and brand links; none here.
+jest.mock('@/lib/api/business-page', () => ({
+  listingExtras: () => Promise.resolve({ hasPortfolio: false, onSale: [], brand: null }),
+}));
 jest.mock('@/lib/api/social', () => ({ createConversation: jest.fn() }));
 jest.mock('@/lib/analytics', () => ({ recordAnalytics: jest.fn() }));
 jest.mock('@/lib/use-analytics-view', () => ({ useAnalyticsView: () => undefined }));

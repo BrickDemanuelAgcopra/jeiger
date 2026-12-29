@@ -33,6 +33,7 @@ import { Chip } from '@/components/restaurant/parts';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { ApiError } from '@/lib/api/client';
 import { business as listing } from '@/lib/api/discovery';
+import { useClickOut } from '@/lib/api/click-outs';
 import { isRefused, refusalOf } from '@/lib/api/refusal';
 import { appointmentOptions, requestAppointment } from '@/lib/api/services';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
@@ -59,6 +60,8 @@ export default function BookAppointmentScreen() {
     return { target, options: await appointmentOptions(target.id) };
   }, [params.slug]);
   const read = useDatingRead(load);
+  // TASK-339 · `MON-6`: a followed booking link is counted — which listing and when, never who.
+  const countClickOut = useClickOut(read.value?.target.id, 'appointment_booking');
   const [startsAt, setStartsAt] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -112,7 +115,11 @@ export default function BookAppointmentScreen() {
           {url === null || !url.startsWith('https://') ? null : (
             <Button
               variant="secondary"
-              onPress={() => void Linking.openURL(url)}
+              onPress={() => {
+                // Not awaited: the link opens whether or not the count is written.
+                countClickOut();
+                void Linking.openURL(url);
+              }}
               testID="book-external"
             >
               Book on their site

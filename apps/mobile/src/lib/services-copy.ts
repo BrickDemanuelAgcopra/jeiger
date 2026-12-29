@@ -22,6 +22,7 @@ import {
   type ServiceBudget,
   type ServiceDeliveryRefusal,
   type ServiceLeadStatus,
+  type ServiceMatch,
   type ServiceProjectStatus,
   type ServiceProjectTiming,
   type ServiceQuote,
@@ -206,4 +207,22 @@ export function appointmentWhenLabel(iso: string, timezone?: string | null): str
     hour: '2-digit',
     minute: '2-digit',
   }).format(new Date(iso));
+}
+
+/**
+ * TASK-321b · what a suggested business's line says under its name: how far
+ * it is and how it answers, the two things a person choosing between
+ * strangers can use. A business that paid to be suggested first says so,
+ * always (TASK-322) — the web's `send.matchNew`, `matchMeasured` and
+ * `matchSponsored`.
+ */
+export function serviceMatchDetail(
+  match: Pick<ServiceMatch, 'distanceKm' | 'responseRate' | 'sponsored'>,
+): string {
+  const km = String(match.distanceKm);
+  const detail =
+    match.responseRate === null
+      ? `${km} km away · new to requests here`
+      : `${km} km away · answers ${String(Math.round(match.responseRate * 100))}% of requests`;
+  return match.sponsored ? `Sponsored · ${detail}` : detail;
 }

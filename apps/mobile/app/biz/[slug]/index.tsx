@@ -34,6 +34,9 @@ import {
   declaredAttributeKeys,
   listingAttributeSections,
   resolveBusinessActions,
+  resolveCustomCta,
+  type BusinessAction,
+  type BusinessActionContext,
   type FairPriceEstimates,
   type ListingAttributeSections,
   type VisibleAggregate,
@@ -54,6 +57,7 @@ import { CounterCodeCard } from '@/components/ads/CounterCodeCard';
 import { FairPrice } from '@/components/FairPrice';
 import { ProfileUpgrades } from '@/components/ProfileUpgrades';
 import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
+import { listingExtras, type ListingExtras } from '@/lib/api/business-page';
 import { describeError } from '@/lib/api/describe';
 import {
   attributeCatalogue,
@@ -73,12 +77,14 @@ import { profileUpgradesOf } from '@/lib/profile-upgrades';
 import { recordAnalytics } from '@/lib/analytics';
 import { shareUrlFor } from '@/lib/deep-links';
 import { claimListingUrl, openOnSite } from '@/lib/for-business';
+import { brandPath, businessPortfolioPath, businessVouchersPath } from '@/lib/listing-routes';
 import { qaScreenPath } from '@/lib/qa-routes';
 import { orderingOptions, publicMenus } from '@/lib/api/restaurant';
 import { joinWaitlistPath, menuPath, reservePath } from '@/lib/restaurant-routes';
 import { businessBookPath, businessQuotePath } from '@/lib/services-routes';
 import { sessionState } from '@/lib/session/session-store';
 import { useAnalyticsView } from '@/lib/use-analytics-view';
+import { vouchersOnSaleLabel } from '@/lib/voucher-copy';
 
 interface Loaded {
   readonly listing: Listing;
@@ -95,6 +101,18 @@ interface Loaded {
   readonly hasMenu: boolean;
   /** TASK-106h: each Certified Partner program's ranges for the listing's region. */
   readonly fairPrices: readonly FairPriceEstimates[];
+  /** TASK-328, -336, -338: whether there is a portfolio, what is on sale, and the listing's brand. */
+  readonly extras: ListingExtras;
+}
+
+/** One button of the action row, before the listing's own wording is applied. */
+interface ActionEntry {
+  /** The `BIZ-5` action this button is, which is what a custom call to action names. */
+  readonly action: BusinessAction;
+  readonly icon: IconName;
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly testID: string;
 }
 
 export default function BusinessScreen() {
@@ -127,7 +145,7 @@ export default function BusinessScreen() {
        * blank the page: the name, the address and the phone number are the
        * reason somebody opened this screen.
        */
-      const [schedule, summary, products, keysById, menus, options, fairPrices, catalogue] =
+      const [schedule, summary, products, keysById, menus, options, fairPrices, catalogue, extras] =
         await Promise.all([
           businessHours(slug).catch(() => null),
           reviewSummary('business', listing.id).catch(() => null),
@@ -142,6 +160,8 @@ export default function BusinessScreen() {
           listingFairPrices(listing),
           // TASK-291: never throws — a failed read draws neither section.
           attributeCatalogue(),
+          // TASK-328, -336, -338: never throws — a failed read draws none of the three links.
+          listingExtras(listing),
         ]);
 
       setData({
@@ -158,6 +178,7 @@ export default function BusinessScreen() {
         orderable: options.length > 0,
         hasMenu: menus.length > 0 || options.length > 0,
         fairPrices,
+        extras,
       });
     } catch (caught) {
       setError(describeError(caught));
@@ -198,14 +219,31 @@ export default function BusinessScreen() {
    * (q542). The restaurant's own switch is the second gate, and each screen
    * asks it (a listing without it says so rather than offering times).
    */
-  const outcomes = resolveBusinessActions({
-    // P98c: Order is keyed on the restaurant's ordering links, as on the web (q887).
-    listing: { ordering: data.orderable },
+  const context: BusinessActionContext = {
+    listing: {
+      // What the listing answers for itself — what a custom call to action is checked against.
+      phone: listing.phone !== null,
+      website: listing.website !== null,
+      location: listing.coordinates !== null,
+      // P98c: Order is keyed on the restaurant's ordering links, as on the web (q887).
+      ordering: data.orderable,
+    },
     attributeKeys: data.attributeKeys,
     flags: {},
     features: {},
     signedIn: sessionState().tokens !== null,
-  });
+  };
+  const outcomes = resolveBusinessActions(context);
+
+  /*
+   * TASK-328 · `PAGE-2`: the listing's custom call to action. It is one of
+   * this row's own buttons, reworded and drawn first — never a new button and
+   * never a URL. `resolveCustomCta` is the web's rule: no `branding`, or an
+   * action this listing cannot offer, and the row is the ordinary one. A
+   * button the phone does not draw (Save, Check in) is simply not promoted.
+   */
+  const upgrades = profileUpgradesOf(listing);
+  const promoted = resolveCustomCta(upgrades.cta, { branding: upgrades.cta !== null }, context);
 
   const message = async (): Promise<void> => {
     try {
@@ -233,6 +271,126 @@ export default function BusinessScreen() {
       setNotice(describeError(caught));
     }
   };
+
+  /*
+   * The action row, in its usual order. Each entry is drawn only when it has
+   * something behind it: a number to call, a pin to route to, an owner to
+   * message, or `resolveBusinessActions`' answer for the taxonomy-keyed ones
+   * (P94e, P94f, P98c — the rule the web's row asks, q530, q542, q846, q887).
+   */
+  const entries: readonly (ActionEntry | null)[] = [
+    listing.ownerUserId === null
+      ? null
+      : {
+          action: 'message',
+          icon: 'message-circle',
+          label: 'Message',
+          onPress: () => void message(),
+          testID: 'biz-message',
+        },
+    listing.phone === null
+      ? null
+      : {
+          action: 'call',
+          icon: 'send',
+          label: 'Call',
+          onPress: () => {
+            recordAnalytics({ type: 'business.call_click', entityId: listing.id });
+            void Linking.openURL(`tel:${listing.phone ?? ''}`);
+          },
+          testID: 'biz-call',
+        },
+    listing.coordinates === null
+      ? null
+      : {
+          action: 'directions',
+          icon: 'map-pin',
+          label: 'Directions',
+          onPress: () => {
+            recordAnalytics({ type: 'business.directions_click', entityId: listing.id });
+            void Linking.openURL(
+              // The platform's own maps URL, so whichever app the user has
+              // set as their default handles it.
+              `geo:${String(listing.coordinates?.latitude)},${String(listing.coordinates?.longitude)}`,
+            );
+          },
+          testID: 'biz-directions',
+        },
+    listing.website === null
+      ? null
+      : {
+          action: 'website',
+          icon: 'external-link',
+          label: 'Website',
+          onPress: () => {
+            recordAnalytics({ type: 'business.website_click', entityId: listing.id });
+            void Linking.openURL(websiteFor(listing.id, listing.website ?? ''));
+          },
+          testID: 'biz-website',
+        },
+    outcomes.reserve === 'hide'
+      ? null
+      : {
+          action: 'reserve',
+          icon: 'calendar-plus',
+          label: 'Reserve',
+          onPress: () => router.push(reservePath(listing.slug)),
+          testID: 'biz-reserve',
+        },
+    outcomes.join_waitlist === 'hide'
+      ? null
+      : {
+          action: 'join_waitlist',
+          icon: 'clock',
+          label: 'Join Waitlist',
+          onPress: () => router.push(joinWaitlistPath(listing.slug)),
+          testID: 'biz-join-waitlist',
+        },
+    // Order opens the Menu screen, where each link is its own button and the tap records the referral.
+    outcomes.order === 'hide'
+      ? null
+      : {
+          action: 'order',
+          icon: 'external-link',
+          label: 'Order',
+          onPress: () => router.push(menuPath(listing.slug)),
+          testID: 'biz-order',
+        },
+    // Whether this business takes a request or books through JEIGER is each screen's answer.
+    outcomes.request_quote === 'hide'
+      ? null
+      : {
+          action: 'request_quote',
+          icon: 'send',
+          label: 'Request Quote',
+          onPress: () => router.push(businessQuotePath(listing.slug)),
+          testID: 'biz-request-quote',
+        },
+    outcomes.book === 'hide'
+      ? null
+      : {
+          action: 'book',
+          icon: 'calendar',
+          label: 'Book',
+          onPress: () => router.push(businessBookPath(listing.slug)),
+          testID: 'biz-book',
+        },
+    {
+      action: 'share',
+      icon: 'share-2',
+      label: 'Share',
+      onPress: () => setNotice(shareUrlFor(`/biz/${listing.slug}`) ?? 'Could not build a link.'),
+      testID: 'biz-share',
+    },
+  ];
+  const drawn = entries.filter((entry) => entry !== null);
+  const ordered =
+    promoted === null
+      ? drawn
+      : [
+          ...drawn.filter((entry) => entry.action === promoted.action),
+          ...drawn.filter((entry) => entry.action !== promoted.action),
+        ];
 
   return (
     <Screen scroll insetBottom testID="business-screen">
@@ -278,11 +436,7 @@ export default function BusinessScreen() {
         )}
 
         {/* TASK-328 · `PAGE-2`: what the listing's profile upgrades add, when it holds any. */}
-        <ProfileUpgrades
-          businessId={listing.id}
-          businessName={listing.name}
-          view={profileUpgradesOf(listing)}
-        />
+        <ProfileUpgrades businessId={listing.id} businessName={listing.name} view={upgrades} />
 
         <AttributeSections sections={data.attributeSections} />
 
@@ -313,110 +467,19 @@ export default function BusinessScreen() {
         ) : null}
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: theme.space[2] }}>
-          {listing.ownerUserId === null ? null : (
-            <Action
-              icon="message-circle"
-              label="Message"
-              onPress={() => void message()}
-              testID="biz-message"
-            />
-          )}
-          {listing.phone === null ? null : (
-            <Action
-              icon="send"
-              label="Call"
-              onPress={() => {
-                recordAnalytics({ type: 'business.call_click', entityId: listing.id });
-                void Linking.openURL(`tel:${listing.phone}`);
-              }}
-              testID="biz-call"
-            />
-          )}
-          {listing.coordinates === null ? null : (
-            <Action
-              icon="map-pin"
-              label="Directions"
-              onPress={() => {
-                recordAnalytics({ type: 'business.directions_click', entityId: listing.id });
-                void Linking.openURL(
-                  // The platform's own maps URL, so whichever app the user has
-                  // set as their default handles it.
-                  `geo:${String(listing.coordinates?.latitude)},${String(listing.coordinates?.longitude)}`,
-                );
-              }}
-              testID="biz-directions"
-            />
-          )}
-          {listing.website === null ? null : (
-            <Action
-              icon="external-link"
-              label="Website"
-              onPress={() => {
-                recordAnalytics({ type: 'business.website_click', entityId: listing.id });
-                void Linking.openURL(websiteFor(listing.id, listing.website ?? ''));
-              }}
-              testID="biz-website"
-            />
-          )}
-          {outcomes.reserve === 'hide' ? null : (
-            <Action
-              icon="calendar-plus"
-              label="Reserve"
-              onPress={() => router.push(reservePath(listing.slug))}
-              testID="biz-reserve"
-            />
-          )}
-          {outcomes.join_waitlist === 'hide' ? null : (
-            <Action
-              icon="clock"
-              label="Join Waitlist"
-              onPress={() => router.push(joinWaitlistPath(listing.slug))}
-              testID="biz-join-waitlist"
-            />
-          )}
-          {/*
-           * P98c: Order, from the same rule — keyed on the ordering links, no
-           * account needed. It opens the Menu screen, where each link is its
-           * own button and the tap records the referral.
-           */}
-          {outcomes.order === 'hide' ? null : (
-            <Action
-              icon="external-link"
-              label="Order"
-              onPress={() => router.push(menuPath(listing.slug))}
-              testID="biz-order"
-            />
-          )}
-          {/*
-           * P94f: Request Quote and Book, from the same rule — keyed on the
-           * `raq` and `appointments` taxonomy attributes (q530, q846). Whether
-           * this business takes a request or books through JEIGER is each
-           * screen's answer from the API, said there as a sentence.
-           */}
-          {outcomes.request_quote === 'hide' ? null : (
-            <Action
-              icon="send"
-              label="Request Quote"
-              onPress={() => router.push(businessQuotePath(listing.slug))}
-              testID="biz-request-quote"
-            />
-          )}
-          {outcomes.book === 'hide' ? null : (
-            <Action
-              icon="calendar"
-              label="Book"
-              onPress={() => router.push(businessBookPath(listing.slug))}
-              testID="biz-book"
-            />
-          )}
-          <Action
-            icon="share-2"
-            label="Share"
-            onPress={() =>
-              setNotice(shareUrlFor(`/biz/${listing.slug}`) ?? 'Could not build a link.')
-            }
-            testID="biz-share"
-          />
+          {ordered.map((entry) => {
+            const isPromoted = promoted !== null && entry.action === promoted.action;
+            return (
+              <Action
+                key={entry.testID}
+                icon={entry.icon}
+                label={isPromoted ? promoted.label : entry.label}
+                promoted={isPromoted}
+                onPress={entry.onPress}
+                testID={entry.testID}
+              />
+            );
+          })}
         </View>
 
         {/* TASK-106h · §39: where somebody decides whether to ask for a quote. */}
@@ -495,6 +558,30 @@ export default function BusinessScreen() {
             </Button>
           </Link>
         ) : null}
+        {/* TASK-328 · `PAGE-1`: past work, offered only when an album is published. */}
+        {data.extras.hasPortfolio ? (
+          <Link href={businessPortfolioPath(listing.slug)} asChild>
+            <Button variant="secondary" fullWidth testID="biz-portfolio">
+              Portfolio
+            </Button>
+          </Link>
+        ) : null}
+        {/* TASK-338 · `PAY-4`: deals and gift certificates; nothing while vouchers are closed. */}
+        {data.extras.onSale.length === 0 ? null : (
+          <Link href={businessVouchersPath(listing.slug)} asChild>
+            <Button variant="secondary" fullWidth testID="biz-vouchers">
+              {vouchersOnSaleLabel(data.extras.onSale.length)}
+            </Button>
+          </Link>
+        )}
+        {/* TASK-336 · `ADS-5`: the brand this listing is one location of, when it has others. */}
+        {data.extras.brand === null ? null : (
+          <Link href={brandPath(data.extras.brand.id)} asChild>
+            <Button variant="secondary" fullWidth testID="biz-brand">
+              {`See all ${String(data.extras.brand.locationCount)} ${data.extras.brand.name} locations`}
+            </Button>
+          </Link>
+        )}
         <Link href={`/biz/${listing.slug}/reviews`} asChild>
           <Button variant="secondary" fullWidth testID="biz-reviews">
             Reviews
@@ -537,15 +624,26 @@ export default function BusinessScreen() {
 function Action({
   icon,
   label,
+  promoted = false,
   onPress,
   testID,
 }: {
   icon: IconName;
   label: string;
+  /** TASK-328: the listing's own call to action — the row's primary button, in its words. */
+  promoted?: boolean;
   onPress: () => void;
   testID: string;
 }) {
   const theme = useTheme();
+
+  if (promoted) {
+    return (
+      <Button variant="primary" accessibilityLabel={label} onPress={onPress} testID={testID}>
+        {label}
+      </Button>
+    );
+  }
 
   return (
     <Button

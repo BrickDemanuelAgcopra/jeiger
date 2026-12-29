@@ -16,6 +16,7 @@ import { ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { receivedGifts } from '@/lib/api/gifts';
 import { useDatingRead } from '@/lib/dating/use-dating-read';
 import { GIFT_STATUS_LABEL } from '@/lib/gift-copy';
+import { MY_VOUCHERS_PATH } from '@/lib/listing-routes';
 
 export default function ReceivedGiftsScreen() {
   const theme = useTheme();
@@ -37,6 +38,12 @@ export default function ReceivedGiftsScreen() {
           <Link href="/gifts/sent" asChild>
             <Button variant="ghost" size="sm" testID="to-sent-gifts">
               Gifts you sent
+            </Button>
+          </Link>
+          {/* TASK-338: deals and gift certificates somebody bought for themselves live beside gifts. */}
+          <Link href={MY_VOUCHERS_PATH} asChild>
+            <Button variant="ghost" size="sm" testID="to-my-vouchers">
+              Your vouchers
             </Button>
           </Link>
           {read.value.length === 0 ? (

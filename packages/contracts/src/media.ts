@@ -689,3 +689,45 @@ export type MediaDecision = z.infer<typeof MediaDecisionSchema>;
 export const GALLERY_ORDERS = ['position', 'popular', 'recent'] as const;
 export const GalleryOrderSchema = z.enum(GALLERY_ORDERS);
 export type GalleryOrder = z.infer<typeof GalleryOrderSchema>;
+
+/** A variant as a reader holds it: a public address or a signed one, never both. */
+interface PlayableVariant {
+  readonly url?: string | undefined;
+  readonly signedUrl?: string | undefined;
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
+}
+
+export interface PlayableVideo {
+  readonly url: string;
+  /** The poster frame, when the transcode produced one. */
+  readonly posterUrl: string | undefined;
+  readonly width: number | undefined;
+  readonly height: number | undefined;
+}
+
+/**
+ * The video a page may play from a media item, or `undefined`.
+ *
+ * Approved and not sensitive, with a transcoded `mp4`: a still can sit behind
+ * a cover a reader lifts, a moving picture gets no such half-measure, and
+ * `sensitive` absent reads as sensitive. One rule for the web and the phone
+ * (TASK-325, TASK-328).
+ */
+export function playableVideoOf(media: {
+  readonly status: string;
+  readonly sensitive?: boolean | undefined;
+  readonly variants: Readonly<Record<string, PlayableVariant | undefined>>;
+}): PlayableVideo | undefined {
+  if (media.status !== 'approved' || media.sensitive !== false) return undefined;
+  const mp4 = media.variants['mp4'];
+  const url = mp4?.url ?? mp4?.signedUrl;
+  if (mp4 === undefined || url === undefined) return undefined;
+  const poster = media.variants['poster'];
+  return {
+    url,
+    posterUrl: poster?.url ?? poster?.signedUrl,
+    width: mp4.width ?? poster?.width,
+    height: mp4.height ?? poster?.height,
+  };
+}

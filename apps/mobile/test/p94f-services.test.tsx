@@ -24,6 +24,7 @@ import {
   canHireServiceLead,
   serviceProjectActions,
   type Appointment,
+  type ServiceMatch,
   type ServiceProject,
   type ServiceProjectLead,
   type ServiceQuestion,
@@ -38,6 +39,7 @@ const SERVICE_FUNCTIONS = [
   'myProjects',
   'myProject',
   'projectLeads',
+  'projectMatches',
   'projectQuotes',
   'projectUpdates',
   'projectPhotos',
@@ -68,6 +70,7 @@ jest.mock('@/lib/api/services', () =>
       'myProjects',
       'myProject',
       'projectLeads',
+      'projectMatches',
       'projectQuotes',
       'projectUpdates',
       'projectPhotos',
@@ -106,6 +109,10 @@ jest.mock('@/lib/api/discovery', () => ({
   attributeCatalogue: () => Promise.resolve([]),
 }));
 jest.mock('@/lib/api/content', () => ({ reviewSummary: () => Promise.resolve(null) }));
+// TASK-328, -336, -338: the listing's portfolio, vouchers and brand links; none here.
+jest.mock('@/lib/api/business-page', () => ({
+  listingExtras: () => Promise.resolve({ hasPortfolio: false, onSale: [], brand: null }),
+}));
 // P98c: the listing asks the restaurant's menus and Order options; none here.
 jest.mock('@/lib/api/restaurant', () => ({
   publicMenus: () => Promise.resolve([]),
@@ -189,6 +196,17 @@ const QUESTIONS: ServiceQuestion[] = [
     maxLength: null,
   },
 ];
+
+/** TASK-321b: a business the project could be sent to. */
+const MATCH: ServiceMatch = {
+  businessId: ID(60),
+  name: 'Bright Walls',
+  slug: 'bright-walls',
+  distanceKm: 2.4,
+  responseRate: 0.9,
+  medianResponseMinutes: 30,
+  sponsored: false,
+};
 
 function project(overrides: Partial<ServiceProject> = {}): ServiceProject {
   return {
@@ -521,6 +539,63 @@ describe('a request', () => {
     await waitFor(() => expect(screen.getByTestId('send-panel')).toBeTruthy());
     expect(screen.queryByTestId('send-business')).toBeNull();
     expect(screen.getByTestId('send-no-business')).toBeTruthy();
+  });
+
+  it('offers the suggested businesses unticked, and sends to the ones that were ticked (TASK-321b)', async () => {
+    mockParams['business'] = BUSINESS;
+    mockServices.myProject.mockResolvedValue(project());
+    mockServices.projectMatches.mockResolvedValue({
+      items: [
+        // The listing the request started from is offered once, as itself.
+        { ...MATCH, businessId: BUSINESS, name: 'Ace Decorators', slug: 'ace' },
+        MATCH,
+        { ...MATCH, businessId: ID(61), name: 'Quick Coat', slug: 'quick-coat', sponsored: true },
+      ],
+      remaining: 4,
+    });
+    mockServices.sendProject.mockResolvedValue({
+      project: project(),
+      delivered: [BUSINESS],
+      refused: [{ businessId: ID(61), reason: 'not_accepting' }],
+    });
+    await draw(<ProjectScreen />);
+    await waitFor(() => expect(screen.getByTestId(`send-match-${ID(60)}`)).toBeTruthy());
+    expect(screen.getAllByTestId('send-business')).toHaveLength(1);
+    expect(screen.queryByTestId(`send-match-${BUSINESS}`)).toBeNull();
+    expect(screen.getByText('2.4 km away · answers 90% of requests')).toBeTruthy();
+    // A business that paid to be suggested first says so, always.
+    expect(screen.getByText('Sponsored · 2.4 km away · answers 90% of requests')).toBeTruthy();
+
+    // Nothing suggested is sent unless the person ticks it.
+    await fireEvent.press(screen.getByTestId(`send-match-${ID(61)}`));
+    await fireEvent.press(screen.getByTestId('send-submit'));
+    await waitFor(() =>
+      expect(mockServices.sendProject).toHaveBeenCalledWith(PROJECT, [BUSINESS, ID(61)], false),
+    );
+    // A refused suggestion is named, not "A business".
+    await waitFor(() =>
+      expect(screen.getByTestId('send-refused-business')).toHaveTextContent(/^Quick Coat — /u),
+    );
+  });
+
+  it('offers suggestions with no listing to start from, and none when the read fails', async () => {
+    mockServices.myProject.mockResolvedValue(project());
+    mockServices.projectMatches.mockResolvedValue({ items: [MATCH], remaining: 1 });
+    mockServices.sendProject.mockResolvedValue({ project: project(), delivered: [], refused: [] });
+    const view = await render(
+      <ThemeProvider>
+        <ProjectScreen />
+      </ThemeProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId(`send-match-${ID(60)}`)).toBeTruthy());
+    expect(screen.queryByTestId('send-no-business')).toBeNull();
+    await fireEvent.press(screen.getByTestId('send-submit'));
+    await waitFor(() => expect(mockServices.sendProject).toHaveBeenCalledWith(PROJECT, [], false));
+    await view.unmount();
+
+    mockServices.projectMatches.mockResolvedValue({ items: [], remaining: 0 });
+    await draw(<ProjectScreen />);
+    await waitFor(() => expect(screen.getByTestId('send-no-business')).toBeTruthy());
   });
 
   it('confirms before it withdraws', async () => {

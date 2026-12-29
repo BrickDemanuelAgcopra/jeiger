@@ -24,6 +24,7 @@ describe('profileUpgradesOf', () => {
     expect(profileUpgradesOf(UPGRADED)).toEqual({
       logoMediaId: LOGO,
       slideshowMediaIds: SLIDES,
+      cta: null,
       highlights: ['family_owned', 'open_late'],
       owner: { name: 'Ana Reyes', role: 'Chef', bio: null },
       licensed: true,
@@ -64,6 +65,27 @@ describe('profileUpgradesOf', () => {
       meetTheOwner: { name: '   ' },
     });
     expect(partly).toEqual({ ...NO_PROFILE_UPGRADES, slideshowMediaIds: [SLIDES[0]] });
+  });
+});
+
+describe('the listing’s own button', () => {
+  it('is read only with branding, as a known action and something to say', () => {
+    const stored = { ...UPGRADED, cta: { action: 'book', label: '  Book a free survey ' } };
+    expect(profileUpgradesOf(stored).cta).toEqual({ action: 'book', label: 'Book a free survey' });
+    expect(
+      profileUpgradesOf({ ...stored, upgrades: { branding: false, highlights: true } }).cta,
+    ).toBeNull();
+    // It names one of the page's actions and never an address.
+    for (const odd of [
+      null,
+      'book',
+      { action: 'open_url', label: 'Visit' },
+      { action: 'book', label: '   ' },
+      { action: 'book' },
+      { label: 'Book', url: 'https://elsewhere.test' },
+    ]) {
+      expect(profileUpgradesOf({ ...UPGRADED, cta: odd }).cta).toBeNull();
+    }
   });
 });
 

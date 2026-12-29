@@ -8,8 +8,12 @@
  *
  * Pictures are read like every other picture on the phone (`productPhotos`):
  * one the media pipeline has not approved does not resolve, and one marked
- * sensitive is left out here — a strip has nowhere to put a cover. A slideshow
- * video has no still and is not drawn on the phone yet.
+ * sensitive is left out here — a strip has nowhere to put a cover. The
+ * slideshow's one video is a tile with a Play button (`ProfileVideo`): nothing
+ * of it loads until somebody asks.
+ *
+ * The custom call to action is not drawn here: it is one of the screen's own
+ * buttons, reworded, so the listing screen's action row draws it.
  */
 
 import { useEffect, useState } from 'react';
@@ -19,7 +23,9 @@ import { highlightLabel, type PublicLicence } from '@jeiger/contracts';
 import { Badge, GlassSurface, useTheme } from '@jeiger/ui-native';
 
 import { listingLicence } from '@/lib/api/discovery';
+import { ProfileVideo } from '@/components/ProfileVideo';
 import { productPhotos, type ProductPhoto } from '@/lib/product-photos';
+import { slideshowSlides, type Slide } from '@/lib/profile-media';
 import { hasProfileUpgrades, type ProfileUpgradesView } from '@/lib/profile-upgrades';
 
 const LOGO = 56;
@@ -49,7 +55,7 @@ export function ProfileUpgrades({
 }): React.JSX.Element | null {
   const theme = useTheme();
   const [logo, setLogo] = useState<ProductPhoto | null>(null);
-  const [slides, setSlides] = useState<readonly ProductPhoto[]>([]);
+  const [slides, setSlides] = useState<readonly Slide[]>([]);
   const [licence, setLicence] = useState<PublicLicence | null>(null);
   const slideKey = view.slideshowMediaIds.join(',');
 
@@ -59,23 +65,25 @@ export function ProfileUpgrades({
     if (view.logoMediaId === null && ids.length === 0 && !view.licensed) return undefined;
     let live = true;
     void (async () => {
-      const [logoPhotos, slidePhotos, read] = await Promise.all([
+      const [logoPhotos, slideshow, read] = await Promise.all([
         view.logoMediaId === null
           ? Promise.resolve([])
           : productPhotos([view.logoMediaId], PixelRatio.getPixelSizeForLayoutSize(LOGO)),
         ids.length === 0
           ? Promise.resolve([])
-          : productPhotos(ids, PixelRatio.getPixelSizeForLayoutSize(SLIDE_WIDTH)),
+          : slideshowSlides(ids, PixelRatio.getPixelSizeForLayoutSize(SLIDE_WIDTH)),
         view.licensed ? listingLicence(businessId) : Promise.resolve(null),
       ]);
       if (!live) return;
       setLogo(logoPhotos.find((photo) => !photo.sensitive) ?? null);
-      // In the owner's order, which `productPhotos` does not promise.
-      const byId = new Map(slidePhotos.map((photo) => [photo.id, photo]));
+      // In the owner's order, which the read does not promise.
+      const byId = new Map(
+        slideshow.map((slide) => [slide.kind === 'photo' ? slide.photo.id : slide.video.id, slide]),
+      );
       setSlides(
         ids.flatMap((id) => {
-          const photo = byId.get(id);
-          return photo === undefined || photo.sensitive ? [] : [photo];
+          const slide = byId.get(id);
+          return slide === undefined ? [] : [slide];
         }),
       );
       setLicence(read);
@@ -134,19 +142,37 @@ export function ProfileUpgrades({
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          accessibilityLabel={`Photos from ${businessName}`}
+          accessibilityLabel={
+            slides.some((slide) => slide.kind === 'video')
+              ? `Photos and video from ${businessName}`
+              : `Photos from ${businessName}`
+          }
           contentContainerStyle={{ gap: theme.space[2] }}
           testID="profile-slideshow"
         >
-          {slides.map((photo) => (
-            <Image
-              key={photo.id}
-              source={{ uri: photo.url }}
-              accessible={false}
-              contentFit="cover"
-              style={{ width: SLIDE_WIDTH, height: SLIDE_HEIGHT, borderRadius: theme.radius.input }}
-            />
-          ))}
+          {slides.map((slide) =>
+            slide.kind === 'video' ? (
+              <ProfileVideo
+                key={slide.video.id}
+                video={slide.video}
+                label={`Video from ${businessName}`}
+                width={SLIDE_WIDTH}
+                height={SLIDE_HEIGHT}
+              />
+            ) : (
+              <Image
+                key={slide.photo.id}
+                source={{ uri: slide.photo.url }}
+                accessible={false}
+                contentFit="cover"
+                style={{
+                  width: SLIDE_WIDTH,
+                  height: SLIDE_HEIGHT,
+                  borderRadius: theme.radius.input,
+                }}
+              />
+            ),
+          )}
         </ScrollView>
       )}
 

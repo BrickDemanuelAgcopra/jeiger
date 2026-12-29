@@ -24,6 +24,7 @@ import { useFocusEffect } from 'expo-router';
 import type { VenueFacilityPayment, VenueHoldOptions, VenueSlotQuote } from '@jeiger/contracts';
 import { Button, formatMoney, Input, Switch, Tag, useTheme } from '@jeiger/ui-native';
 
+import { useClickOut } from '@/lib/api/click-outs';
 import { ApiError } from '@/lib/api/client';
 import { describeError } from '@/lib/api/describe';
 import * as events from '@/lib/api/events';
@@ -75,6 +76,7 @@ export function VenueHoldSection({
   paymentsOn,
   locked,
   picked = NO_PICK,
+  venueBusinessId,
 }: {
   readonly eventId: string;
   readonly instantOn: boolean;
@@ -82,8 +84,14 @@ export function VenueHoldSection({
   readonly locked: boolean;
   /** TASK-290: courts the calendar picked; ticked where they are still free. */
   readonly picked?: readonly string[];
+  /**
+   * TASK-339 · `MON-6`: the venue's listing, so following its own booking site
+   * is counted. Without it the link opens uncounted.
+   */
+  readonly venueBusinessId?: string | undefined;
 }): React.JSX.Element | null {
   const theme = useTheme();
+  const countClickOut = useClickOut(venueBusinessId, 'venue_booking');
   const [read, setRead] = useState<Read | null>(null);
   const [chosen, setChosen] = useState<readonly string[]>(picked);
   const [failure, setFailure] = useState<string | null>(null);
@@ -337,7 +345,10 @@ export function VenueHoldSection({
                   variant="secondary"
                   onPress={() => {
                     const url = hold.externalBookingUrl;
-                    if (url !== undefined) void WebBrowser.openBrowserAsync(url);
+                    if (url === undefined) return;
+                    // Not awaited: the link opens whether or not the count is written.
+                    countClickOut();
+                    void WebBrowser.openBrowserAsync(url);
                   }}
                   testID="venue-hold-external"
                 >

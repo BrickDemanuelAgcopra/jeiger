@@ -10,6 +10,14 @@
  * listing with no `upgrades` in its answer shows none.
  */
 
+import { BUSINESS_ACTIONS, type BusinessAction } from '@jeiger/contracts';
+
+/** The listing's own button: one of the page's actions, reworded by the business. */
+export interface ProfileCta {
+  readonly action: BusinessAction;
+  readonly label: string;
+}
+
 export interface ProfileOwner {
   readonly name: string;
   readonly role: string | null;
@@ -18,8 +26,13 @@ export interface ProfileOwner {
 
 export interface ProfileUpgradesView {
   readonly logoMediaId: string | null;
-  /** The slideshow, in the owner's order. A video among them has no still and is not drawn. */
+  /** The slideshow, in the owner's order: pictures, and at most one video. */
   readonly slideshowMediaIds: readonly string[];
+  /**
+   * The custom call to action as the listing stores it. Whether it is drawn is
+   * `resolveCustomCta`'s to say, against what this listing can offer.
+   */
+  readonly cta: ProfileCta | null;
   readonly highlights: readonly string[];
   readonly owner: ProfileOwner | null;
   /** The listing holds a Verified License badge. */
@@ -29,6 +42,7 @@ export interface ProfileUpgradesView {
 export const NO_PROFILE_UPGRADES: ProfileUpgradesView = {
   logoMediaId: null,
   slideshowMediaIds: [],
+  cta: null,
   highlights: [],
   owner: null,
   licensed: false,
@@ -50,6 +64,15 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
 }
 
+/** A stored button the phone can read: a known action and something to say. */
+function ctaOf(value: unknown): ProfileCta | null {
+  const row = record(value);
+  if (row === null) return null;
+  const action = BUSINESS_ACTIONS.find((known) => known === row['action']);
+  const label = text(row['label']);
+  return action === undefined || label === null ? null : { action, label };
+}
+
 export function profileUpgradesOf(listing: unknown): ProfileUpgradesView {
   const row = record(listing);
   if (row === null) return NO_PROFILE_UPGRADES;
@@ -61,6 +84,7 @@ export function profileUpgradesOf(listing: unknown): ProfileUpgradesView {
   return {
     logoMediaId: branding ? text(row['logoMediaId']) : null,
     slideshowMediaIds: branding ? strings(row['slideshowMediaIds']) : [],
+    cta: branding ? ctaOf(row['cta']) : null,
     highlights: upgrades?.['highlights'] === true ? strings(row['highlights']) : [],
     owner:
       owner === null || ownerName === null

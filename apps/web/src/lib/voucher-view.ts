@@ -9,8 +9,5 @@ export function businessVouchersHref(slug: string): string {
   return `/biz/${encodeURIComponent(slug)}/vouchers`;
 }
 
-/** The discount of a deal, in whole percent, rounded down; 0 for a gift certificate. */
-export function savingPercent(paidMinor: number, faceMinor: number): number {
-  if (faceMinor <= 0 || paidMinor >= faceMinor) return 0;
-  return Math.floor(((faceMinor - paidMinor) * 100) / faceMinor);
-}
+/** The discount of a deal: the contracts' rule, which the phone applies too. */
+export { voucherSavingPercent as savingPercent } from '@jeiger/contracts';

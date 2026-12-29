@@ -39,7 +39,7 @@ import 'server-only';
  */
 
 import { cacheLife, cacheTag } from 'next/cache';
-import { IMAGE_VARIANT_NAMES } from '@jeiger/contracts';
+import { IMAGE_VARIANT_NAMES, playableVideoOf } from '@jeiger/contracts';
 
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
@@ -198,17 +198,8 @@ export interface ResolvedVideo {
 }
 
 export function pickVideo(media: MediaPayload): ResolvedVideo | undefined {
-  if (media.status !== 'approved' || media.sensitive !== false) return undefined;
-  const mp4 = media.variants['mp4'];
-  const url = mp4?.url ?? mp4?.signedUrl;
-  if (mp4 === undefined || url === undefined) return undefined;
-  const poster = media.variants['poster'];
-  return {
-    url,
-    posterUrl: poster?.url ?? poster?.signedUrl,
-    width: mp4.width ?? poster?.width,
-    height: mp4.height ?? poster?.height,
-  };
+  // The contracts' rule, which the phone's listing screen applies too (TASK-328).
+  return playableVideoOf(media);
 }
 
 export async function cachedVideo(mediaId: string): Promise<ResolvedVideo | undefined> {

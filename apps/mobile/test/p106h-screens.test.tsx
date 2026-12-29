@@ -52,6 +52,10 @@ jest.mock('@/lib/api/profile', () => ({
 }));
 
 jest.mock('@/lib/api/content', () => ({ reviewSummary: () => Promise.resolve(null) }));
+// TASK-328, -336, -338: the listing's portfolio, vouchers and brand links; none here.
+jest.mock('@/lib/api/business-page', () => ({
+  listingExtras: () => Promise.resolve({ hasPortfolio: false, onSale: [], brand: null }),
+}));
 jest.mock('@/lib/api/social', () => ({ createConversation: jest.fn() }));
 jest.mock('@/lib/api/ads', () => ({
   counterCode: jest.fn(async () => null),

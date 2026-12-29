@@ -35,6 +35,7 @@ import {
   IsoDateTimeSchema,
   LocationSchema,
   ServiceDeliveryResultSchema,
+  ServiceMatchListSchema,
   ServiceProjectLeadSchema,
   ServiceProjectSchema,
   ServiceQuestionSchema,
@@ -47,6 +48,7 @@ import {
   type AppointmentRequest,
   type ForumCategoryOption,
   type ServiceDeliveryResult,
+  type ServiceMatchList,
   type ServiceProject,
   type ServiceProjectLead,
   type ServiceProjectStatus,
@@ -294,6 +296,21 @@ export async function createProject(body: unknown): Promise<ServiceProject> {
 /** Rewrite a draft whole — its details, or only its photo list. */
 export async function updateProject(projectId: string, body: unknown): Promise<ServiceProject> {
   return api({ method: 'PUT', path: projectPath(projectId), body }, ServiceProjectSchema);
+}
+
+const NO_MATCHES: ServiceMatchList = { items: [], remaining: 0 };
+
+/**
+ * TASK-321b · businesses this project could be sent to, best responders first
+ * (`GET /me/service-projects/:id/matches`). A suggestion the send still
+ * checks; a failed or refused read is no suggestions, never a broken screen.
+ */
+export async function projectMatches(projectId: string): Promise<ServiceMatchList> {
+  try {
+    return await api({ path: projectPath(projectId, '/matches') }, ServiceMatchListSchema);
+  } catch {
+    return NO_MATCHES;
+  }
 }
 
 /**

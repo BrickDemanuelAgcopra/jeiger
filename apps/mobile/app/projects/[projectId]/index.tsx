@@ -33,6 +33,7 @@ import {
   serviceDeliveryRefusalsOf,
   serviceProjectActions,
   type ServiceDeliveryRefused,
+  type ServiceMatch,
   type ServiceProject,
   type ServiceProjectLead,
   type ServiceQuoteComparison,
@@ -52,6 +53,7 @@ import {
   hireLead,
   myProject,
   projectLeads,
+  projectMatches,
   projectPhotos,
   projectQuotes,
   projectUpdates,
@@ -71,6 +73,7 @@ import {
   calendarDateLabel,
   instantDateLabel,
   quotePriceSentence,
+  serviceMatchDetail,
   serviceRefusalSentence,
 } from '@/lib/services-copy';
 import {
@@ -102,6 +105,11 @@ interface Loaded {
   readonly slugs: Readonly<Record<string, string>>;
   /** The listing the request started from, unless it already holds a lead. */
   readonly candidate: { readonly id: string; readonly name: string } | null;
+  /**
+   * TASK-321b: businesses that could take the request, best responders first,
+   * without the one it started from. Empty when the project cannot be sent.
+   */
+  readonly matches: readonly ServiceMatch[];
 }
 
 export default function ProjectScreen() {
@@ -123,15 +131,19 @@ export default function ProjectScreen() {
         updates: [],
         slugs: {},
         candidate: null,
+        matches: [],
       };
     }
     const draft = project.status === 'draft';
-    const [category, photos, leads, comparison, updates] = await Promise.all([
+    const sendable = serviceProjectActions(project.status).includes('send');
+    const [category, photos, leads, comparison, updates, matches] = await Promise.all([
       serviceCategory(project.categoryId),
       projectPhotos(project.id),
       draft ? Promise.resolve(null) : projectLeads(project.id),
       draft ? Promise.resolve(null) : projectQuotes(project.id),
       draft ? Promise.resolve(null) : projectUpdates(project.id),
+      // TASK-321b: never throws — a failed read is no suggestions.
+      sendable ? projectMatches(project.id) : Promise.resolve(null),
     ]);
     const leadList = leads === null || isRefused(leads) ? [] : leads;
     const compared = comparison === null || isRefused(comparison) ? null : comparison;
@@ -139,11 +151,7 @@ export default function ProjectScreen() {
     const wanted = [
       ...new Set([
         ...(compared?.items.map((item) => item.lead.businessId) ?? []),
-        ...(businessId !== undefined &&
-        serviceProjectActions(project.status).includes('send') &&
-        !offered.has(businessId)
-          ? [businessId]
-          : []),
+        ...(businessId !== undefined && sendable && !offered.has(businessId) ? [businessId] : []),
       ]),
     ];
     const listings = await Promise.all(
@@ -162,6 +170,7 @@ export default function ProjectScreen() {
         listings.flatMap(([id, page]) => (page === null ? [] : [[id, page.slug]])),
       ),
       candidate: from === null || offered.has(from.id) ? null : { id: from.id, name: from.name },
+      matches: (matches?.items ?? []).filter((match) => match.businessId !== from?.id),
     };
   }, [projectId, businessId]);
   const read = useDatingRead(load);
@@ -274,6 +283,7 @@ export default function ProjectScreen() {
           <SendPanel
             project={project}
             candidate={read.value.candidate}
+            matches={read.value.matches}
             onSent={() => void after('sent')()}
           />
         ) : null}
@@ -374,28 +384,43 @@ function Fact({
 /* -------------------------------------------------------------------- send */
 
 /**
- * Send to the listing the request started from and optionally to Nearby Jobs.
- * A refused business is drawn beside its reason — from the result when others
- * were delivered, or from the refusal's `details.refused` when none could take
- * it.
+ * Send to the listing the request started from, to any of the businesses that
+ * could take it, and optionally to Nearby Jobs. A refused business is drawn
+ * beside its reason — from the result when others were delivered, or from the
+ * refusal's `details.refused` when none could take it.
+ *
+ * TASK-321b: the suggested businesses are offered **unticked** — the person
+ * chooses — each with how far it is and how it answers, and one that paid to
+ * be suggested first says so. The send still checks every one of them, and
+ * `services.lead_rules`' cap is the API's to apply: a business over it comes
+ * back under "Not sent to".
  */
 function SendPanel({
   project,
   candidate,
+  matches,
   onSent,
 }: {
   readonly project: ServiceProject;
   readonly candidate: { readonly id: string; readonly name: string } | null;
+  readonly matches: readonly ServiceMatch[];
   readonly onSent: () => void;
 }): React.JSX.Element {
   const theme = useTheme();
   const [include, setInclude] = useState(true);
+  const [picked, setPicked] = useState<readonly string[]>([]);
   const [nearby, setNearby] = useState(project.nearbyOptIn);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [refused, setRefused] = useState<readonly ServiceDeliveryRefused[]>([]);
-  const names: Record<string, string> =
-    candidate === null ? {} : { [candidate.id]: candidate.name };
+  const names: Record<string, string> = {
+    ...Object.fromEntries(matches.map((match) => [match.businessId, match.name])),
+    ...(candidate === null ? {} : { [candidate.id]: candidate.name }),
+  };
+  // Only what is still offered: a re-read may have dropped a business that was ticked.
+  const chosen = matches
+    .map((match) => match.businessId)
+    .filter((businessId) => picked.includes(businessId));
 
   const send = async (): Promise<void> => {
     setBusy(true);
@@ -404,7 +429,7 @@ function SendPanel({
     try {
       const result = await sendProject(
         project.id,
-        candidate !== null && include ? [candidate.id] : [],
+        [...(candidate !== null && include ? [candidate.id] : []), ...chosen],
         nearby,
       );
       setRefused(result.refused);
@@ -424,14 +449,15 @@ function SendPanel({
       <Text style={{ ...theme.type.h3, color: theme.colors.foreground }}>
         {project.status === 'draft' ? 'Send your request' : 'Send to more businesses'}
       </Text>
-      {candidate === null ? (
+      {candidate === null && matches.length === 0 ? (
         <Text
           style={{ ...theme.type.bodySm, color: theme.colors.foregroundMuted }}
           testID="send-no-business"
         >
           To send it to a particular business, open its page and choose Request a quote.
         </Text>
-      ) : (
+      ) : null}
+      {candidate === null ? null : (
         <Checkbox
           checked={include}
           onChange={setInclude}
@@ -439,6 +465,22 @@ function SendPanel({
           testID="send-business"
         />
       )}
+      {matches.map((match) => (
+        <Checkbox
+          key={match.businessId}
+          checked={picked.includes(match.businessId)}
+          onChange={(checked) =>
+            setPicked((current) =>
+              checked
+                ? [...current.filter((id) => id !== match.businessId), match.businessId]
+                : current.filter((id) => id !== match.businessId),
+            )
+          }
+          label={match.name}
+          description={serviceMatchDetail(match)}
+          testID={`send-match-${match.businessId}`}
+        />
+      ))}
       <Checkbox
         checked={nearby}
         onChange={setNearby}

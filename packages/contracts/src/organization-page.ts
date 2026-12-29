@@ -118,3 +118,12 @@ export const ListingOrganizationSchema = z
   .object({ id: IdSchema, name: z.string().min(1), locationCount: z.int().min(1) })
   .strict();
 export type ListingOrganization = z.infer<typeof ListingOrganizationSchema>;
+
+/**
+ * A distance in kilometres as the brand page says it: to one decimal under
+ * ten and whole above. One rule for the web and the phone.
+ */
+export function organizationDistanceKm(metres: number): number {
+  const km = metres / 1000;
+  return km < 10 ? Math.round(km * 10) / 10 : Math.round(km);
+}

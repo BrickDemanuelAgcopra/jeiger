@@ -19,8 +19,5 @@ export function originOf(
   return { latitude, longitude };
 }
 
-/** A distance in kilometres, to one decimal under ten and whole above. */
-export function kilometresOf(metres: number): number {
-  const km = metres / 1000;
-  return km < 10 ? Math.round(km * 10) / 10 : Math.round(km);
-}
+/** A distance in kilometres: the contracts' rule, which the phone applies too. */
+export { organizationDistanceKm as kilometresOf } from '@jeiger/contracts';

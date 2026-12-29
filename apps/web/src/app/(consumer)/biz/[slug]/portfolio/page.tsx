@@ -24,6 +24,7 @@
 
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
+import { portfolioCostRange } from '@jeiger/contracts';
 import { formatMoney } from '@jeiger/ui';
 
 import { loadBusinessPage } from '@/lib/server/business-page';
@@ -137,18 +138,14 @@ function costOf(
   },
   t: (key: string, values?: Record<string, string | number>) => string,
 ): string | null {
-  const { costMinMinor, costMaxMinor, costCurrency } = album;
-  if (costCurrency === null) return null;
-  if (costMinMinor === null && costMaxMinor === null) return null;
+  // The contracts' rule, which the phone's portfolio screen applies too (TASK-328).
+  const range = portfolioCostRange(album);
+  if (range === null) return null;
 
-  const low = costMinMinor ?? costMaxMinor;
-  const high = costMaxMinor ?? costMinMinor;
-  if (low === null || high === null) return null;
-
-  return low === high
-    ? `${t('cost')} ${formatMoney(low, costCurrency)}`
+  return range.lowMinor === range.highMinor
+    ? `${t('cost')} ${formatMoney(range.lowMinor, range.currency)}`
     : `${t('cost')} ${t('costRange', {
-        from: formatMoney(low, costCurrency),
-        to: formatMoney(high, costCurrency),
+        from: formatMoney(range.lowMinor, range.currency),
+        to: formatMoney(range.highMinor, range.currency),
       })}`;
 }

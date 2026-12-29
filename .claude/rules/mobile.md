@@ -282,3 +282,16 @@ Loaded only when Claude works with files matching the paths above.
   uses `useRead` (`lib/business/use-read.ts`, TASK-311): it re-reads on focus and after an act, refused or not,
   drops an older question's answer, and keeps what is drawn when a re-read fails. A venue's day and clock come
   from `lib/business/venue-day.ts`, never contracts' `localDateOf`/`instantOfZoned` (`formatToParts`, not on Hermes).
+- **A second surface for five features, with no new route (`apps/mobile` Part K, TASK-321b, -328, -336, -338, -339).**
+  A screen file calls reads from a **new module** when existing suites mock the old one whole
+  (`listingExtras` in `api/business-page.ts`): a function added to a wholly mocked module is `undefined`
+  in every earlier test of that screen, and those tests then need one mock line, not a rewrite. A
+  **media clip with no native player** plays in a WebView page the app writes (`video-page.ts`):
+  JavaScript off, a policy for media and images only, `about:blank` the one address it may load, every
+  written value attribute-escaped, and the WebView mounted only after a press. A **reworded button is
+  an entry of the action row** (`ActionEntry`), never a second button: the row is an array, the
+  promoted entry moves first, and what may be promoted is `resolveCustomCta` over the same context the
+  row is drawn from. A **position asked for convenience** (the brand locator) is asked by a press, read
+  through a port a test can answer, rounded before it leaves the phone, and named in the one location
+  permission sentence. A **count that names nobody** goes through `fetchVoid`, never `api`, with a token
+  kept in a ref for the screen's life (`useClickOut`).

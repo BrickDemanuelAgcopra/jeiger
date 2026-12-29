@@ -219,8 +219,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-location',
       {
+        // One string for every use (P87f's rule): the dating fix, and since
+        // TASK-336 a brand's "Find the nearest", asked only by that button.
         locationWhenInUsePermission:
-          'Check that your location matches where you say you are, to keep dating safe.',
+          'Check that your location matches where you say you are, to keep dating safe, and find the nearest location of a brand when you ask for it.',
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
         isAndroidBackgroundLocationEnabled: false,
