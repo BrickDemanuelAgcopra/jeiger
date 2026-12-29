@@ -24,3 +24,5 @@ Part: Part K
   written and have not run (tests run on CI). Not checked on a device.
 
 **Released (2026-12-29):** v0.7.140 (commit 60d6ac0d; full CI run 52462309921 green; deploy run 52465495227, smoke 29 of 29). On production `POST /businesses/<id>/inbox/<id>/reply-draft` and `POST /reviews/<id>/reply-draft` answer 401 signed out, and an unknown route 404.
+
+- Released (2026-12-29): v0.7.145 (commit 68649696; full CI run 52587779173 green, 50 jobs; deploy run 52591986563, smoke 29 of 29). On production the routes this release added answer 401 without a session where an unknown route answers 404. Not yet checked: signed in, in a browser or on a phone.

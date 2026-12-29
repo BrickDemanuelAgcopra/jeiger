@@ -40,3 +40,4 @@ yet checked: on a phone. Needs the next app build.
   with no paging; nobody is named because nothing stores who. Not built: the "paid link" mark (PRD §12
   q1519), paging past the newest rows, and these lists on the phone. Not yet run: its tests (CI only), and
   no browser walk.
+- Released (2026-12-29): v0.7.145 (commit 68649696; full CI run 52587779173 green, 50 jobs; deploy run 52591986563, smoke 29 of 29). On production the routes this release added answer 401 without a session where an unknown route answers 404. Not yet checked: signed in, in a browser or on a phone.

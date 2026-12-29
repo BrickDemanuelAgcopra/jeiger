@@ -34,3 +34,4 @@ Part: Part K
     advances it later (TASK-340's open gap). The guest-facing copy on web and phone did not change: it
     promises nothing about refunds.
   - Not yet checked: any test run (tests run on CI), a signed-in browser walk, a real refund.
+- Released (2026-12-29): v0.7.145 (commit 68649696; full CI run 52587779173 green, 50 jobs; deploy run 52591986563, smoke 29 of 29). On production the routes this release added answer 401 without a session where an unknown route answers 404. Not yet checked: signed in, in a browser or on a phone.

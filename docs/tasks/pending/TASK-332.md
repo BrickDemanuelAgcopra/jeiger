@@ -55,3 +55,4 @@ Part: Part K
     `apps/api/src/modules/social/inbox/automation/inbox-automation.{service,store,listener}.ts`,
     `apps/api/src/modules/social/messaging/conversation.store.ts`, the two migrations, the check-catalogue
     snapshot, and the unit, contracts and integration tests of the feature.
+- Released (2026-12-29): v0.7.145 (commit 68649696; full CI run 52587779173 green, 50 jobs; deploy run 52591986563, smoke 29 of 29). On production the routes this release added answer 401 without a session where an unknown route answers 404. Not yet checked: signed in, in a browser or on a phone.

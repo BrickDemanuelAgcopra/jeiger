@@ -8,3 +8,5 @@
 - **Built (2026-12-29):** the restricted-category check now also runs when a business buys a promotion (`PromotionService.purchase`), through one function shared with the auction's submission (`apps/api/src/modules/ads/campaigns/ad-policy.ts`): same list (`ads.restricted_category_ids`), same reason (`restricted_category`, 403), worded by the dashboard's existing `ads.errors` entry. It refuses before the campaign row is written or a card is asked. **Decided:** an organizer's own Event Boost (`purchaseAsOrganizer`) is not asked, because the buyer is a person with no listing and no document says a venue's category refuses somebody else's boost. **Not built:** that organizer case, and the automated text check of the creative. Unit test added (`promotion.service.test.ts`), not run locally.
 
 Part: Part K
+
+- Released (2026-12-29): v0.7.145 (commit 68649696; full CI run 52587779173 green, 50 jobs; deploy run 52591986563, smoke 29 of 29). On production the routes this release added answer 401 without a session where an unknown route answers 404. Not yet checked: signed in, in a browser or on a phone.
