@@ -232,13 +232,6 @@ export class AdServer implements SponsoredUnitsPort {
       excluded.add(request.pageSubjectId);
     }
     const page = { id: request.pageSubjectId, lineage: pageLineage };
-    const facts: AdRequestFacts = {
-      ...request.facts,
-      // On a listing's page a category target is matched against that reading too.
-      ...(pageLineage === null ? {} : { categoryIds: pageLineage }),
-      placement: request.placement,
-      interests: await this.interestsOf(request.viewer.userId),
-    };
     // P101c · `enterprise_ads` off: no contract unit, and no Enhanced Profile either.
     const enterpriseOn = await this.flags.isOn('enterprise_ads', request.viewer.flags);
     const pageOwner = enterpriseOn ? await this.enhancedOwnerOf(request, now) : null;
@@ -266,6 +259,7 @@ export class AdServer implements SponsoredUnitsPort {
           (candidate.owner.type === 'organization' && candidate.owner.id === pageOwner)),
     );
     if (all.length === 0) return NONE;
+    const facts = await this.factsFor(request, pageLineage, all);
 
     const clocks = new Map<string, CampaignClock & { fraction: number }>(
       all.map((candidate) => {
@@ -759,6 +753,52 @@ export class AdServer implements SponsoredUnitsPort {
       if (error instanceof ConfigValueUnavailableError) return null;
       throw error;
     }
+  }
+
+  /**
+   * What the request says about itself, completed for the campaigns that could
+   * serve it (TASK-316). Two things are looked up only when one of them asks:
+   *
+   * - **a category's ancestors** — a campaign aimed at a parent category
+   *   serves on a child's page (on a listing's page the server's own reading
+   *   of the listing replaces whatever the page stated, TASK-314);
+   * - **the viewer's place** — a surface with no place of its own (the home
+   *   feed) hands over the edge's coordinates, and they become a place and its
+   *   ancestors here, so a place-targeted campaign can serve there.
+   *
+   * With advertising off, the placement closed or nothing aimed at either,
+   * neither lookup runs.
+   */
+  private async factsFor(
+    request: SponsoredUnitsRequest,
+    pageLineage: readonly string[] | null,
+    candidates: readonly AdCandidate[],
+  ): Promise<AdRequestFacts> {
+    const stated = request.facts.categoryIds ?? [];
+    const wantsCategory = candidates.some(
+      (candidate) => candidate.targeting.categoryIds.length > 0,
+    );
+    const categoryIds =
+      pageLineage ??
+      (stated.length === 0 || !wantsCategory || this.subjects === undefined
+        ? stated
+        : await this.subjects.withCategoryAncestors(stated));
+    const point = request.viewerPoint;
+    const wantsPlace = candidates.some((candidate) => candidate.targeting.locationIds.length > 0);
+    const locationIds =
+      (request.facts.locationIds?.length ?? 0) > 0 ||
+      point === undefined ||
+      !wantsPlace ||
+      this.subjects === undefined
+        ? (request.facts.locationIds ?? [])
+        : await this.subjects.placeLineageAt(point);
+    return {
+      ...request.facts,
+      ...(categoryIds.length === 0 ? {} : { categoryIds }),
+      ...(locationIds.length === 0 ? {} : { locationIds }),
+      placement: request.placement,
+      interests: await this.interestsOf(request.viewer.userId),
+    };
   }
 
   /** TASK-315 · the pricing rule; first price when the row cannot be read, the rule since P79. */

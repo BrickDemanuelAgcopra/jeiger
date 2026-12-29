@@ -343,6 +343,13 @@ export class MasonryService {
         },
         client: { ip: request.client?.ip, userAgent: request.client?.userAgent },
         excludeSubjectIds: organic.map((card) => card.productId),
+        // TASK-316 · where the edge says the reader is; the ad server places it
+        // only when a campaign that could serve here is aimed at a place.
+        ...(request.geo.latitude === undefined || request.geo.longitude === undefined
+          ? {}
+          : {
+              viewerPoint: { latitude: request.geo.latitude, longitude: request.geo.longitude },
+            }),
         now: request.now,
       });
       /*

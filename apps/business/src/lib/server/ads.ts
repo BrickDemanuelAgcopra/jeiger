@@ -23,12 +23,14 @@ import {
   AdPackageListSchema,
   AdReportSchema,
   AdSuggestionListSchema,
+  AdTargetingOptionsSchema,
   type AdAdvertiser,
   type AdCampaign,
   type AdInvoice,
   type AdPackage,
   type AdReport,
   type AdSuggestion,
+  type AdTargetingOptions,
 } from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
@@ -37,6 +39,22 @@ const base = (businessId: string): string => `/businesses/${encodeURIComponent(b
 
 export async function advertiser(businessId: string): Promise<ReadResult<AdAdvertiser>> {
   return readApi(`${base(businessId)}/advertiser`, AdAdvertiserSchema);
+}
+
+/**
+ * TASK-316 · what the campaign form offers this business to aim at. A failed
+ * read is an empty answer: the form then draws no picker and keeps whatever a
+ * campaign already carries.
+ */
+export async function targetingOptions(
+  businessId: string,
+  locale: string,
+): Promise<AdTargetingOptions> {
+  const read = await readApi(
+    `${base(businessId)}/targeting-options?locale=${encodeURIComponent(locale)}`,
+    AdTargetingOptionsSchema,
+  );
+  return read.ok ? read.data : { categories: [], locations: [], interests: [] };
 }
 
 export async function campaigns(businessId: string): Promise<ReadResult<readonly AdCampaign[]>> {

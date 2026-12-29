@@ -1173,6 +1173,28 @@ export const AdSuggestionListSchema = z.object({ items: z.array(AdSuggestionSche
  * ---------------------------------------------------------------------------
  */
 
+/**
+ * `GET /businesses/:id/ads/targeting-options` (TASK-316 · `ADS-1`) — what the
+ * campaign form offers a business to aim at: its own categories and their
+ * parents, its own place and the areas above it, and the interest catalogue.
+ * `own` marks the listing's own category or place; the rest are wider. A
+ * campaign aimed at a category serves on pages about it and anything filed
+ * under it, and one aimed at a place to people in it.
+ */
+export const AdTargetingChoiceSchema = z
+  .object({ id: IdSchema, name: z.string().min(1), own: z.boolean() })
+  .strict();
+export type AdTargetingChoice = z.infer<typeof AdTargetingChoiceSchema>;
+
+export const AdTargetingOptionsSchema = z
+  .object({
+    categories: z.array(AdTargetingChoiceSchema),
+    locations: z.array(AdTargetingChoiceSchema),
+    interests: z.array(z.object({ key: z.string().min(1), label: z.string().min(1) }).strict()),
+  })
+  .strict();
+export type AdTargetingOptions = z.infer<typeof AdTargetingOptionsSchema>;
+
 /** What a request can say about itself. Every field optional: absent is "cannot answer". */
 export interface AdRequestFacts {
   readonly placement: AdPlacement;

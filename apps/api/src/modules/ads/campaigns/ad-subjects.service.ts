@@ -18,7 +18,12 @@
  */
 
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { isOfficialEventType, type AdSubject, type BrandLocation } from '@jeiger/contracts';
+import {
+  isOfficialEventType,
+  type AdSubject,
+  type AdTargetingOptions,
+  type BrandLocation,
+} from '@jeiger/contracts';
 
 import { BusinessService } from '../../business/listing/business.service.js';
 import {
@@ -39,6 +44,7 @@ import {
   type EventBookingsPort,
 } from '../../event/bookings/event-bookings.port.js';
 import { LocationService } from '../../geo/locations/location.service.js';
+import { CatalogService } from '../../taxonomy/catalogs/catalog.service.js';
 import { CategoryService } from '../../taxonomy/categories/category.service.js';
 import { AdsRejectedError } from '../ads.errors.js';
 
@@ -71,6 +77,8 @@ export class AdSubjectsService {
     private readonly branding?: BusinessBrandingPort,
     // TASK-314. Optional so a hand-built service relates no listing to another.
     @Optional() private readonly categories?: CategoryService,
+    // TASK-316. Optional so a hand-built service offers no interest to aim at.
+    @Optional() private readonly catalogs?: CatalogService,
   ) {}
 
   /* ------------------------------------------------- P101c · organizations */
@@ -343,6 +351,75 @@ export class AdSubjectsService {
       this.logger.warn(
         `could not read the categories of ${businessId}: ${error instanceof Error ? error.message : String(error)}`,
       );
+      return [];
+    }
+  }
+
+  /**
+   * TASK-316 · what a business may aim a campaign at (`AdTargetingOptions`):
+   * its own categories and their parents, narrowest first; its own place and
+   * the areas above it, narrowest first; and the interest catalogue in one
+   * language. A list that cannot be read is empty rather than an error — the
+   * form then simply offers less.
+   */
+  async targetingOptions(businessId: string, locale?: string): Promise<AdTargetingOptions> {
+    const business = await this.businesses.get(businessId);
+    const own = new Set(await this.businesses.categoryIdsOf(businessId));
+    const categories = new Map<string, AdTargetingOptions['categories'][number]>();
+    for (const id of own) {
+      // oxlint-disable-next-line no-await-in-loop -- a listing files under at most a handful of categories.
+      const path = await (this.categories?.ancestors(id) ?? Promise.resolve([])).catch(() => []);
+      for (const node of path.toReversed()) {
+        if (!categories.has(node.id)) {
+          categories.set(node.id, { id: node.id, name: node.name, own: own.has(node.id) });
+        }
+      }
+    }
+    const places =
+      business.locationId === null || this.locations === undefined
+        ? []
+        : await this.locations.ancestors(business.locationId).catch(() => []);
+    const interests =
+      this.catalogs === undefined
+        ? []
+        : await this.catalogs.items('interests', locale).catch(() => []);
+    return {
+      categories: [...categories.values()].toSorted((a, b) => Number(b.own) - Number(a.own)),
+      locations: places
+        .toReversed()
+        .map((node) => ({ id: node.id, name: node.name, own: node.id === business.locationId })),
+      interests: interests.map((item) => ({ key: item.key, label: item.label })),
+    };
+  }
+
+  /**
+   * TASK-316 · these categories and every ancestor of each, so a campaign
+   * aimed at a parent category matches a page about one of its children.
+   * Never throws: a category that cannot be read stands alone, as before.
+   */
+  async withCategoryAncestors(categoryIds: readonly string[]): Promise<string[]> {
+    const categories = this.categories;
+    if (categories === undefined || categoryIds.length === 0) return [...categoryIds];
+    const paths = await Promise.all(
+      categoryIds.map((id) => categories.ancestors(id).catch(() => [])),
+    );
+    return [...new Set([...categoryIds, ...paths.flat().map((node) => node.id)])];
+  }
+
+  /**
+   * TASK-316 · the place containing a point and everything above it, or
+   * nothing. Never throws: a viewer who cannot be placed matches no place.
+   */
+  async placeLineageAt(point: {
+    readonly latitude: number;
+    readonly longitude: number;
+  }): Promise<string[]> {
+    if (this.locations === undefined) return [];
+    try {
+      const place = await this.locations.containing(point);
+      if (place === undefined) return [];
+      return [...new Set([place.id, ...(await this.lineageOf(place.id))])];
+    } catch {
       return [];
     }
   }

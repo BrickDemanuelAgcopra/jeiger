@@ -14,7 +14,7 @@
 
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
 import { gateOutcome } from '@jeiger/contracts';
 
 import { AdsHeader, AdsStartNotice } from '@/components/ads/ads-header';
@@ -23,6 +23,7 @@ import { CsrfField } from '@/components/csrf-field';
 import { Panel } from '@/components/panel';
 import { PermissionRequired } from '@/components/section';
 import { can } from '@/lib/membership';
+import { targetingOptions } from '@/lib/server/ads';
 import { adSubjectOptions } from '@/lib/server/ads-subjects';
 import { businessDetail } from '@/lib/server/business';
 import { canAt } from '@/lib/server/can';
@@ -55,6 +56,9 @@ export default async function NewCampaignPage({
   const outcome = gateOutcome(decision);
   const name = detail.ok ? detail.data.name : mine.name;
   const subjects = outcome === 'allow' ? await adSubjectOptions(businessId, name) : [];
+  // TASK-316 · read only when the form is drawn.
+  const targets =
+    outcome === 'allow' ? await targetingOptions(businessId, await getLocale()) : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -75,6 +79,7 @@ export default async function NewCampaignPage({
             photos={photos.ok ? toPhotoOptions(photos.data) : []}
             listingLocationId={detail.ok ? detail.data.locationId : null}
             timezone={detail.ok ? detail.data.timezone : null}
+            {...(targets === undefined ? {} : { targets })}
           />
         </Panel>
       ) : null}

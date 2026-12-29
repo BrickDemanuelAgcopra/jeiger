@@ -1656,6 +1656,14 @@ Each task below extends this section with what it built; the rules here are the 
   and with no floor either the bid stands. The ranking is untouched. The price travels on the win: a CPM
   impression reserves it, and the impression's record carries it, so a CPC click is charged it. An unreadable
   row is first price. Edited on Monetization ▸ Ad Auction & CPC.
+- **Targets an advertiser can choose (`ADS-1`, `ADS-4`; built by TASK-316).** The campaign form draws boxes from
+  `GET /businesses/:id/ads/targeting-options` (marketing permission): the listing's own categories and their
+  parents, the areas above its place, and the interest catalogue in the reader's language. A choice a campaign
+  carries that is no longer offered rides back in a hidden field. At the serve, `AdServer.factsFor` completes
+  what the page said **only when a campaign that could serve asks**: a stated category gains its ancestors, so a
+  campaign aimed at a parent serves on a child's page; and the home feed, which has no place of its own, hands
+  over the edge's coordinates (`viewerPoint`), which become the containing place and its ancestors. With
+  advertising off or the placement closed neither lookup runs, and nothing about the point is stored.
 - **Ad credits (`ADS-4`).** `ad_credits` is append-only (grant, apply, void); the invoice job applies the balance
   before it charges a card. Lead credits (`SVC-2`) are rows in the same ledger.
 - **Sponsored quote requests (`SVC-2`).** A `quote_flow` placement fills at most the configured number of

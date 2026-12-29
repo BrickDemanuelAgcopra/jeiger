@@ -36,6 +36,7 @@ import {
   FLAG_PLATFORMS,
   type AdCampaign,
   type AdSubjectType,
+  type AdTargetingOptions,
 } from '@jeiger/contracts';
 
 import { IDLE, type ActionResult } from '@/actions/action-result';
@@ -61,6 +62,8 @@ function money(value: number | null | undefined): string {
 const TEXTAREA =
   'rounded-md border border-border bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
+const NO_TARGETS: AdTargetingOptions = { categories: [], locations: [], interests: [] };
+
 export function CampaignForm({
   businessId,
   csrfField,
@@ -70,6 +73,7 @@ export function CampaignForm({
   photos,
   listingLocationId,
   timezone,
+  targets = NO_TARGETS,
 }: {
   readonly businessId: string;
   readonly csrfField: React.ReactNode;
@@ -82,6 +86,12 @@ export function CampaignForm({
   readonly listingLocationId: string | null;
   /** The listing's IANA zone — what the schedule's wall clock is read in. */
   readonly timezone: string | null;
+  /**
+   * TASK-316 · what this business may aim at: its categories and their
+   * parents, the areas above its place, and the interest catalogue. Absent or
+   * empty, the form draws no picker and carries a campaign's choices unchanged.
+   */
+  readonly targets?: AdTargetingOptions;
 }): React.JSX.Element {
   const t = useTranslations('ads');
   const ids = useId();
@@ -102,12 +112,18 @@ export function CampaignForm({
   const targeting = campaign?.targeting;
   const nearChosen =
     listingLocationId !== null && (targeting?.locationIds ?? []).includes(listingLocationId);
-  const otherLocations = (targeting?.locationIds ?? []).filter((id) => id !== listingLocationId);
-  const kept = [
-    ...otherLocations,
-    ...(targeting?.categoryIds ?? []),
-    ...(targeting?.interests ?? []),
-  ].length;
+  // TASK-316 · what is offered is drawn as a box; what a campaign carries that
+  // is no longer offered is sent back unchanged, so a save never drops it.
+  const widerPlaces = targets.locations.filter((place) => place.id !== listingLocationId);
+  const offeredPlaces = new Set(widerPlaces.map((place) => place.id));
+  const offeredCategories = new Set(targets.categories.map((category) => category.id));
+  const offeredInterests = new Set(targets.interests.map((interest) => interest.key));
+  const otherLocations = (targeting?.locationIds ?? []).filter(
+    (id) => id !== listingLocationId && !offeredPlaces.has(id),
+  );
+  const otherCategories = (targeting?.categoryIds ?? []).filter((id) => !offeredCategories.has(id));
+  const otherInterests = (targeting?.interests ?? []).filter((key) => !offeredInterests.has(key));
+  const kept = otherLocations.length + otherCategories.length + otherInterests.length;
 
   const moneyHint =
     campaign === undefined
@@ -207,6 +223,53 @@ export function CampaignForm({
             data-testid="campaign-near"
           />
         )}
+        {widerPlaces.length === 0 ? null : (
+          <div className="flex flex-col gap-1" data-testid="campaign-places">
+            <span className="text-sm font-medium">{t('form.widerPlaces')}</span>
+            <p className="text-xs text-foreground-muted">{t('form.widerPlacesHint')}</p>
+            {widerPlaces.map((place) => (
+              <Checkbox
+                key={place.id}
+                name={F.locationIds}
+                value={place.id}
+                defaultChecked={(targeting?.locationIds ?? []).includes(place.id)}
+                label={place.name}
+              />
+            ))}
+          </div>
+        )}
+        {targets.categories.length === 0 ? null : (
+          <div className="flex flex-col gap-1" data-testid="campaign-categories">
+            <span className="text-sm font-medium">{t('form.categories')}</span>
+            <p className="text-xs text-foreground-muted">{t('form.categoriesHint')}</p>
+            {targets.categories.map((category) => (
+              <Checkbox
+                key={category.id}
+                name={F.categoryIds}
+                value={category.id}
+                defaultChecked={(targeting?.categoryIds ?? []).includes(category.id)}
+                label={category.name}
+              />
+            ))}
+          </div>
+        )}
+        {targets.interests.length === 0 ? null : (
+          <div className="flex flex-col gap-1" data-testid="campaign-interests">
+            <span className="text-sm font-medium">{t('form.interests')}</span>
+            <p className="text-xs text-foreground-muted">{t('form.interestsHint')}</p>
+            <div className="grid max-h-56 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+              {targets.interests.map((interest) => (
+                <Checkbox
+                  key={interest.key}
+                  name={F.interests}
+                  value={interest.key}
+                  defaultChecked={(targeting?.interests ?? []).includes(interest.key)}
+                  label={interest.label}
+                />
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${ids}-keywords`} className="text-sm font-medium">
             {t('form.keywords')}
@@ -236,14 +299,14 @@ export function CampaignForm({
             />
           ))}
         </div>
-        {/* Dimensions this wizard does not draw, carried so a save never drops them. */}
+        {/* Choices a campaign carries that are not offered here, carried so a save never drops them. */}
         {otherLocations.map((id) => (
           <input key={`l-${id}`} type="hidden" name={F.locationIds} value={id} />
         ))}
-        {(targeting?.categoryIds ?? []).map((id) => (
+        {otherCategories.map((id) => (
           <input key={`c-${id}`} type="hidden" name={F.categoryIds} value={id} />
         ))}
-        {(targeting?.interests ?? []).map((key) => (
+        {otherInterests.map((key) => (
           <input key={`i-${key}`} type="hidden" name={F.interests} value={key} />
         ))}
         {kept === 0 ? null : (

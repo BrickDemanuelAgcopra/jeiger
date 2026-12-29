@@ -90,11 +90,16 @@ function harness(
     lineages?: Record<string, string[]>;
     /** TASK-314 · listing id → the organization whose Enhanced Profile covers it. */
     enhanced?: Record<string, string>;
+    /** TASK-316 · category id → its ancestors, and the place a viewer's point resolves to. */
+    ancestors?: Record<string, string[]>;
+    placeAt?: string[];
   } = {},
 ) {
   const redis = new FakeAdsRedis();
   const counters = new AdCountersService(redis);
   const flags = new FakeFlags();
+  /** TASK-316 · how often the server asked for ancestors or for the viewer's place. */
+  const lookups = { categories: 0, places: 0 };
   const config = fakeConfig({
     'ads.weights': WEIGHTS,
     'ads.inventory': openInventory(
@@ -123,13 +128,23 @@ function harness(
     undefined,
     undefined,
     undefined,
-    options.lineages === undefined
+    options.lineages === undefined &&
+      options.ancestors === undefined &&
+      options.placeAt === undefined
       ? undefined
       : ({
           categoryLineageOf: async (businessId: string) => options.lineages?.[businessId] ?? [],
+          withCategoryAncestors: async (ids: readonly string[]) => {
+            lookups.categories += 1;
+            return [...ids, ...ids.flatMap((category) => options.ancestors?.[category] ?? [])];
+          },
+          placeLineageAt: async () => {
+            lookups.places += 1;
+            return options.placeAt ?? [];
+          },
         } as never),
   );
-  return { server, redis, flags, config, prompts };
+  return { server, redis, flags, config, prompts, lookups };
 }
 
 function request(overrides: Partial<SponsoredUnitsRequest> = {}): SponsoredUnitsRequest {
@@ -571,5 +586,69 @@ describe('a sponsored listing on another listing’s page (TASK-314)', () => {
   it('leaves every other placement as it was', async () => {
     const { server } = harness([candidate(1)], { lineages: {} });
     expect((await server.unitsFor(request())).units).toHaveLength(1);
+  });
+});
+
+describe('targets an advertiser can choose (TASK-316)', () => {
+  const FOOD = id(701);
+  const PIZZA = id(702);
+  const CITY = id(801);
+  const REGION = id(802);
+  const POINT = { latitude: 14.6, longitude: 121 };
+
+  it('serves a campaign aimed at a parent category on a child category’s page', async () => {
+    const aimed = [candidate(1, { targeting: { categoryIds: [FOOD] } })];
+    const known = harness(aimed, { ancestors: { [PIZZA]: [FOOD] } });
+    const served = await known.server.unitsFor(request({ facts: { categoryIds: [PIZZA] } }));
+    expect(served.units).toHaveLength(1);
+    // Without the ancestors the same page matched nothing, which is what shipped before.
+    const unknown = harness(aimed, { ancestors: {} });
+    expect(
+      (await unknown.server.unitsFor(request({ facts: { categoryIds: [PIZZA] } }))).units,
+    ).toEqual([]);
+    // A page about the parent never matched a campaign aimed at the child, and still does not.
+    const child = harness([candidate(1, { targeting: { categoryIds: [PIZZA] } })], {
+      ancestors: { [PIZZA]: [FOOD] },
+    });
+    expect(
+      (await child.server.unitsFor(request({ facts: { categoryIds: [FOOD] } }))).units,
+    ).toEqual([]);
+  });
+
+  it('serves a campaign aimed at a place to a reader the edge puts there', async () => {
+    const aimed = [candidate(1, { targeting: { locationIds: [REGION] } })];
+    const there = harness(aimed, { placeAt: [CITY, REGION] });
+    expect((await there.server.unitsFor(request({ viewerPoint: POINT }))).units).toHaveLength(1);
+    const elsewhere = harness(aimed, { placeAt: [id(899)] });
+    expect((await elsewhere.server.unitsFor(request({ viewerPoint: POINT }))).units).toEqual([]);
+    // No point, no place: the campaign does not serve, as before.
+    expect((await there.server.unitsFor(request())).units).toEqual([]);
+    // A place the page states itself is believed over the reader's point.
+    const stated = harness(aimed, { placeAt: [id(899)] });
+    expect(
+      (
+        await stated.server.unitsFor(
+          request({ viewerPoint: POINT, facts: { country: 'GB', locationIds: [REGION] } }),
+        )
+      ).units,
+    ).toHaveLength(1);
+    expect(stated.lookups.places).toBe(0);
+  });
+
+  it('looks nothing up when no campaign that could serve asks for it', async () => {
+    const plain = harness([candidate(1)], { ancestors: { [PIZZA]: [FOOD] }, placeAt: [CITY] });
+    const served = await plain.server.unitsFor(
+      request({ viewerPoint: POINT, facts: { country: 'GB', categoryIds: [PIZZA] } }),
+    );
+    expect(served.units).toHaveLength(1);
+    expect(plain.lookups).toEqual({ categories: 0, places: 0 });
+
+    // Advertising off: nothing is asked at all.
+    const off = harness([candidate(1, { targeting: { locationIds: [REGION] } })], {
+      placeAt: [REGION],
+    });
+    off.flags.on = false;
+    await off.server.unitsFor(request({ viewerPoint: POINT }));
+    expect(off.lookups).toEqual({ categories: 0, places: 0 });
   });
 });

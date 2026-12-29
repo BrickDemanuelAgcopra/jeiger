@@ -42,6 +42,7 @@ import {
   type AdPromotionPurchaseResult,
   type AdReport,
   type AdSuggestion,
+  type AdTargetingOptions,
 } from '@jeiger/contracts';
 import type { ZodType } from 'zod';
 
@@ -61,12 +62,14 @@ import {
 import { answer } from './ads.errors.js';
 import { toAdvertiser, toCampaign } from './ads.views.js';
 import { AdInvoiceService } from './billing/ad-invoice.service.js';
+import { AdSubjectsService } from './campaigns/ad-subjects.service.js';
 import { AdvertiserService } from './campaigns/advertiser.service.js';
 import { CampaignService } from './campaigns/campaign.service.js';
 import { AD_OPTIMIZER, type AdOptimizerPort } from './optimizer/ad-optimizer.port.js';
 import { PromotionService } from './promotions/promotion.service.js';
 import { AdStatsService } from './stats/ad-stats.service.js';
 import { WithBusinessCategoryContext } from '../business/category-context.guard.js';
+import { CatalogItemsQueryDto } from '../taxonomy/dto/catalog.dto.js';
 
 const MARKETING = 'permission.marketing.manage';
 const BILLING = 'permission.billing.manage';
@@ -84,7 +87,26 @@ export class BusinessAdsController {
     private readonly invoices: AdInvoiceService,
     private readonly stats: AdStatsService,
     @Inject(AD_OPTIMIZER) private readonly optimizer: AdOptimizerPort,
+    private readonly subjects: AdSubjectsService,
   ) {}
+
+  /* ------------------------------------------------------------- targeting */
+
+  @Get('targeting-options')
+  @RequiresPermission(MARKETING, SCOPE)
+  @ApiOperation({
+    summary: 'What this business may aim a campaign at (ADS-1).',
+    description:
+      'Its own categories and their parents, its own place and the areas above it, and the interest catalogue. ' +
+      'A campaign aimed at a category serves on pages about it and anything filed under it.',
+  })
+  @ApiOkResponse({ description: '`{ categories, locations, interests }`.' })
+  async targetingOptions(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+    @Query() query: CatalogItemsQueryDto,
+  ): Promise<AdTargetingOptions> {
+    return answer(async () => this.subjects.targetingOptions(businessId, query.locale));
+  }
 
   /* ------------------------------------------------------------ advertiser */
 

@@ -10801,6 +10801,24 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/ads/targeting-options": {
+    "get": {
+      "operationId": "BusinessAdsController_targetingOptions_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "query:locale?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/affiliate": {
     "get": {
       "operationId": "BusinessAffiliateController_standing_v1",

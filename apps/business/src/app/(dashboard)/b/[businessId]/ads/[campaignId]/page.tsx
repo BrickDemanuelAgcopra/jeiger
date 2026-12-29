@@ -36,7 +36,12 @@ import { PermissionRequired } from '@/components/section';
 import { adsTabPath } from '@/lib/ads-nav';
 import { campaignEditMode, defaultReportRange, reportRangeOf } from '@/lib/ads-view';
 import { can } from '@/lib/membership';
-import { campaign as readCampaign, campaignReport, campaignSuggestions } from '@/lib/server/ads';
+import {
+  campaign as readCampaign,
+  campaignReport,
+  campaignSuggestions,
+  targetingOptions,
+} from '@/lib/server/ads';
 import { networkReach } from '@/lib/server/ads-placements';
 import { adSubjectOptions } from '@/lib/server/ads-subjects';
 import { businessDetail } from '@/lib/server/business';
@@ -108,6 +113,8 @@ export default async function CampaignPage({
   const subjects = editable
     ? await adSubjectOptions(businessId, detail.ok ? detail.data.name : mine.name)
     : [];
+  // TASK-316 · read only when the form is drawn.
+  const targets = editable ? await targetingOptions(businessId, locale) : undefined;
   const money = (minor: number | null): string =>
     minor === null ? '—' : formatMoney(minor, item.currency, locale);
 
@@ -251,6 +258,7 @@ export default async function CampaignPage({
               photos={photos?.ok === true ? toPhotoOptions(photos.data) : []}
               listingLocationId={detail.ok ? detail.data.locationId : null}
               timezone={detail.ok ? detail.data.timezone : null}
+              {...(targets === undefined ? {} : { targets })}
             />
           </div>
         )}

@@ -262,6 +262,12 @@ describe('BusinessAdsController', () => {
   let invoices: { payByHand: ReturnType<typeof vi.fn> };
   let stats: { report: ReturnType<typeof vi.fn> };
   let optimizer: { suggest: ReturnType<typeof vi.fn> };
+  let subjects: { targetingOptions: ReturnType<typeof vi.fn> };
+  const TARGETS = {
+    categories: [{ id: BUSINESS, name: 'Pizza', own: true }],
+    locations: [],
+    interests: [{ key: 'hiking', label: 'Senderismo' }],
+  };
   let controller: BusinessAdsController;
   const params = { businessId: BUSINESS, campaignId: CAMPAIGN };
   const write = {
@@ -305,6 +311,7 @@ describe('BusinessAdsController', () => {
     invoices = { payByHand: vi.fn(async () => ({ transactionId: 'tx' })) };
     stats = { report: vi.fn(async () => ({ totals: {} })) };
     optimizer = { suggest: vi.fn(async () => []) };
+    subjects = { targetingOptions: vi.fn(async () => TARGETS) };
     controller = new BusinessAdsController(
       campaigns as never,
       advertisers as never,
@@ -312,7 +319,15 @@ describe('BusinessAdsController', () => {
       invoices as never,
       stats as never,
       optimizer as never,
+      subjects as never,
     );
+  });
+
+  it('answers what the business may aim at, in the language asked for (TASK-316)', async () => {
+    expect(await controller.targetingOptions(BUSINESS, { locale: 'es' })).toEqual(TARGETS);
+    expect(subjects.targetingOptions).toHaveBeenCalledWith(BUSINESS, 'es');
+    await controller.targetingOptions(BUSINESS, {});
+    expect(subjects.targetingOptions).toHaveBeenLastCalledWith(BUSINESS, undefined);
   });
 
   it('shows and sets the advertiser, and lists invoices', async () => {

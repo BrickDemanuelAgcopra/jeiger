@@ -59,6 +59,13 @@ export interface SponsoredUnitsRequest {
    * listing), so an Enhanced Profile can keep other advertisers off it.
    */
   readonly pageSubjectId?: string | undefined;
+  /**
+   * TASK-316 · where the edge says the viewer is, for a surface that has no
+   * place of its own to state (the home feed). The server turns it into a
+   * place and its ancestors only when a campaign that could serve is aimed at
+   * one, and never stores it.
+   */
+  readonly viewerPoint?: { readonly latitude: number; readonly longitude: number } | undefined;
   readonly now?: Date | undefined;
 }
 
