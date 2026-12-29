@@ -10,18 +10,41 @@
  */
 
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import type { Route } from 'next';
 import { formatMoney } from '@jeiger/ui';
 
 import { LedgerTable } from '@/components/money/ledger-table';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { DataTable } from '@/components/table';
+import {
+  FINANCE_CHECKS,
+  financeCheckOf,
+  financeCheckPath,
+  financeTable,
+} from '@/lib/finance-checks';
 import { payeeRecoveries } from '@/lib/server/money';
+import { readApi } from '@/lib/server/read';
 import { adminLedger } from '@/lib/server/settlements';
 
 export const metadata: Metadata = { title: 'Payouts' };
 
-export default async function PayoutsPage(): Promise<React.JSX.Element> {
-  const [payouts, recoveries] = await Promise.all([adminLedger('payout'), payeeRecoveries()]);
+export default async function PayoutsPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+}): Promise<React.JSX.Element> {
+  const query = await searchParams;
+  // TASK-340 · one of the finance reads that had no screen, chosen in the address.
+  const check = financeCheckOf(query['check']);
+  const [payouts, recoveries, checked] = await Promise.all([
+    adminLedger('payout'),
+    payeeRecoveries(),
+    check === null
+      ? Promise.resolve(undefined)
+      : readApi<unknown>(financeCheckPath(check, new Date())),
+  ]);
+  const table = checked?.ok === true ? financeTable(checked.data) : undefined;
   return (
     <>
       <PageHeader
@@ -40,6 +63,43 @@ export default async function PayoutsPage(): Promise<React.JSX.Element> {
       ) : (
         <ReadNotice reason={payouts.reason} />
       )}
+
+      <Panel
+        title="Finance checks"
+        description="Read-only views of the finance routes that had no page. Windowed ones cover the last thirty days, through today (UTC)."
+      >
+        <nav aria-label="Finance checks" className="mb-3 flex flex-wrap gap-3 text-sm">
+          {FINANCE_CHECKS.map((entry) => (
+            <Link
+              key={entry.key}
+              href={`/money/payouts?check=${entry.key}` as Route}
+              aria-current={check?.key === entry.key ? 'page' : undefined}
+              className="text-link underline-offset-2 hover:underline aria-[current=page]:font-semibold"
+            >
+              {entry.label}
+            </Link>
+          ))}
+        </nav>
+        {check === null || checked === undefined ? (
+          <p className="text-sm text-foreground-muted">Choose a check to load it.</p>
+        ) : !checked.ok || table === undefined ? (
+          <ReadNotice reason={checked.ok ? 'unavailable' : checked.reason} />
+        ) : (
+          <div data-testid={`finance-check-${check.key}`}>
+            <DataTable
+              caption={`${check.label}, as GET /admin/finance/${check.path} answers it.`}
+              empty="Nothing to show."
+              columns={table.columns.map((column) => ({ key: column, header: column }))}
+              rows={table.rows.map((row, index) => ({ key: String(index), cells: row }))}
+            />
+            {table.truncated ? (
+              <p className="mt-2 text-sm text-foreground-muted">
+                Only the first 100 rows are shown.
+              </p>
+            ) : null}
+          </div>
+        )}
+      </Panel>
 
       <Panel
         title="Owed back by payees"

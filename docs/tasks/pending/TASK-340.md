@@ -13,8 +13,10 @@ Part: Part K
   administrator sees what is owed on Money ▸ Payouts.
 - Not built: the same for cost-share settlements (q484), tickets, dues, donations, venue bookings and
   tournament entries, which pay several charges with one transfer and need each module to say which
-  payout paid which charge; refunds after payout; admin screens for the finance routes that have none
-  (failures, tax, reconciliation, webhooks, fraud alerts, bank payouts, payout accounts, invoices).
+  payout paid which charge; refunds after payout.
+- Also built: read-only screens for the eight finance routes that had none (failures, tax,
+  reconciliation, webhooks, fraud alerts, bank payouts, payout accounts, invoices), as "Finance checks"
+  on Money ▸ Payouts. Each shows the route's answer as a plain table; none is styled for its own shape.
 - Also built: the business's earnings statement — `GET /businesses/:id/earnings` and a panel on the
   dashboard's Money page listing every payout of the last 90 days with JEIGER's share, what was sent, what
   was held back, and what is still owed.
