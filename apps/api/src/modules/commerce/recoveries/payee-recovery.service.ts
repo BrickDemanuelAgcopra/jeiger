@@ -5,8 +5,19 @@
  * **When a recovery opens.** A dispute is lost on a charge whose payee's share
  * had been transferred. Which payout paid for a charge is read from the
  * ledger's own rows: a gift's payout carries the gift's id, a voucher's
- * carries the voucher's in its metadata. Other sellers pay several charges
- * with one transfer and are not covered here (PRD §12 q1025, q1038 stay open).
+ * carries the voucher's in its metadata.
+ *
+ * **Every other seller says so itself.** A settlement, an event's tickets and
+ * a campaign's donations pay several charges with one transfer, and dues, a
+ * tournament entry and a court payment are paid by modules whose rows this one
+ * may not read. Each tells `recordPaid`, once its transfer has gone, which
+ * charges the payout paid and how much of it was for each. Those lines are
+ * kept only when they add up to exactly what the payout sent, so a recovery
+ * never rests on an apportionment somebody guessed; a payout with no lines is
+ * not recovered from (PRD §12 q1523).
+ *
+ * **A refund after payout** opens the same recovery (`chargeReturned`) when the
+ * whole of what the payee was owed for the charge went back to the payer.
  *
  * **How it is settled.** First the transfer is reversed at the provider, keyed
  * by the recovery so a retry is the same reversal. If the provider refuses —
@@ -35,6 +46,7 @@ import {
 import { DataSource, type EntityManager } from 'typeorm';
 
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
+import type { PaidChargeLine, PayeeRecoveriesPort } from './payee-recoveries.port.js';
 
 interface RecoveryRow {
   readonly id: string;
@@ -70,10 +82,20 @@ interface PaidPayout {
   readonly payeeId: string;
   readonly transferId: string | null;
   readonly transferredMinor: number;
+  /** How much of it was for the lost charge: all of it, unless the seller's lines say less. */
+  readonly paidMinor: number;
+}
+
+interface PayoutRow {
+  readonly id: string;
+  readonly payeeId: string;
+  readonly providerRef: string | null;
+  readonly net: string;
+  readonly paid?: string | null;
 }
 
 @Injectable()
-export class PayeeRecoveryService {
+export class PayeeRecoveryService implements PayeeRecoveriesPort {
   private readonly logger = new Logger(PayeeRecoveryService.name);
 
   constructor(
@@ -113,6 +135,48 @@ export class PayeeRecoveryService {
     }
   }
 
+  /**
+   * The whole of what the payee was owed for a charge went back to the payer
+   * after the payee was paid — a refund after payout. The same recovery a lost
+   * dispute opens, for the reason `refund`; opens nothing when no payout paid
+   * the charge. Answers how many recoveries it opened; never throws.
+   */
+  async chargeReturned(chargeTransactionId: string): Promise<number> {
+    try {
+      const rows = (await this.dataSource.query(
+        `SELECT id, type, amount, currency, gift_id AS "giftId", metadata
+           FROM transactions WHERE id = $1`,
+        [chargeTransactionId],
+      )) as {
+        id: string;
+        type: string;
+        amount: string;
+        currency: string;
+        giftId: string | null;
+        metadata: Record<string, unknown> | null;
+      }[];
+      const charge = rows[0];
+      if (charge === undefined) return 0;
+      return await this.onChargeLost(
+        {
+          id: charge.id,
+          type: charge.type,
+          amount: Number(charge.amount),
+          currency: charge.currency,
+          giftId: charge.giftId,
+          metadata: charge.metadata,
+        },
+        'refund',
+      );
+    } catch (error) {
+      this.logger.error(
+        `charge ${chargeTransactionId}: a returned charge could not be read; nothing is recovered: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return 0;
+    }
+  }
+
   /** The succeeded payouts that paid this charge's payee, oldest first. */
   private async payoutsFor(charge: LostCharge): Promise<PaidPayout[]> {
     const voucherId = charge.metadata?.['voucher_id'];
@@ -122,23 +186,31 @@ export class PayeeRecoveryService {
         : charge.type === 'voucher' && typeof voucherId === 'string'
           ? { where: `metadata ->> 'voucher_id' = $1`, value: voucherId }
           : null;
-    if (by === null) return [];
+    // A gift and a voucher are traced by the ledger's own columns, as before.
+    if (charge.type === 'gift' || charge.type === 'voucher') {
+      if (by === null) return [];
+      const rows = (await this.dataSource.query(
+        `SELECT id, payee_id AS "payeeId", provider_ref AS "providerRef",
+                (amount - fee_amount)::bigint AS net
+           FROM transactions
+          WHERE type = 'payout' AND status = 'succeeded' AND payee_id IS NOT NULL AND ${by.where}
+          ORDER BY created_at, id`,
+        [by.value],
+      )) as PayoutRow[];
+      return rows.map((row) => paidPayoutOf(row));
+    }
+    // Every other seller: the lines it recorded when its transfer went.
     const rows = (await this.dataSource.query(
-      `SELECT id, payee_id AS "payeeId", provider_ref AS "providerRef",
-              (amount - fee_amount)::bigint AS net
-         FROM transactions
-        WHERE type = 'payout' AND status = 'succeeded' AND payee_id IS NOT NULL AND ${by.where}
-        ORDER BY created_at, id`,
-      [by.value],
-    )) as { id: string; payeeId: string; providerRef: string | null; net: string }[];
-    return rows.map((row) => ({
-      id: row.id,
-      payeeId: row.payeeId,
-      // A payout whose net was zero recorded no transfer: its reference is not a transfer id.
-      transferId:
-        row.providerRef !== null && row.providerRef.startsWith('tr_') ? row.providerRef : null,
-      transferredMinor: Number(row.net),
-    }));
+      `SELECT t.id, t.payee_id AS "payeeId", t.provider_ref AS "providerRef",
+              (t.amount - t.fee_amount)::bigint AS net, l.paid_minor AS paid
+         FROM payout_charge_lines l
+         JOIN transactions t ON t.id = l.payout_transaction_id
+        WHERE l.charge_transaction_id = $1
+          AND t.type = 'payout' AND t.status = 'succeeded' AND t.payee_id IS NOT NULL
+        ORDER BY t.created_at, t.id`,
+      [charge.id],
+    )) as PayoutRow[];
+    return rows.map((row) => paidPayoutOf(row));
   }
 
   private async open(
@@ -154,11 +226,15 @@ export class PayeeRecoveryService {
           WHERE payout_transaction_id = $1`,
         [payout.id],
       )) as { n: string }[];
-      const owed = recoveryOwedMinor({
-        lostMinor,
-        transferredMinor: payout.transferredMinor,
-        alreadyClaimedMinor: Number(claimed[0]?.n ?? 0),
-      });
+      const owed = Math.min(
+        recoveryOwedMinor({
+          lostMinor,
+          transferredMinor: payout.transferredMinor,
+          alreadyClaimedMinor: Number(claimed[0]?.n ?? 0),
+        }),
+        // Never more than this payout sent the payee for this charge.
+        Math.max(0, payout.paidMinor),
+      );
       if (owed === 0) return null;
       const rows = (await manager.query(
         `INSERT INTO payee_recoveries
@@ -197,6 +273,77 @@ export class PayeeRecoveryService {
       await this.lock(manager, recovery.payeeId);
       await this.credit(manager, recovery.id, 'reversal', amount, reversalId);
     });
+  }
+
+  /* --------------------------------------------------------------- lines */
+
+  /**
+   * A seller says which charges a payout paid, and how much of it was for each.
+   * Kept only when the payout is on the ledger, nothing was said about it
+   * before, every line is a positive whole amount for a different charge, and
+   * the lines add up to exactly what the payout sent (`amount − fee`). Answers
+   * whether the lines were kept; never throws.
+   */
+  async recordPaid(
+    payoutTransactionId: string,
+    lines: readonly PaidChargeLine[],
+  ): Promise<boolean> {
+    try {
+      const charges = new Set(lines.map((line) => line.chargeTransactionId));
+      const sound =
+        lines.length > 0 &&
+        charges.size === lines.length &&
+        lines.every((line) => Number.isSafeInteger(line.paidMinor) && line.paidMinor > 0);
+      if (!sound) {
+        this.logger.warn(
+          `payout ${payoutTransactionId}: its charge lines are not usable; it is not traced`,
+        );
+        return false;
+      }
+      const total = lines.reduce((sum, line) => sum + line.paidMinor, 0);
+      return await this.dataSource.transaction(async (manager) => {
+        await manager.query(
+          `SELECT pg_advisory_xact_lock(hashtextextended('payout-lines:' || $1, 0))`,
+          [payoutTransactionId],
+        );
+        const payouts = (await manager.query(
+          `SELECT (amount - fee_amount)::bigint AS net FROM transactions
+            WHERE id = $1 AND type = 'payout'`,
+          [payoutTransactionId],
+        )) as { net: string }[];
+        const payout = payouts[0];
+        if (payout === undefined || Number(payout.net) !== total) {
+          this.logger.warn(
+            `payout ${payoutTransactionId}: its charge lines add up to ${String(total)}, ` +
+              `not to what it sent; it is not traced`,
+          );
+          return false;
+        }
+        const said = (await manager.query(
+          `SELECT 1 FROM payout_charge_lines WHERE payout_transaction_id = $1 LIMIT 1`,
+          [payoutTransactionId],
+        )) as unknown[];
+        // Said once: a later, different account of the same payout changes nothing.
+        if (said.length > 0) return false;
+        await manager.query(
+          `INSERT INTO payout_charge_lines (payout_transaction_id, charge_transaction_id, paid_minor)
+           SELECT $1::uuid, line.charge, line.paid
+             FROM unnest($2::uuid[], $3::bigint[]) AS line(charge, paid)`,
+          [
+            payoutTransactionId,
+            lines.map((line) => line.chargeTransactionId),
+            lines.map((line) => line.paidMinor),
+          ],
+        );
+        return true;
+      });
+    } catch (error) {
+      this.logger.error(
+        `payout ${payoutTransactionId}: its charge lines could not be kept; it is not traced: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+      return false;
+    }
   }
 
   /* -------------------------------------------------------------- offset */
@@ -341,6 +488,19 @@ export class PayeeRecoveryService {
       [recoveryId, amountMinor],
     );
   }
+}
+
+function paidPayoutOf(row: PayoutRow): PaidPayout {
+  const net = Number(row.net);
+  return {
+    id: row.id,
+    payeeId: row.payeeId,
+    // A payout whose net was zero recorded no transfer: its reference is not a transfer id.
+    transferId:
+      row.providerRef !== null && row.providerRef.startsWith('tr_') ? row.providerRef : null,
+    transferredMinor: net,
+    paidMinor: row.paid === undefined || row.paid === null ? net : Number(row.paid),
+  };
 }
 
 function toRecovery(row: RecoveryRow): PayeeRecovery {

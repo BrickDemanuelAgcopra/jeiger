@@ -14,5 +14,13 @@ Part: Part K
   the call.
 - Not built: drafts on the phone.
 - Not yet checked: a signed-in browser walk on the deployed site, and a real model's answer.
+- Built (2026-12-29): drafts on the phone, not yet released or run. "Draft a reply with AI" on the phone's
+  review replies and business thread screens (`ReplyDraft`, `lib/api/business-drafts.ts`) calls the same two
+  routes with the member's session, on a press only, and puts the draft in the reply box; Send and Post reply
+  are unchanged. Typed words are kept and the draft goes below them (`replyBoxWithDraft` in contracts); the
+  dashboard still replaces the box, which is left for a decision. `replyDraftTextOf` in contracts now reads
+  the answer for both clients. No new route or wire field. Local: contracts build, typecheck and lint, mobile
+  and business typecheck and lint clean; Jest (`task-333-drafts.test.tsx`) and the contracts cases are
+  written and have not run (tests run on CI). Not checked on a device.
 
 **Released (2026-12-29):** v0.7.140 (commit 60d6ac0d; full CI run 52462309921 green; deploy run 52465495227, smoke 29 of 29). On production `POST /businesses/<id>/inbox/<id>/reply-draft` and `POST /reviews/<id>/reply-draft` answer 401 signed out, and an unknown route 404.

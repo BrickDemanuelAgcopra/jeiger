@@ -32,7 +32,12 @@ import { ListingEditor } from '@/components/listing/listing-editor';
 import { ServiceAreaForm } from '@/components/listing/service-area-form';
 import { AttributeForms, CategoryForm, HighlightsForm } from '@/components/listing/taxonomy-forms';
 import { can } from '@/lib/membership';
-import { businessDetail, highlightOptions, serviceArea } from '@/lib/server/business';
+import {
+  businessDetail,
+  competitorAdsRemoved,
+  highlightOptions,
+  serviceArea,
+} from '@/lib/server/business';
 import { membership } from '@/lib/server/memberships';
 import { gallery, imagesOf, toPhotoOptions, videosOf } from '@/lib/server/media';
 import { slideshowVideoOf } from '@/lib/business-page-form';
@@ -60,15 +65,18 @@ export default async function ListingPage({
   if (mine === undefined) notFound();
   if (!can(mine, EDIT)) return <PermissionRequired permission={EDIT} />;
 
-  const [detail, area, categories, photos, maxCategories, highlights] = await Promise.all([
-    businessDetail(businessId),
-    serviceArea(businessId),
-    businessCategories(),
-    gallery(businessId),
-    categoryLimit(),
-    // TASK-325 · the vocabulary the highlights form offers.
-    highlightOptions(businessId),
-  ]);
+  const [detail, area, categories, photos, maxCategories, highlights, adsRemoved] =
+    await Promise.all([
+      businessDetail(businessId),
+      serviceArea(businessId),
+      businessCategories(),
+      gallery(businessId),
+      categoryLimit(),
+      // TASK-325 · the vocabulary the highlights form offers.
+      highlightOptions(businessId),
+      // TASK-326 · the ad server's answer for this listing's own page.
+      competitorAdsRemoved(businessId),
+    ]);
   const ownVideos = photos.ok ? videosOf(photos.data) : [];
 
   // The attribute families are narrowed to the listing's primary category
@@ -150,6 +158,16 @@ export default async function ListingPage({
                 CUSTOM_CTA_ACTIONS.map((action) => [action, tc(action)]),
               )}
             />
+            {/*
+             * TASK-326 · said only while the listing holds the right, by the
+             * question the ad server itself asks — never from a plan's name.
+             * Without the right nothing is drawn: this is not an upsell.
+             */}
+            {adsRemoved ? (
+              <p data-slot="competitor-ads-removed" className="mt-4 text-sm text-foreground-muted">
+                {tu('competitorAdsRemoved')}
+              </p>
+            ) : null}
           </Panel>
 
           <Panel title={t('highlights')}>

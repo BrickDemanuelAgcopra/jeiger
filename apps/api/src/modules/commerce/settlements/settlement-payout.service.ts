@@ -29,7 +29,7 @@
  * amount, so a retry of a refund that failed half way cannot refund twice.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   cancellationRefunds,
   canTransitionSettlement,
@@ -52,6 +52,7 @@ import {
 } from '../../restaurant/venue-booking-facts.port.js';
 import { ConnectService } from '../connect/connect.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
+import { PayeeRecoveryService } from '../recoveries/payee-recovery.service.js';
 import { RefundService } from '../refunds/refund.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
 import { CommerceMetrics } from '../webhooks/commerce-metrics.js';
@@ -97,6 +98,8 @@ export class SettlementPayoutService {
     @Inject(FEE_ENGINE) private readonly fees: FeeEnginePort,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     @Inject(VENUE_BOOKING_FACTS) private readonly bookings: VenueBookingFactsPort,
+    // TASK-340. Optional and last, so a hand-built service holds nothing back and needs no stub.
+    @Optional() private readonly recoveries?: PayeeRecoveryService,
   ) {}
 
   /*
@@ -239,17 +242,51 @@ export class SettlementPayoutService {
         if (account === null || !account.payoutsEnabled || !this.stripe.isConfigured()) {
           throw new Error('the payee cannot be paid out now');
         }
-        const transfer = await this.stripe.createTransfer({
-          destination: account.stripeAccountId,
-          amount: payout.transfer,
-          currency: settlement.currency,
-          transferGroup: `settlement:${settlement.id}`,
-          idempotencyKey: `settlement-payout:${settlement.id}`,
-          metadata: { jeiger_settlement_id: settlement.id, jeiger_transaction_id: transactionId },
-        });
-        transferId = transfer.id;
+        // TASK-340 (q484) · what this payee still owes for an earlier lost charge is held
+        // back from what it is sent now. Decided once per payout, so a retry sends the same.
+        const owedBack = Math.min(
+          payout.transfer,
+          (await this.recoveries?.deductFor(
+            payee.id,
+            settlement.currency,
+            payout.transfer,
+            transactionId,
+          )) ?? 0,
+        );
+        // When the debt took all of it there is nothing to transfer.
+        if (owedBack < payout.transfer) {
+          const transfer = await this.stripe.createTransfer({
+            destination: account.stripeAccountId,
+            amount: payout.transfer - owedBack,
+            currency: settlement.currency,
+            transferGroup: `settlement:${settlement.id}`,
+            idempotencyKey: `settlement-payout:${settlement.id}`,
+            metadata: { jeiger_settlement_id: settlement.id, jeiger_transaction_id: transactionId },
+          });
+          transferId = transfer.id;
+        }
       }
       await this.ledger.advance(transactionId, 'succeeded', transferId);
+      /*
+       * TASK-340 (q484) · which shares this payout paid, and how much of it was
+       * for each: what the share collected less its refunds and its own
+       * commission. Said only for an event's payout from which no venue
+       * commission came out — the commission is priced on the pooled sum, and no
+       * document says how it divides between shares (PRD §12 q1523) — and never
+       * for a cancellation's retained deposit. Said once; never throws.
+       */
+      if (gross === null && payout.fee === 0) {
+        await this.recoveries?.recordPaid(
+          transactionId,
+          held.flatMap((charge) => {
+            const money = chargeMoney(charge);
+            const paidMinor = money.amount - money.refunded - money.fee;
+            return charge.transactionId === null || paidMinor <= 0
+              ? []
+              : [{ chargeTransactionId: charge.transactionId, paidMinor }];
+          }),
+        );
+      }
 
       const paid = await this.store.transaction(async (manager) => {
         const locked = await this.store.lockSettlement(manager, settlement.id);

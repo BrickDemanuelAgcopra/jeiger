@@ -18,6 +18,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { dataSourceOptionsFrom } from '../../src/infra/database/data-source.options.js';
 import { PayeeRecoveries1789020100000 } from '../../src/migrations/1789020100000-PayeeRecoveries.js';
+import { PayoutChargeLines1789020410000 } from '../../src/migrations/1789020410000-PayoutChargeLines.js';
 import { BusinessEarningsController } from '../../src/modules/commerce/recoveries/business-earnings.controller.js';
 import { PayeeRecoveryService } from '../../src/modules/commerce/recoveries/payee-recovery.service.js';
 
@@ -32,6 +33,7 @@ const BUSINESS = id(1);
 const GIFT = id(10);
 const CHARGE = id(20);
 const PAID = id(30);
+const ORGANIZER = id(3);
 
 let dataSource: DataSource;
 let reversals: { transferId: string; amount: number; idempotencyKey?: string | undefined }[];
@@ -86,6 +88,7 @@ beforeAll(async () => {
   const runner = dataSource.createQueryRunner();
   try {
     await new PayeeRecoveries1789020100000().up(runner);
+    await new PayoutChargeLines1789020410000().up(runner);
   } finally {
     await runner.release();
   }
@@ -93,7 +96,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await dataSource.query(
-    'TRUNCATE payee_recovery_decisions, payee_recovery_entries, payee_recoveries, transactions',
+    'TRUNCATE payee_recovery_decisions, payee_recovery_entries, payee_recoveries, payout_charge_lines, transactions',
   );
   reversals = [];
   reversalWorks = true;
@@ -193,6 +196,158 @@ describe('a dispute lost after the payee was paid', () => {
     await expect(
       dataSource.query(`UPDATE payee_recoveries SET status = 'recovered'`),
     ).rejects.toThrow(/payee_recoveries_done_check/u);
+  });
+});
+
+/** A succeeded payout of `net` to the organizer that names no gift: a seller's pooled transfer. */
+async function pooledPayout(payoutId: string, net: number, transferId = 'tr_7'): Promise<void> {
+  await dataSource.query(
+    `INSERT INTO transactions (id, type, status, payee_id, provider_ref, amount, fee_amount, metadata)
+     VALUES ($1, 'payout', 'succeeded', $2, $3, $4, 0, '{}'::jsonb)`,
+    [payoutId, ORGANIZER, transferId, net],
+  );
+}
+
+/** A charge on the ledger, as `chargeReturned` reads it. */
+async function chargeOf(chargeId: string, type: string, amount: number): Promise<void> {
+  await dataSource.query(
+    `INSERT INTO transactions (id, type, status, provider_ref, amount, fee_amount, metadata)
+     VALUES ($1, $2, 'refunded', 'pi_1', $3, 0, '{}'::jsonb)`,
+    [chargeId, type, amount],
+  );
+}
+
+const linesOf = async (payoutId: string) =>
+  (await dataSource.query(
+    `SELECT charge_transaction_id AS charge, paid_minor AS paid FROM payout_charge_lines
+      WHERE payout_transaction_id = $1 ORDER BY paid_minor`,
+    [payoutId],
+  )) as { charge: string; paid: string }[];
+
+describe('a payout a seller says paid several charges', () => {
+  it('keeps the lines only when they add up to exactly what the payout sent, and once', async () => {
+    await pooledPayout(id(70), 9000);
+    const recoveries = service();
+    const lines = [
+      { chargeTransactionId: id(71), paidMinor: 4000 },
+      { chargeTransactionId: id(72), paidMinor: 5000 },
+    ];
+    // Short of what was sent, over it, a line worth nothing, one charge twice, no lines.
+    expect(await recoveries.recordPaid(id(70), lines.slice(0, 1))).toBe(false);
+    expect(
+      await recoveries.recordPaid(id(70), [
+        ...lines,
+        { chargeTransactionId: id(73), paidMinor: 1 },
+      ]),
+    ).toBe(false);
+    expect(
+      await recoveries.recordPaid(id(70), [
+        { chargeTransactionId: id(71), paidMinor: 9000 },
+        { chargeTransactionId: id(72), paidMinor: 0 },
+      ]),
+    ).toBe(false);
+    expect(
+      await recoveries.recordPaid(id(70), [
+        { chargeTransactionId: id(71), paidMinor: 4000 },
+        { chargeTransactionId: id(71), paidMinor: 5000 },
+      ]),
+    ).toBe(false);
+    expect(await recoveries.recordPaid(id(70), [])).toBe(false);
+    // A payout the ledger does not hold.
+    expect(await recoveries.recordPaid(id(79), lines)).toBe(false);
+    expect(await linesOf(id(70))).toEqual([]);
+
+    expect(await recoveries.recordPaid(id(70), lines)).toBe(true);
+    // Said once: a second, different account of the same payout changes nothing.
+    expect(
+      await recoveries.recordPaid(id(70), [{ chargeTransactionId: id(73), paidMinor: 9000 }]),
+    ).toBe(false);
+    expect(await linesOf(id(70))).toEqual([
+      { charge: id(71), paid: '4000' },
+      { charge: id(72), paid: '5000' },
+    ]);
+  });
+
+  it('takes back only what the payout sent for the lost charge, by a part reversal', async () => {
+    await pooledPayout(id(70), 9000);
+    const recoveries = service();
+    await recoveries.recordPaid(id(70), [
+      { chargeTransactionId: id(71), paidMinor: 4000 },
+      { chargeTransactionId: id(72), paidMinor: 5000 },
+    ]);
+    // The buyer paid 4 300: the organizer's 4 000 and a 300 fee that was never theirs.
+    const lost = { id: id(71), type: 'ticket', amount: 4300, currency: 'USD' };
+    expect(await recoveries.onChargeLost(lost)).toBe(1);
+    // Redelivered: nothing more.
+    expect(await recoveries.onChargeLost(lost)).toBe(0);
+    expect(reversals).toEqual([expect.objectContaining({ transferId: 'tr_7', amount: 4000 })]);
+    expect(await row()).toEqual([
+      { amount_minor: '4000', recovered_minor: '4000', status: 'recovered' },
+    ]);
+    expect((await recoveries.list({})).items[0]).toMatchObject({
+      payeeId: ORGANIZER,
+      reason: 'dispute',
+      chargeTransactionId: id(71),
+      payoutTransactionId: id(70),
+    });
+  });
+
+  it('opens nothing for a charge of a payout nobody said anything about', async () => {
+    await pooledPayout(id(70), 9000);
+    expect(
+      await service().onChargeLost({ id: id(71), type: 'donation', amount: 4000, currency: 'USD' }),
+    ).toBe(0);
+    expect(await row()).toEqual([]);
+  });
+
+  it('holds a refused reversal back from the organizer’s later payouts', async () => {
+    await pooledPayout(id(70), 9000);
+    reversalWorks = false;
+    const recoveries = service();
+    await recoveries.recordPaid(id(70), [
+      { chargeTransactionId: id(71), paidMinor: 4000 },
+      { chargeTransactionId: id(72), paidMinor: 5000 },
+    ]);
+    await recoveries.onChargeLost({
+      id: id(72),
+      type: 'settlement',
+      amount: 5600,
+      currency: 'USD',
+    });
+    expect(await recoveries.deductFor(ORGANIZER, 'USD', 3500, id(74))).toBe(3500);
+    expect(await recoveries.deductFor(ORGANIZER, 'USD', 3500, id(75))).toBe(1500);
+    expect(await recoveries.deductFor(ORGANIZER, 'USD', 3500, id(76))).toBe(0);
+    expect((await recoveries.list({ payeeId: ORGANIZER })).outstanding).toEqual([]);
+  });
+});
+
+describe('a refund after the payee was paid', () => {
+  it('opens the same recovery for the reason refund, once, and a later lost dispute adds nothing', async () => {
+    await pooledPayout(id(80), 2000, 'tr_8');
+    await chargeOf(id(81), 'dues', 2500);
+    reversalWorks = false;
+    const recoveries = service();
+    await recoveries.recordPaid(id(80), [{ chargeTransactionId: id(81), paidMinor: 2000 }]);
+
+    expect(await recoveries.chargeReturned(id(81))).toBe(1);
+    expect(await recoveries.chargeReturned(id(81))).toBe(0);
+    expect(
+      await recoveries.onChargeLost({ id: id(81), type: 'dues', amount: 2500, currency: 'USD' }),
+    ).toBe(0);
+    expect(
+      (await dataSource.query(
+        `SELECT reason, amount_minor, status FROM payee_recoveries`,
+      )) as unknown[],
+    ).toEqual([{ reason: 'refund', amount_minor: '2000', status: 'open' }]);
+    expect(await recoveries.deductFor(ORGANIZER, 'USD', 1500, id(82))).toBe(1500);
+  });
+
+  it('opens nothing for a charge the ledger does not hold, or one no payout paid', async () => {
+    await chargeOf(id(81), 'dues', 2500);
+    const recoveries = service();
+    expect(await recoveries.chargeReturned(id(89))).toBe(0);
+    expect(await recoveries.chargeReturned(id(81))).toBe(0);
+    expect(await row()).toEqual([]);
   });
 });
 

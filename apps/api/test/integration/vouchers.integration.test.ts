@@ -412,8 +412,8 @@ describe('a refund request', () => {
     ).rejects.toThrow(/voucher_refund_requests_decided_check/u);
     await expect(
       dataSource.query(
-        `INSERT INTO voucher_refund_requests (voucher_id, amount_minor, status)
-         VALUES ($1, 100, 'waiting')`,
+        `INSERT INTO voucher_refund_requests (voucher_id, amount_minor, status, decided_at)
+         VALUES ($1, 100, 'waiting', now())`,
         [voucherId],
       ),
     ).rejects.toThrow(/voucher_refund_requests_status_check/u);

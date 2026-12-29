@@ -26,13 +26,14 @@
  * ledger's `pending`/`failed` states exist for the window in between.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { CommerceSurface, Transaction } from '@jeiger/contracts';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import { AuditService } from '../../config/audit.service.js';
 import { LedgerService } from '../ledger/ledger.service.js';
 import { LedgerStore } from '../ledger/ledger.store.js';
+import { PayeeRecoveryService } from '../recoveries/payee-recovery.service.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../stripe/stripe.gateway.js';
 
 export const REFUND_AUDIT_ENTITY_TYPE = 'transaction';
@@ -59,6 +60,8 @@ export class RefundService {
     private readonly config: ConfigStore,
     private readonly audit: AuditService,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
+    // TASK-340. Optional and last, so a hand-built service recovers nothing and needs no new stub.
+    @Optional() private readonly recoveries?: PayeeRecoveryService,
   ) {}
 
   /**
@@ -155,6 +158,15 @@ export class RefundService {
         ...(args.reason === undefined ? {} : { reason: args.reason }),
       },
     });
+
+    // TASK-340 · a refund after payout. Only when the whole charge has gone back and the
+    // refund has settled: the payee is then owed nothing for it, exactly as after a lost
+    // dispute. How a part refund divides between the payee and JEIGER is no document's rule
+    // (PRD §12 q1523), so a part refund recovers nothing. Opens nothing when no payout paid
+    // the charge; never throws.
+    if (recorded.status === 'succeeded' && parent.refundedAmount + refund.amount >= parent.amount) {
+      await this.recoveries?.chargeReturned(parent.id);
+    }
 
     if (args.actorId !== null) {
       // Audited only when a person did it. An automatic reversal — a dispute

@@ -33,7 +33,7 @@ import { apiFailure } from '@/lib/server/api-failure';
 import { businessPath } from '@/lib/routes';
 import { apiFetch } from '@/lib/server/api-client';
 import { forwardedFromHeaders } from '@/lib/server/bff';
-import { ReplyDraftSchema } from '@jeiger/contracts';
+import { replyDraftTextOf } from '@jeiger/contracts';
 import { ReviewReplyFormSchema } from '@/lib/review-form';
 
 const EDIT = 'permission.business.edit';
@@ -83,7 +83,7 @@ export async function draftReviewReplyAction(
   if (!allowed.ok) return allowed;
 
   try {
-    const answer = ReplyDraftSchema.loose().safeParse(
+    const draft = replyDraftTextOf(
       await apiFetch<unknown>({
         method: 'POST',
         path: `/reviews/${encodeURIComponent(reviewId)}/reply-draft`,
@@ -91,12 +91,12 @@ export async function draftReviewReplyAction(
         forward: await forwardedFromHeaders(),
       }),
     );
-    if (!answer.success || answer.data.draft === null) {
+    if (draft === null) {
       return failure('No draft is available right now. Write your reply as usual.', {
         code: 'conflict',
       });
     }
-    return success({ draft: answer.data.draft });
+    return success({ draft });
   } catch (error) {
     return apiFailure(error);
   }

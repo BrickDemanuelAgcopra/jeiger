@@ -39,6 +39,7 @@ import { AdsAnnouncer, type AdCampaignChange } from '../ads.announcer.js';
 import { AdsRejectedError } from '../ads.errors.js';
 import { AdsStore, type CampaignActor, type CampaignPatch } from '../ads.store.js';
 import type { AdCampaignRow } from '../entities/ads.entities.js';
+import { assertAllowedToAdvertise } from './ad-policy.js';
 import { AdPricingService } from './ad-pricing.service.js';
 import { AdSubjectsService } from './ad-subjects.service.js';
 import { AdvertiserService } from './advertiser.service.js';
@@ -211,7 +212,10 @@ export class CampaignService {
       type: current.subjectType,
       id: current.subjectId,
     });
-    await this.assertAllowedToAdvertise(current);
+    await assertAllowedToAdvertise(this.config, this.subjects, {
+      type: current.subjectType,
+      id: current.subjectId,
+    });
     await this.assertPriced(current, null);
     await this.advertisers.assertBillable(businessId);
     const auto = (await this.config.get('ads.review_mode')) === 'auto';
@@ -499,29 +503,6 @@ export class CampaignService {
   }
 
   /* ---------------------------------------------------------------- private */
-
-  /**
-   * TASK-319 · `ads.restricted_category_ids`: a campaign whose subject is
-   * filed under a restricted category, or under anything below one, is not
-   * submitted. The list ships empty, and then nothing is asked at all.
-   *
-   * @throws AdsRejectedError `restricted_category`
-   */
-  private async assertAllowedToAdvertise(current: AdCampaignRow): Promise<void> {
-    const restricted = await this.config.get('ads.restricted_category_ids');
-    if (restricted.length === 0) return;
-    const subject = { type: current.subjectType, id: current.subjectId };
-    const listingId =
-      subject.type === 'business' ? subject.id : await this.subjects.listingOf(subject);
-    if (listingId === null) return;
-    const lineage = await this.subjects.categoryLineageOf(listingId);
-    if (lineage.some((id) => restricted.includes(id))) {
-      throw new AdsRejectedError(
-        'restricted_category',
-        'Advertising is not offered for this kind of business.',
-      );
-    }
-  }
 
   private async assertPriced(current: AdCampaignRow, write: AdCampaignWrite | null): Promise<void> {
     const bidModel = write?.bidModel ?? current.bidModel;

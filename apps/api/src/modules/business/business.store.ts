@@ -1314,6 +1314,99 @@ export class BusinessStore {
     );
   }
 
+  /* ------------------------------ TASK-327 · a badge withheld while its paid right is gone */
+
+  /** Listings holding a Verified License badge, by id, a page at a time. */
+  async licenceBadgeHolders(afterId: string | null, limit: number): Promise<BusinessRow[]> {
+    const query = this.manager()
+      .getRepository(BusinessRow)
+      .createQueryBuilder('b')
+      .where('b.license_verified_at IS NOT NULL');
+    if (afterId !== null) query.andWhere('b.id > :afterId', { afterId });
+    return query.orderBy('b.id', 'ASC').limit(limit).getMany();
+  }
+
+  /** Listings whose badge is being withheld (`licence_badge_suspensions`), by id, a page at a time. */
+  async licenceBadgesSuspended(afterId: string | null, limit: number): Promise<BusinessRow[]> {
+    const query = this.manager()
+      .getRepository(BusinessRow)
+      .createQueryBuilder('b')
+      .where('b.id IN (SELECT s.business_id FROM licence_badge_suspensions s)');
+    if (afterId !== null) query.andWhere('b.id > :afterId', { afterId });
+    return query.orderBy('b.id', 'ASC').limit(limit).getMany();
+  }
+
+  /**
+   * Withhold a listing's licence badge: clear the column and remember the
+   * instant it held, in one statement. The verification is not touched.
+   * `false` when there was no badge to withhold (somebody else already did).
+   */
+  async suspendLicenceBadge(businessId: string, now: Date): Promise<boolean> {
+    const rows = await this.manager().query<{ id: string }[]>(
+      `
+      WITH held AS (
+        SELECT id, license_verified_at
+          FROM businesses
+         WHERE id = $1 AND license_verified_at IS NOT NULL
+           FOR UPDATE
+      ), cleared AS (
+        UPDATE businesses b
+           SET license_verified_at = NULL, updated_at = now()
+          FROM held h
+         WHERE b.id = h.id
+        RETURNING b.id
+      ), kept AS (
+        INSERT INTO licence_badge_suspensions (business_id, badge_verified_at, suspended_at)
+        SELECT h.id, h.license_verified_at, $2 FROM held h
+        ON CONFLICT (business_id) DO UPDATE
+          SET badge_verified_at = EXCLUDED.badge_verified_at,
+              suspended_at = EXCLUDED.suspended_at
+        RETURNING business_id
+      )
+      SELECT k.business_id AS id
+        FROM kept k
+       WHERE EXISTS (SELECT 1 FROM cleared c WHERE c.id = k.business_id)
+      `,
+      [businessId, now],
+    );
+    return rows.length > 0;
+  }
+
+  /**
+   * Stop withholding a listing's licence badge. The remembered instant goes
+   * back only when the column is still empty and an approved, unexpired
+   * licence still stands; either way the suspension row is deleted, so a badge
+   * whose licence lapsed meanwhile is earned again by a new approval. `true`
+   * when the badge came back.
+   */
+  async restoreLicenceBadge(businessId: string, now: Date): Promise<boolean> {
+    const rows = await this.manager().query<{ id: string }[]>(
+      `
+      WITH gone AS (
+        DELETE FROM licence_badge_suspensions
+         WHERE business_id = $1
+        RETURNING business_id, badge_verified_at
+      ), back AS (
+        UPDATE businesses b
+           SET license_verified_at = g.badge_verified_at, updated_at = now()
+          FROM gone g
+         WHERE b.id = g.business_id
+           AND b.license_verified_at IS NULL
+           AND EXISTS (
+             SELECT 1 FROM verifications v
+              WHERE v.subject_type = 'business' AND v.subject_id = b.id
+                AND v.kind = 'license' AND v.status = 'approved'
+                AND (v.expires_at IS NULL OR v.expires_at > $2)
+           )
+        RETURNING b.id
+      )
+      SELECT id FROM back
+      `,
+      [businessId, now],
+    );
+    return rows.length > 0;
+  }
+
   /**
    * The licence a listing's badge stands on: its approved, unexpired `license`
    * verification with the latest expiry (no expiry counts as latest).

@@ -583,3 +583,12 @@ key, { consume: false })` — one question answering flag, `TAX-4` category and 
   on a bookkeeping error. Find which payout paid a charge from columns the ledger already has (`gift_id`,
   a metadata key the seller wrote); a seller that pays many charges with one transfer cannot be traced
   this way and needs its own link first.
+  **That link is said by the seller, never read from it (TASK-340, second part).** A seller outside the
+  folder, or one that pools charges, calls `PAYEE_RECOVERIES.recordPaid(payout, lines)` once its transfer
+  has gone, and the lines are kept only when they add up to exactly what the payout sent — a seller that
+  cannot divide its transfer says nothing and is not recovered from. Every addition to a payout path sits
+  outside the path's own transactions and cannot throw. A payout whose retry records a **new** ledger row
+  (tickets) is decided once per the thing its Stripe key names, not per row. Guard "the debt took it all"
+  with `held > 0`, or a zero payout stops reaching the provider. A refund recovers only when it returned
+  the whole of what the payee was owed: a voucher's refund of its unredeemed part after a payout for the
+  redeemed part owes nothing back, which is why a part refund is never recovered generically.

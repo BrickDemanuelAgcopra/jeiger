@@ -6,6 +6,10 @@
  * the socket only listens; the response is inserted, never an optimistic copy;
  * one client token per composed attempt.
  *
+ * A reply may start as an AI draft (TASK-333 · `INB-2`, `AI-1`): asked for by
+ * a press, put in the box below anything already typed, and never sent by
+ * anything but Send.
+ *
  * ## The header is read first
  *
  * It adds the business's current team to the thread, and the messages answer
@@ -39,6 +43,7 @@ import {
 import { Badge, Button, GlassSurface, Input, useTheme } from '@jeiger/ui-native';
 
 import { BusinessFrame } from '@/components/business/BusinessFrame';
+import { ReplyDraft } from '@/components/business/ReplyDraft';
 import { MessageBubble } from '@/components/messaging/MessageBubble';
 import { Chip } from '@/components/restaurant/parts';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
@@ -47,9 +52,11 @@ import {
   setThreadStatus,
   type AssignableThreadStatus,
 } from '@/lib/api/business-desk';
+import { draftThreadReply } from '@/lib/api/business-drafts';
 import { describeError } from '@/lib/api/describe';
 import { refusalOf } from '@/lib/api/refusal';
 import { markConversationRead, messages, sendMessage } from '@/lib/api/social';
+import { THREAD_DRAFT_WORDS } from '@/lib/business/draft-copy';
 import { THREAD_STATUS_LABELS, mayHere, threadSubjectLabel } from '@/lib/business/sections';
 import { connectChat, type ChatConnection } from '@/lib/chat-socket';
 import { newClientToken } from '@/lib/client-token';
@@ -368,6 +375,23 @@ function Thread({
           ) : null}
         </View>
       )}
+
+      {/* TASK-333: a draft fills the box below; only Send sends anything. */}
+      <View style={{ paddingHorizontal: theme.space[4], paddingTop: theme.space[2] }}>
+        <ReplyDraft
+          ask={() => draftThreadReply(businessId, conversationId)}
+          current={draft}
+          onDraft={(text) => {
+            setDraft(text);
+            // New words are a new attempt: a warning was about the old ones.
+            setWarned(false);
+            setProblem(null);
+          }}
+          words={THREAD_DRAFT_WORDS}
+          disabled={sending}
+          testID="thread-draft"
+        />
+      </View>
 
       <View
         style={{

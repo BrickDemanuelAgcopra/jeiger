@@ -27,13 +27,17 @@
  * charge is not `paid`, so the sweep never reaches it.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import {
   PAYOUT_ACCOUNTS,
   type PayoutAccountsPort,
 } from '../../commerce/connect/payout-accounts.port.js';
 import { LEDGER, type LedgerPort } from '../../commerce/ledger/ledger.port.js';
+import {
+  PAYEE_RECOVERIES,
+  type PayeeRecoveriesPort,
+} from '../../commerce/recoveries/payee-recoveries.port.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../../commerce/stripe/stripe.gateway.js';
 import { minorUnits } from '../tickets/ticket.store.js';
 import { DuesNotifier } from './dues-notifier.service.js';
@@ -50,6 +54,8 @@ export class DuesPayoutService {
     @Inject(LEDGER) private readonly ledger: LedgerPort,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     private readonly notifier: DuesNotifier,
+    // TASK-340. Optional and last, so a hand-built service holds nothing back and needs no stub.
+    @Optional() @Inject(PAYEE_RECOVERIES) private readonly recoveries?: PayeeRecoveriesPort,
   ) {}
 
   /** The delayed job. A job for an instant the row no longer says does nothing. */
@@ -116,15 +122,32 @@ export class DuesPayoutService {
     }
 
     try {
-      const transfer = await this.stripe.createTransfer({
-        destination: account.stripeAccountId,
-        amount,
-        currency: claimed.currency,
-        transferGroup: `group-dues:${claimed.groupId}`,
-        idempotencyKey: `dues-payout:${chargeId}`,
-        metadata: { jeiger_dues_charge_id: chargeId, jeiger_transaction_id: transactionId },
-      });
-      await this.ledger.advance(transactionId, 'succeeded', transfer.id);
+      // TASK-340 · what this organizer still owes for an earlier lost charge is held back
+      // from what they are sent now. Decided once per payout, so a retry sends the same.
+      const owing =
+        claimed.payeeUserId === null
+          ? undefined
+          : await this.recoveries?.deductFor(
+              claimed.payeeUserId,
+              claimed.currency,
+              amount,
+              transactionId,
+            );
+      const held = Math.min(amount, owing ?? 0);
+      if (held > 0 && held >= amount) {
+        // The debt took all of it: nothing to transfer.
+        await this.ledger.advance(transactionId, 'succeeded');
+      } else {
+        const transfer = await this.stripe.createTransfer({
+          destination: account.stripeAccountId,
+          amount: amount - held,
+          currency: claimed.currency,
+          transferGroup: `group-dues:${claimed.groupId}`,
+          idempotencyKey: `dues-payout:${chargeId}`,
+          metadata: { jeiger_dues_charge_id: chargeId, jeiger_transaction_id: transactionId },
+        });
+        await this.ledger.advance(transactionId, 'succeeded', transfer.id);
+      }
     } catch (error) {
       this.logger.error(`dues payout for charge ${chargeId} failed: ${messageOf(error)}`);
       await this.release(chargeId, transactionId, messageOf(error));
@@ -138,6 +161,13 @@ export class DuesPayoutService {
         payoutFailureReason: null,
       }),
     );
+    // TASK-340 · this payout paid one charge, all of it: said once, so a dispute lost on
+    // that charge later can be taken back from this transfer. Never throws.
+    if (claimed.transactionId !== null) {
+      await this.recoveries?.recordPaid(transactionId, [
+        { chargeTransactionId: claimed.transactionId, paidMinor: amount },
+      ]);
+    }
     await this.notifier.payoutSent(claimed);
     return true;
   }

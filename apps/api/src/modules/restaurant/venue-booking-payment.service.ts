@@ -59,6 +59,10 @@ import {
   type PayoutAccountsPort,
 } from '../commerce/connect/payout-accounts.port.js';
 import { LEDGER, type LedgerPort } from '../commerce/ledger/ledger.port.js';
+import {
+  PAYEE_RECOVERIES,
+  type PayeeRecoveriesPort,
+} from '../commerce/recoveries/payee-recoveries.port.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../commerce/stripe/stripe.gateway.js';
 import {
   VENUE_BOOKING_BILLING,
@@ -140,6 +144,8 @@ export class VenueBookingPaymentService implements OnModuleInit {
     @Optional() private readonly manual?: VenueManualPaymentService,
     /** TASK-287: promo codes. Absent in hand-built services: nothing is discounted. */
     @Optional() private readonly promos?: VenuePromosService,
+    /** TASK-340: a venue's debt for a lost charge. Absent in hand-built services: nothing is held back. */
+    @Optional() @Inject(PAYEE_RECOVERIES) private readonly recoveries?: PayeeRecoveriesPort,
   ) {}
 
   /** Send waits for the court to be paid. */
@@ -894,15 +900,29 @@ export class VenueBookingPaymentService implements OnModuleInit {
         .update({ id: row.id }, { payoutTransactionId: transactionId });
     }
     try {
-      const transfer = await this.stripe.createTransfer({
-        destination: account.stripeAccountId,
-        amount: net,
-        currency: row.currency,
-        transferGroup: `venue-booking:${row.bookingId}`,
-        idempotencyKey: `venue-booking-payout:${row.id}`,
-        metadata: { jeiger_venue_booking_payment_id: row.id, jeiger_transaction_id: transactionId },
-      });
-      await this.ledger.advance(transactionId, 'succeeded', transfer.id);
+      // TASK-340 · what this venue still owes for an earlier lost charge is held back
+      // from what it is sent now. Decided once per payout, so a retry sends the same.
+      const held = Math.min(
+        net,
+        (await this.recoveries?.deductFor(row.businessId, row.currency, net, transactionId)) ?? 0,
+      );
+      if (held > 0 && held >= net) {
+        // The debt took all of it: nothing to transfer.
+        await this.ledger.advance(transactionId, 'succeeded');
+      } else {
+        const transfer = await this.stripe.createTransfer({
+          destination: account.stripeAccountId,
+          amount: net - held,
+          currency: row.currency,
+          transferGroup: `venue-booking:${row.bookingId}`,
+          idempotencyKey: `venue-booking-payout:${row.id}`,
+          metadata: {
+            jeiger_venue_booking_payment_id: row.id,
+            jeiger_transaction_id: transactionId,
+          },
+        });
+        await this.ledger.advance(transactionId, 'succeeded', transfer.id);
+      }
     } catch (error) {
       this.logger.error(
         `venue payout for ${row.id} failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -912,6 +932,13 @@ export class VenueBookingPaymentService implements OnModuleInit {
     await this.dataSource
       .getRepository(VenueBookingPaymentRow)
       .update({ id: row.id }, { paidOutAt: now });
+    // TASK-340 · this payout paid one charge, all of it: said once, so a dispute lost on
+    // that charge later can be taken back from this transfer. Never throws.
+    if (row.transactionId !== null && net > 0) {
+      await this.recoveries?.recordPaid(transactionId, [
+        { chargeTransactionId: row.transactionId, paidMinor: net },
+      ]);
+    }
     return true;
   }
 

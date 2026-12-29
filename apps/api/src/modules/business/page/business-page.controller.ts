@@ -31,6 +31,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -46,7 +47,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import type { PortfolioAlbumStatus } from '@jeiger/contracts';
+import type { PageAdvertising, PortfolioAlbumStatus } from '@jeiger/contracts';
 
 import { RequiresPermission } from '../../config/rbac/roles.guard.js';
 import { Requires } from '../../entitlement/can/requires.decorator.js';
@@ -55,6 +56,7 @@ import { CurrentUser } from '../../identity/current-user.decorator.js';
 import type { Principal } from '../../identity/identity.types.js';
 import { WithBusinessCategoryContext } from '../category-context.guard.js';
 import { PortfolioService } from '../portfolio/portfolio.service.js';
+import { BUSINESS_BRANDING, type BusinessBrandingPort } from './business-branding.port.js';
 import { BusinessPostService } from '../posts/business-post.service.js';
 import {
   AlbumWriteDto,
@@ -96,6 +98,7 @@ export class BusinessPageController {
     private readonly branding: PageBrandingService,
     private readonly posts: BusinessPostService,
     private readonly portfolio: PortfolioService,
+    @Inject(BUSINESS_BRANDING) private readonly pageRights: BusinessBrandingPort,
   ) {}
 
   /* ------------------------------------------------------ the upgrades */
@@ -136,6 +139,31 @@ export class BusinessPageController {
     @CurrentUser() principal: Principal,
   ): Promise<void> {
     await this.branding.clear(businessId, principal.id);
+  }
+
+  /**
+   * TASK-326 · whether this listing's own page is kept clear of other
+   * businesses' advertising. **The ad server's own question**
+   * (`BUSINESS_BRANDING.keepsCompetitorsOut`, which is what
+   * `AdServer.unitsFor` asks before it serves `business_page`), so the line the
+   * dashboard draws and what the page serves cannot disagree. Not
+   * `GET /me/can?businessId=`: no route gates `page.no_competitor_ads`, so that
+   * read would answer for the caller's own account and miss an add-on bought
+   * for this one listing. A read, so it carries no `@Requires()`; a failed
+   * lookup is an error here, and the dashboard then says nothing.
+   *
+   * Under `page/`, for the reason `page/posts` is.
+   */
+  @Get('page/advertising')
+  @RequiresPermission(EDIT, SCOPE)
+  @ApiOperation({
+    summary: 'Whether this listing’s page is kept clear of other businesses’ advertising.',
+  })
+  @ApiOkResponse({ description: 'The answer the ad server gives for this listing’s page.' })
+  async pageAdvertising(
+    @Param('businessId', ParseUUIDPipe) businessId: string,
+  ): Promise<PageAdvertising> {
+    return { competitorAdsRemoved: await this.pageRights.keepsCompetitorsOut(businessId) };
   }
 
   /* ----------------------------------------------------------- posts */

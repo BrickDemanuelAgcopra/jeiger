@@ -14,6 +14,17 @@
  * charged must be cancelled or refunded on the finance desk. The row says where
  * each subscription came from so that is never a surprise.
  *
+ * ## The account is found, not pasted
+ *
+ * The grant form's account box starts with whatever the lookup above it found
+ * (`?q=`, the Users console's own `UserSearch` over the same
+ * `GET /admin/users` read — an id, an address or a number, matched exactly).
+ * It is a GET form, so it works without script and the found account is a
+ * link. **Not by name:** no read lists accounts by name, the address and the
+ * number are reachable only through an exact-match blind index, and who may
+ * browse people is PRD §12 q722's to answer. The lookup needs
+ * `permission.user.read`; without it the box still takes a pasted id.
+ *
  * §40 gives this page no node: it is a child of Plans, linked from each row.
  */
 
@@ -24,9 +35,10 @@ import { notFound } from 'next/navigation';
 import { Badge } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
-import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { EmptyNotice, PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { Pager, one } from '@/components/pager';
 import { EndSubscriptionForm, GrantPlanForm } from '@/components/subscriptions/subscriber-forms';
+import { UserSearch } from '@/components/users/user-search';
 import { DataTable, Dash, pageSummary } from '@/components/table';
 import { can } from '@/lib/operator';
 import { offsetOf } from '@/lib/page-queues';
@@ -37,6 +49,7 @@ import {
   planSubscribers,
   planWithMatrix,
 } from '@/lib/server/subscriptions';
+import { findUser } from '@/lib/server/users';
 
 export const metadata: Metadata = { title: 'Plan subscribers' };
 
@@ -61,6 +74,8 @@ export default async function PlanSubscribersPage({
   if (!UUID.test(planId)) notFound();
   const offset = offsetOf(one(query['offset']));
   const outcome = subscriberOutcomeOf(one(query['done']));
+  const typed = one(query['q'])?.trim();
+  const term = typed === undefined || typed.length === 0 ? undefined : typed;
 
   const [session, plan, subscribers] = await Promise.all([
     currentSession(),
@@ -70,6 +85,8 @@ export default async function PlanSubscribersPage({
   if (!plan.ok && plan.reason === 'not_found') notFound();
   const canEdit = session !== undefined && can(session, 'permission.plan.edit');
   const csrf = <CsrfField />;
+  // Asked only of an operator who could grant, and only when something was typed.
+  const found = canEdit && term !== undefined ? await findUser(term) : undefined;
   const name = plan.ok ? plan.data.plan.name : 'this plan';
   const perListing = plan.ok && plan.data.plan.audience === 'business';
   const path = planSubscribersPath(planId);
@@ -180,7 +197,40 @@ export default async function PlanSubscribersPage({
           title="Grant this plan"
           description="A comp, a partner arrangement or a manual fix. Nothing is charged. It is recorded in the audit log under your name."
         >
-          <GrantPlanForm csrfField={csrf} planId={planId} perListing={perListing} />
+          <UserSearch term={term} />
+          {found === undefined ? null : found.ok ? (
+            <p className="mt-3 text-sm" data-testid="grant-account-found">
+              <Link
+                className="font-mono text-xs text-link underline underline-offset-2"
+                href={`/users/${found.data.id}` as Route}
+              >
+                {found.data.id}
+              </Link>{' '}
+              · {found.data.displayName ?? 'no display name'} · {found.data.userType} ·{' '}
+              {found.data.status}. Its id is in the form below.
+            </p>
+          ) : found.reason === 'not_found' ? (
+            <div className="mt-3">
+              <EmptyNotice>
+                No account matches that. An address or number has to match exactly; there is no
+                search by name.
+              </EmptyNotice>
+            </div>
+          ) : (
+            <div className="mt-3">
+              <ReadNotice reason={found.reason} />
+            </div>
+          )}
+          <div className="mt-4">
+            {/* Keyed by the found account, so a new lookup starts the box again. */}
+            <GrantPlanForm
+              key={found?.ok === true ? found.data.id : 'none'}
+              csrfField={csrf}
+              planId={planId}
+              perListing={perListing}
+              accountId={found?.ok === true ? found.data.id : undefined}
+            />
+          </div>
         </Panel>
       ) : (
         <output className="block text-sm text-foreground-muted">

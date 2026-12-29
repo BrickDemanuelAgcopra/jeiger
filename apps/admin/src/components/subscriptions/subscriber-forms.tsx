@@ -22,11 +22,14 @@ export function GrantPlanForm({
   csrfField,
   planId,
   perListing,
+  accountId,
 }: {
   readonly csrfField: React.ReactNode;
   readonly planId: string;
   /** A business plan: the grant may be for one listing. */
   readonly perListing: boolean;
+  /** The account the lookup above the form found, to start the id box with. */
+  readonly accountId?: string | undefined;
 }): React.JSX.Element {
   const [state, dispatch, pending] = useActionState(grantPlanAction, IDLE);
   const [, startTransition] = useTransition();
@@ -51,7 +54,8 @@ export function GrantPlanForm({
         name="userId"
         label="Account id"
         mono
-        hint="The account that holds the plan. Its id is on the user’s page."
+        defaultValue={accountId ?? ''}
+        hint="The account that holds the plan. Find it above, or paste the id from the user’s page."
         error={fieldError(state, 'userId')}
       />
       {perListing ? (

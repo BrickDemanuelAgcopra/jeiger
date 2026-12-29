@@ -33,7 +33,7 @@
  * campaign — so a retry can never pay twice.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { FundraisingPayoutBlock } from '@jeiger/contracts';
 
 import {
@@ -41,6 +41,10 @@ import {
   type PayoutAccountsPort,
 } from '../../commerce/connect/payout-accounts.port.js';
 import { LEDGER, type LedgerPort } from '../../commerce/ledger/ledger.port.js';
+import {
+  PAYEE_RECOVERIES,
+  type PayeeRecoveriesPort,
+} from '../../commerce/recoveries/payee-recoveries.port.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../../commerce/stripe/stripe.gateway.js';
 import { EVENT_RSVPS, type EventRsvpsPort } from '../../event/rsvps/event-rsvps.port.js';
 import type { FundraisingCampaignRow } from './fundraising.entity.js';
@@ -59,6 +63,8 @@ export class FundraisingPayoutService {
     @Inject(LEDGER) private readonly ledger: LedgerPort,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     private readonly notifier: FundraisingNotifier,
+    // TASK-340. Optional and last, so a hand-built service holds nothing back and needs no stub.
+    @Optional() @Inject(PAYEE_RECOVERIES) private readonly recoveries?: PayeeRecoveriesPort,
   ) {}
 
   /** The delayed job. A job for an instant the row no longer says does nothing. */
@@ -137,15 +143,27 @@ export class FundraisingPayoutService {
     }
 
     try {
-      const transfer = await this.stripe.createTransfer({
-        destination: account.stripeAccountId,
+      // TASK-340 · what this organizer still owes for an earlier lost charge is held back
+      // from what they are sent now. Decided once per payout, so a retry sends the same.
+      const held = Math.min(
         amount,
-        currency: campaign.currency,
-        transferGroup: `event-donations:${campaign.eventId}`,
-        idempotencyKey: `fundraising-payout:${campaignId}`,
-        metadata: { jeiger_campaign_id: campaignId, jeiger_transaction_id: transactionId },
-      });
-      await this.ledger.advance(transactionId, 'succeeded', transfer.id);
+        (await this.recoveries?.deductFor(organizerId, campaign.currency, amount, transactionId)) ??
+          0,
+      );
+      if (held > 0 && held >= amount) {
+        // The debt took all of it: nothing to transfer.
+        await this.ledger.advance(transactionId, 'succeeded');
+      } else {
+        const transfer = await this.stripe.createTransfer({
+          destination: account.stripeAccountId,
+          amount: amount - held,
+          currency: campaign.currency,
+          transferGroup: `event-donations:${campaign.eventId}`,
+          idempotencyKey: `fundraising-payout:${campaignId}`,
+          metadata: { jeiger_campaign_id: campaignId, jeiger_transaction_id: transactionId },
+        });
+        await this.ledger.advance(transactionId, 'succeeded', transfer.id);
+      }
     } catch (error) {
       this.logger.error(
         `fundraising payout for campaign ${campaignId} failed: ${messageOf(error)}`,
@@ -161,8 +179,29 @@ export class FundraisingPayoutService {
         payoutFailureReason: null,
       }),
     );
+    await this.sayPaid(transactionId, campaignId);
     await this.notifier.payoutSent(campaign, organizerId, amount);
     return true;
+  }
+
+  /**
+   * TASK-340 · which donations this payout paid: the gift of every `paid` one,
+   * which is what the claim summed. After the claim a donation only leaves
+   * `paid` (a dispute), so lines that add up to what was sent are the claim's
+   * own; if one has left already they do not, and the payout stays untraced.
+   * Said once; never throws.
+   */
+  private async sayPaid(payoutTransactionId: string, campaignId: string): Promise<void> {
+    if (this.recoveries === undefined) return;
+    try {
+      const lines = await this.store.paidLinesFor(campaignId);
+      await this.recoveries.recordPaid(payoutTransactionId, lines);
+    } catch (error) {
+      this.logger.warn(
+        `fundraising payout for campaign ${campaignId}: its donations could not be listed; ` +
+          `it is not traced: ${messageOf(error)}`,
+      );
+    }
   }
 
   /**

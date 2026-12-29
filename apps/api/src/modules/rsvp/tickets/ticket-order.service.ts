@@ -57,6 +57,10 @@ import {
   type TicketBillingPort,
 } from '../../commerce/tickets/ticket-billing.port.js';
 import { EVENT_RSVPS, type EventRsvpsPort } from '../../event/rsvps/event-rsvps.port.js';
+import {
+  PAYEE_RECOVERIES,
+  type PayeeRecoveriesPort,
+} from '../../commerce/recoveries/payee-recoveries.port.js';
 import { RsvpNotifier } from '../notifications/rsvp-notifier.service.js';
 import { RsvpRejectedError } from '../rsvp-errors.js';
 import { RsvpEvents, type TicketOrderChange } from '../rsvp.events.js';
@@ -98,6 +102,8 @@ export class TicketOrderService implements OnModuleInit {
     // TASK-258c: a paid Meetup's buyer lands on its guest list. Optional so a
     // hand-built order service (the unit suites) keeps the `rsvps` path.
     @Optional() private readonly meetupGuests?: MeetupGuestService,
+    // TASK-340. Optional and last, so a hand-built service recovers nothing and needs no stub.
+    @Optional() @Inject(PAYEE_RECOVERIES) private readonly recoveries?: PayeeRecoveriesPort,
   ) {}
 
   onModuleInit(): void {
@@ -322,6 +328,15 @@ export class TicketOrderService implements OnModuleInit {
       }
       throw error;
     }
+
+    /*
+     * TASK-340 · a refund after the organizer was paid. An order's refund is
+     * always everything left of its face value, so the organizer is owed nothing
+     * for it any more: what the event's payout sent them for this order is taken
+     * back (the transfer reversed, or held back from their later payouts). Opens
+     * nothing when the event has not been paid out; never throws.
+     */
+    await this.recoveries?.chargeReturned(order.transactionId);
 
     const settled = await this.store.transaction(async (manager) => {
       await this.rsvps.lockEvent(order.eventId, manager);

@@ -111,6 +111,7 @@ import { RESERVATION_FEE_BILLING } from './reservation-fees/reservation-fee-bill
 import { AdminRecoveriesController } from './recoveries/admin-recoveries.controller.js';
 import { BusinessEarningsController } from './recoveries/business-earnings.controller.js';
 import { PayeeRecoveryService } from './recoveries/payee-recovery.service.js';
+import { PAYEE_RECOVERIES } from './recoveries/payee-recoveries.port.js';
 import { VoucherBillingService } from './vouchers/voucher-billing.service.js';
 import { VoucherDataRightsContributor } from './vouchers/voucher-data-rights.contributor.js';
 import { VoucherOfferService } from './vouchers/voucher-offer.service.js';
@@ -423,6 +424,8 @@ export class CommerceModule {
         // TASK-338 · `PAY-4`: merchant vouchers — the offers and their review.
         // TASK-340 · `MON-6`: money owed back by a payee after a lost charge.
         PayeeRecoveryService,
+        // … and what the sellers outside this module hold back, and say they paid, through.
+        { provide: PAYEE_RECOVERIES, useExisting: PayeeRecoveryService },
         VoucherOfferStore,
         VoucherOfferService,
         VoucherStore,
@@ -566,6 +569,8 @@ export class CommerceModule {
         TOURNAMENT_ENTRY_BILLING,
         // q1033: what `modules/rsvp` refunds a ticket order through.
         TICKET_BILLING,
+        // TASK-340: what a seller's payout holds back for a debt, and says it paid, through.
+        PAYEE_RECOVERIES,
         // P106c: what `monetization/affiliates` reads a gift's purchase through.
         GIFT_FACTS,
         // TASK-107b: what `monetization/brands` reads an operator's revenue through.

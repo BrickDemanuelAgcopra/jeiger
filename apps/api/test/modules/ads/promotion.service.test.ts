@@ -212,6 +212,32 @@ describe('PromotionService.purchase', () => {
     expect(h.store.insertCampaign).not.toHaveBeenCalled();
   });
 
+  it('refuses a promotion for what is filed under a category that may not advertise (TASK-319)', async () => {
+    const RESTRICTED = '77777777-7777-4777-8777-777777777777';
+    const lineage = vi.fn(async () => ['88888888-8888-4888-8888-888888888888', RESTRICTED]);
+    const listingOf = vi.fn(async () => BUSINESS);
+    h = harness({ 'ads.restricted_category_ids': [RESTRICTED] });
+    Object.assign(h.subjects, { categoryLineageOf: lineage, listingOf });
+    const refused = await refusal(buy());
+    expect(refused.reason).toBe('restricted_category');
+    expect(listingOf).toHaveBeenCalledWith(REQUEST.subject);
+    expect(lineage).toHaveBeenCalledWith(BUSINESS);
+    // Refused before a row is written or a card is asked.
+    expect(h.store.insertCampaign).not.toHaveBeenCalled();
+    expect(h.billing.checkout).not.toHaveBeenCalled();
+
+    // Filed elsewhere, it is sold.
+    lineage.mockResolvedValue(['88888888-8888-4888-8888-888888888888']);
+    expect((await buy()).campaignId).toBe(CAMPAIGN);
+
+    // The shipped list is empty, and then the listing's categories are not even read.
+    h = harness();
+    const unread = vi.fn(async () => [RESTRICTED]);
+    Object.assign(h.subjects, { categoryLineageOf: unread });
+    await buy();
+    expect(unread).not.toHaveBeenCalled();
+  });
+
   it('closes the campaign and rethrows when checkout cannot start', async () => {
     h.billing.checkout.mockRejectedValueOnce(new Error('stripe down'));
     await expect(buy()).rejects.toThrow('stripe down');

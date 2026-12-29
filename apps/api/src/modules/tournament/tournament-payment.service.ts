@@ -61,7 +61,7 @@
  * while the charge still stands (a disputed charge waits).
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   ADMISSION_TRANSITIONS,
   TOURNAMENT_PAYMENT_TRANSITIONS,
@@ -78,6 +78,10 @@ import {
   type PayoutAccountsPort,
 } from '../commerce/connect/payout-accounts.port.js';
 import { LEDGER, type LedgerPort } from '../commerce/ledger/ledger.port.js';
+import {
+  PAYEE_RECOVERIES,
+  type PayeeRecoveriesPort,
+} from '../commerce/recoveries/payee-recoveries.port.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../commerce/stripe/stripe.gateway.js';
 import {
   TOURNAMENT_ENTRY_BILLING,
@@ -153,6 +157,8 @@ export class TournamentPaymentService {
     @Inject(LEDGER) private readonly ledger: LedgerPort,
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     private readonly notifier: TournamentNotifier,
+    // TASK-340. Optional and last, so a hand-built service holds nothing back and needs no stub.
+    @Optional() @Inject(PAYEE_RECOVERIES) private readonly recoveries?: PayeeRecoveriesPort,
   ) {}
 
   /* ------------------------------------------------------------- opening */
@@ -779,23 +785,39 @@ export class TournamentPaymentService {
         const cited = payoutId;
         await this.store.transaction(async (db) => this.store.citePayout(db, share.id, cited));
       }
-      const transfer = await this.stripe.createTransfer({
-        destination: account.stripeAccountId,
-        amount: net,
-        currency: share.currency as CurrencyCode,
-        transferGroup: `tournament:${tournament.id}`,
-        idempotencyKey: `tournament-entry-payout:${share.id}`,
-        metadata: {
-          jeiger_tournament_entry_payment_id: share.id,
-          jeiger_transaction_id: payoutId,
-        },
-      });
-      await this.ledger.advance(payoutId, 'succeeded', transfer.id);
+      // TASK-340 · what this organizer still owes for an earlier lost charge is held back
+      // from what they are sent now. Decided once per payout, so a retry sends the same.
+      const held = Math.min(
+        net,
+        (await this.recoveries?.deductFor(organizerId, share.currency, net, payoutId)) ?? 0,
+      );
+      if (held > 0 && held >= net) {
+        // The debt took all of it: nothing to transfer.
+        await this.ledger.advance(payoutId, 'succeeded');
+      } else {
+        const transfer = await this.stripe.createTransfer({
+          destination: account.stripeAccountId,
+          amount: net - held,
+          currency: share.currency as CurrencyCode,
+          transferGroup: `tournament:${tournament.id}`,
+          idempotencyKey: `tournament-entry-payout:${share.id}`,
+          metadata: {
+            jeiger_tournament_entry_payment_id: share.id,
+            jeiger_transaction_id: payoutId,
+          },
+        });
+        await this.ledger.advance(payoutId, 'succeeded', transfer.id);
+      }
     } catch (error) {
       this.logger.error(`tournament payout for share ${share.id} failed: ${messageOf(error)}`);
       return false;
     }
     await this.store.transaction(async (db) => this.store.markPaidOut(db, share.id, now));
+    // TASK-340 · this payout paid one charge, all of it: said once, so a dispute lost on
+    // that charge later can be taken back from this transfer. Never throws.
+    await this.recoveries?.recordPaid(payoutId, [
+      { chargeTransactionId: share.transactionId, paidMinor: net },
+    ]);
     return true;
   }
 

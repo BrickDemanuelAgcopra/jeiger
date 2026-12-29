@@ -557,6 +557,51 @@ export class FakeBusinessStore {
     );
   }
 
+  /* TASK-327 · a badge withheld while its paid right is gone, as the SQL answers it. */
+  readonly licenceSuspensions = new Map<string, Date>();
+
+  private pageOf(rows: BusinessRow[], afterId: string | null, limit: number): BusinessRow[] {
+    return rows
+      .filter((row) => afterId === null || row.id > afterId)
+      .toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .slice(0, limit);
+  }
+
+  async licenceBadgeHolders(afterId: string | null, limit: number): Promise<BusinessRow[]> {
+    return this.pageOf(
+      [...this.businesses.values()].filter((row) => row.licenseVerifiedAt !== null),
+      afterId,
+      limit,
+    );
+  }
+
+  async licenceBadgesSuspended(afterId: string | null, limit: number): Promise<BusinessRow[]> {
+    return this.pageOf(
+      [...this.businesses.values()].filter((row) => this.licenceSuspensions.has(row.id)),
+      afterId,
+      limit,
+    );
+  }
+
+  async suspendLicenceBadge(businessId: string, _now: Date): Promise<boolean> {
+    const listing = this.businesses.get(businessId);
+    if (listing === undefined || listing.licenseVerifiedAt === null) return false;
+    this.licenceSuspensions.set(businessId, listing.licenseVerifiedAt);
+    this.businesses.set(businessId, { ...listing, licenseVerifiedAt: null });
+    return true;
+  }
+
+  async restoreLicenceBadge(businessId: string, now: Date): Promise<boolean> {
+    const held = this.licenceSuspensions.get(businessId);
+    if (held === undefined) return false;
+    this.licenceSuspensions.delete(businessId);
+    const listing = this.businesses.get(businessId);
+    if (listing === undefined || listing.licenseVerifiedAt !== null) return false;
+    if (this.liveOfKind(businessId, 'license', now).length === 0) return false;
+    this.businesses.set(businessId, { ...listing, licenseVerifiedAt: held });
+    return true;
+  }
+
   async expireVerificationRows(now: Date) {
     const due = [...this.verifications.values()].filter(
       (row) =>

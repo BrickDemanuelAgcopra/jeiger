@@ -7,6 +7,10 @@
  * private apology must not become public by an unread control. An audience the
  * platform has switched off, or a review answered often enough, is the API's
  * sentence, and the words typed are kept.
+ *
+ * A reply may start as an AI draft (TASK-333 · `INB-2`, `AI-1`): asked for by
+ * a press, put in the box below anything already typed, and never posted by
+ * anything but Post reply.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -24,11 +28,14 @@ import { Badge, Button, GlassSurface, Icon, Input, Radio, useTheme } from '@jeig
 
 import { BusinessFrame } from '@/components/business/BusinessFrame';
 import { Line, Notice } from '@/components/business/parts';
+import { ReplyDraft } from '@/components/business/ReplyDraft';
 import { EmptyState, ErrorState, Loading, Screen, ScreenHeader } from '@/components/Screen';
 import { replyToReview } from '@/lib/api/business-counter';
+import { draftReviewReply } from '@/lib/api/business-drafts';
 import { reviewSummary, reviews } from '@/lib/api/content';
 import { refusalOf } from '@/lib/api/refusal';
 import { counted } from '@/lib/business/booking-copy';
+import { REVIEW_DRAFT_WORDS } from '@/lib/business/draft-copy';
 import { useRead } from '@/lib/business/use-read';
 
 const PAGE = 25;
@@ -247,6 +254,19 @@ function ReviewCard({
                 setProblem(null);
               }}
               testID={`${id}-audience`}
+            />
+            {/* TASK-333: a draft fills the box; who sees it, and posting it, stay with the person. */}
+            <ReplyDraft
+              ask={() => draftReviewReply(review.id)}
+              current={body}
+              onDraft={(text) => {
+                setBody(text);
+                setProblem(null);
+              }}
+              words={REVIEW_DRAFT_WORDS}
+              limit={REPLY_TEXT_CEILING}
+              disabled={busy}
+              testID={`${id}-draft`}
             />
             <Input
               label="Your reply"

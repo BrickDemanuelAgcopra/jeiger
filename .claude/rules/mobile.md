@@ -297,4 +297,6 @@ Loaded only when Claude works with files matching the paths above.
   kept in a ref for the screen's life (`useClickOut`).
   A **second code at one counter** (a voucher beside a gift) is a panel of its own with its own words
   and test ids (`VoucherCounter`), and a balance on the screen is dropped whenever it may be stale: a
-  new code, or a lost answer.
+  new code, or a lost answer. A **button that fills a box somebody types in** (`ReplyDraft`, TASK-333)
+  asks on a press only, never replaces typed words (contracts' `replyBoxWithDraft`: below them, or over
+  its own untouched last answer), and reads the box as it is when the answer lands.

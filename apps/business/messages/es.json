@@ -2821,6 +2821,7 @@
     "clearHint": "Quita el logotipo, el botón y el pase de tu página. Las fotos siguen en tu galería.",
     "notIncluded": "Tu plan no incluye la marca en este momento, así que nada de esto se muestra en tu página. Lo que guardes aquí se conserva y volverá a aparecer si recuperas la marca.",
     "photosEmpty": "Este negocio todavía no tiene fotos, así que no hay logotipo que elegir.",
+    "competitorAdsRemoved": "Tu página pública no muestra publicidad de otros negocios. Se mantiene mientras tu plan o el complemento de este negocio lo incluya.",
     "ctaOptions": {
       "call": "Llamar",
       "directions": "Cómo llegar",

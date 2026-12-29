@@ -28,6 +28,30 @@ export type ReplyDraft = z.infer<typeof ReplyDraftSchema>;
 
 export const NO_REPLY_DRAFT: ReplyDraft = { draft: null, aiAvailable: false };
 
+/**
+ * The words a `…/reply-draft` answer holds for the reply box, or `null`: no
+ * draft came back, or the answer is not the wire shape. Both clients read the
+ * route with this, so neither offers a draft the other would call none.
+ */
+export function replyDraftTextOf(answer: unknown): string | null {
+  const parsed = ReplyDraftSchema.loose().safeParse(answer);
+  return parsed.success ? parsed.data.draft : null;
+}
+
+/**
+ * The reply box once a draft arrives. An empty box takes the draft, and so does
+ * a box still holding the last draft untouched (asking again is asking for
+ * another). Words a person typed are never replaced: the draft goes below them.
+ */
+export function replyBoxWithDraft(
+  current: string,
+  draft: string,
+  previousDraft: string | null = null,
+): string {
+  if (current.trim().length === 0 || current === previousDraft) return draft;
+  return `${current.trimEnd()}\n\n${draft}`;
+}
+
 const QUOTES: readonly (readonly [string, string])[] = [
   ['"', '"'],
   ['\u201C', '\u201D'],

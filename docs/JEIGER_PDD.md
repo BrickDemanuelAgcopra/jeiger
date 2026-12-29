@@ -1688,7 +1688,11 @@ Each task below extends this section with what it built; the rules here are the 
   for a rejected creative) and beside the campaign on the console's detail. `ads.restricted_category_ids` lists
   the categories whose listings may not advertise: `CampaignService.submit` refuses (`restricted_category`,
   403) a campaign whose subject is filed under one or under anything below it, before pricing or billing is
-  asked. The list ships empty, and then the listing's categories are not read at all.
+  asked. The list ships empty, and then the listing's categories are not read at all. **A promotion bought
+  by a business meets the same rule** (`PromotionService.purchase`, through the one function both call,
+  `campaigns/ad-policy.ts`): refused with the same reason after ownership is checked and before the campaign row
+  is written or a card is asked, so nothing is charged. An organizer's own Event Boost is not asked: it has no
+  listing of its own, and whether a venue's category should refuse a person's boost is undecided.
 - **Super Admin for advertising (`ADS-4`; built by TASK-320).** Advertising ▸ Advertisers ▸ one advertiser
   (`/advertising/advertisers/<businessId>`, no §40 node of its own) reads the credit ledger and that business's
   invoices on `permission.ad.read`, and grants or takes back a credit on `permission.ad.manage`; "take back" is
@@ -1754,6 +1758,10 @@ Each task below extends this section with what it built; the rules here are the 
   (`DELETE /admin/subscriptions/:id`). Both are audited and announce `subscription.changed` with the listing,
   so the account's and the listing's entitlement entries are dropped. Ending a purchased subscription stops
   what it entitles only; its billing stays the provider's, and the page says so.
+  **The grant's account is found on the page**: the Users console's lookup (`UserSearch`, a GET form on `?q=`
+  over `GET /admin/users`, `permission.user.read`) sits above the grant form and starts its account box with the
+  id it found — by id, address or number, matched exactly. There is no search by name: the address and number
+  are behind a blind index, no read lists accounts by name, and who may browse people is PRD §12 q722.
 - **Branded profile, completed (`PAGE-2`; built by TASK-325).** *Highlights* are edited in the dashboard:
   `GET /businesses/:id/highlights/options` answers `business.highlight_keys` where the listing is beside what
   the listing holds (ungated; the write keeps `@Requires('highlights')`), and a key since removed from the
@@ -1773,6 +1781,11 @@ Each task below extends this section with what it built; the rules here are the 
   ends the page is sold again within the entitlement cache's lifetime. A page asking about its own listing
   names it (`EntitlementContext.listingId`), so add-ons bought for that listing (TASK-324) count on its own
   page whatever the plan-holder switch says; before this the public page read only the owner's account plans.
+  **The dashboard says so** on Listing ▸ Page upgrades, one line drawn only while the right is held, from a read
+  of its own (`GET /businesses/:id/page/advertising` → `{ competitorAdsRemoved }`, `permission.business.edit`)
+  that asks the same port the ad server asks. It is not `GET /me/can?businessId=` — no route gates the key, so
+  that read would answer for the caller's own account and miss a listing's add-on — and not a field of the
+  listing projection, which the installed phone app parses strictly. A failed read draws nothing.
 - **Verified licence (`PAGE-2`, `VER-2`; built by TASK-327).** A licence is fields: trade, issuing authority
   and region in `verification_licences` (keyed by the verification, written once with the request), with the
   number in the request's `reference` and the expiry in `expires_at`. The API keeps them optional (a reviewer
@@ -1787,7 +1800,17 @@ Each task below extends this section with what it built; the rules here are the 
   (`business.license_expired`), and warns `verification.license_expiry_notice_days` ahead
   (`business.license_expiring`) — each once, keyed by the verification, and not for a licence a later approval
   already covers. `GET /businesses/:id/licence` (public) answers what stands behind the badge, and the review
-  queue reads the fields beside the number.
+  queue reads the fields beside the number. **A badge whose paid right ended is withheld, not revoked.** The
+  same daily pass (`LicenceSweepService.reconcilePaidRight`, after the expiries) asks, for every listing holding
+  the badge, the two questions a request is asked — the switch where the listing is, then `licenses` on its plan
+  and add-ons — and where the switch is on and the right is gone it clears `license_verified_at` and remembers
+  the instant in `licence_badge_suspensions` (one row per listing; migration `1789020400000`). The verification
+  stays `approved`. When the right is back, or the switch is off again, the pass returns the badge with its
+  original instant if an approved, unexpired licence still stands, and deletes the row either way. An answer
+  that cannot be read neither takes nor returns a badge. It is a pass and not a listener because a right ends in
+  ways that announce nothing here (a period running out, a revoke, a cell unticked, the switch turned on).
+  Nobody is told yet: no template exists for it. **Turning the switch on therefore takes away, at the next daily
+  run, every badge whose listing holds no `licenses` right, including badges earned while the badge was free.**
 - **Reservation fees (`RST-8`; built by TASK-330, answering q537).** A reservation has recorded what its
   policy says is owed since TASK-081a; now a person holding `permission.reservation.manage` decides it once at
   `POST /businesses/:id/reservations/:reservationId/fee`: charge it in full, in part, or waive it, with a
@@ -1847,7 +1870,9 @@ Each task below extends this section with what it built; the rules here are the 
   `review.reply_draft_prompt_key`. A thread's model input is who spoke (`customer`, `business`, `system`)
   and the words of its latest messages; a review's is the rating and the words. Any refusal by the engine
   (the kill switch, no such prompt, a quota, a timeout) is "no draft". No prompt is seeded, so no draft is
-  offered until an administrator writes one.
+  offered until an administrator writes one. The phone's review replies and business thread screens call
+  the same two routes on a press and fill their reply box; both clients read the answer with
+  `replyDraftTextOf`, and the phone puts a draft below words already typed (`replyBoxWithDraft`).
 - **Receptionist call minutes as a plan quota (`AIP-1`, `PLAN-2`; built by TASK-334).** A new quota key,
   `receptionist.minutes`, sold to the business audience. On an inbound call the receptionist asks
   `can()` as the owner without spending: at the limit the call is not answered (recorded `refused`) until
@@ -2008,9 +2033,31 @@ Each task below extends this section with what it built; the rules here are the 
   payout by `gift_id`, a voucher's by `metadata.voucher_id`; gift and voucher payouts call `deductFor`.
   `GET /admin/finance/recoveries` lists them, and `GET /businesses/:id/earnings`
   (`permission.billing.manage`) is the business's one statement: every `payout` row whose payee is the
-  listing, with the platform's share, what was sent, what was held back, and what is still owed. **Not covered:** sellers that pay several charges with one
-  transfer (settlements, tickets, dues, donations, venue bookings, tournaments), refunds after payout, and
-  the offset on payouts other than gifts and vouchers.
+  listing, with the platform's share, what was sent, what was held back, and what is still owed.
+- **The other sellers, and refunds after payout (`MON-6`; TASK-340, 2026-12-29; PRD §12 q484, q1523).**
+  The recovery reads no seller's tables. Each seller tells it, through the `PAYEE_RECOVERIES` port
+  (`commerce/recoveries/payee-recoveries.port.ts`, exported by the `@Global()` commerce module and injected
+  `@Optional()` and last), which charges a payout paid: `recordPaid(payout, lines)` once the transfer has
+  gone, one line per charge with the part of the payout that was for it. The lines are kept in
+  `payout_charge_lines` (`PRIMARY KEY (payout, charge)`; migration `1789020410000`) **only when they add up
+  to exactly what the payout sent** (`amount − fee` of its ledger row) and only the first time, so no
+  recovery rests on an apportionment somebody guessed; a payout with no lines is not recovered from.
+  `onChargeLost` finds a gift's and a voucher's payout as before and every other charge's by its lines, and
+  never asks for more than the line. Who says what: dues, a tournament entry and a court payment say one
+  line, the whole transfer (one transfer per charge); an event's ticket payout says each collected order's
+  face value after discounts and refunds; a campaign's payout says each `paid` donation's gift; a
+  settlement's payout says each share's amount less its refunds and its own commission — **only when no
+  venue commission came out of the payout**, and never for a cancellation's retained deposit. Those six
+  payouts also call `deductFor` before their transfer: what the payee owes is held back, a debt that takes
+  the whole payout sends no transfer and the payout is still `succeeded`. A ticket payout is decided once
+  per **event** (a retry records a new ledger row; the Stripe key is the event too), the others once per
+  ledger row. **A refund after payout** is `chargeReturned(charge)`: `RefundService` calls it when a settled
+  refund has returned the whole charge, and a ticket order's refund calls it always (an order's refund is
+  everything left of its face value). It opens the same recovery for the reason `refund`. Nothing here can
+  fail a payout or a refund: every call answers zero or false instead of throwing. **Not covered:** a
+  settlement payout a venue commission came out of, a retained deposit, payouts made before this release
+  (they have no lines), a part refund after payout, and a refund that Stripe reports `pending` and settles
+  later (no webhook advances it).
 - **The same on the phone (`SVC-2`, `PAGE-2`, `ADS-5`, `PAY-4`, `MON-6`; TASK-321b and the phone parts
   of TASK-328, TASK-336, TASK-338 and TASK-339).** No new API route and no new wire field: every screen
   reads what the web already reads. Each path is the site's own, so a shared link opens the same thing in

@@ -86,11 +86,18 @@ function build(
     variables: Record<string, unknown>;
     idempotencyKey: string;
   }[] = [];
-  const sweep = new LicenceSweepService(
+  const notifications = {
+    trigger: async (input: (typeof triggers)[number]) => void triggers.push(input),
+  };
+  const sweep = new LicenceSweepService(store as never, events, notifications as never, config);
+  // The sweep as the module builds it: with the page's upgrades, so it also
+  // asks whether the paid right behind a badge still stands.
+  const rightSweep = new LicenceSweepService(
     store as never,
     events,
-    { trigger: async (input: (typeof triggers)[number]) => void triggers.push(input) } as never,
+    notifications as never,
     config,
+    upgrades as never,
   );
   store.put(businessRow({ id: BUSINESS, ownerUserId: OWNER, status: 'published' } as never));
   const submit = (extra: object = {}) =>
@@ -106,7 +113,7 @@ function build(
       },
       STAFF,
     );
-  return { store, bus, service, sweep, upgrades, triggers, submit };
+  return { store, bus, service, sweep, rightSweep, upgrades, triggers, submit };
 }
 
 describe('a licence request', () => {
@@ -315,5 +322,99 @@ describe('the licence sweep', () => {
     await approvedUntil(h, new Date(NOW.getTime() + 30 * DAY));
     expect((await h.sweep.sweep(NOW)).warned).toBe(0);
     expect(h.triggers).toEqual([]);
+  });
+});
+
+describe('a badge whose paid right ended (TASK-327)', () => {
+  const NOW = new Date('2026-12-10T03:00:00Z');
+  const UPDATED = {
+    name: 'business.updated',
+    payload: { businessId: BUSINESS, change: 'verification' },
+  };
+
+  it('is withheld while the paywall is on and the right is gone, and returns with its date when the right does', async () => {
+    const h = build({ requiresPlan: true, included: true });
+    const row = await approvedUntil(h, new Date(NOW.getTime() + 300 * DAY));
+    const earned = h.store.businesses.get(BUSINESS)?.licenseVerifiedAt;
+    expect(earned).not.toBeNull();
+    h.bus.published.length = 0;
+
+    // Still held: nothing moves.
+    expect(await h.rightSweep.reconcilePaidRight(NOW)).toEqual({ withheld: 0, returned: 0 });
+    expect(h.bus.published).toEqual([]);
+
+    // The add-on is cancelled.
+    h.upgrades.includesLicences.mockResolvedValue(false);
+    expect(await h.rightSweep.reconcilePaidRight(NOW)).toEqual({ withheld: 1, returned: 0 });
+    expect(h.store.businesses.get(BUSINESS)?.licenseVerifiedAt).toBeNull();
+    // The licence itself was not decided again, and the page stops showing it.
+    expect(h.store.verifications.get(row.id)?.status).toBe('approved');
+    expect(await h.service.publicLicenceOf(BUSINESS, NOW)).toBeNull();
+    expect(h.bus.published).toContainEqual(UPDATED);
+    expect(h.triggers).toEqual([]);
+
+    // Run again: a withheld badge is no longer a holder.
+    h.bus.published.length = 0;
+    expect(await h.rightSweep.reconcilePaidRight(NOW)).toEqual({ withheld: 0, returned: 0 });
+    expect(h.bus.published).toEqual([]);
+
+    // The right is bought again: the badge is back, with the instant it was earned.
+    h.upgrades.includesLicences.mockResolvedValue(true);
+    expect(await h.rightSweep.reconcilePaidRight(NOW)).toEqual({ withheld: 0, returned: 1 });
+    expect(h.store.businesses.get(BUSINESS)?.licenseVerifiedAt).toEqual(earned);
+    expect(h.store.licenceSuspensions.size).toBe(0);
+    expect(h.bus.published).toContainEqual(UPDATED);
+  });
+
+  it('does nothing while the paywall is off, whatever the plan says', async () => {
+    const h = build({ requiresPlan: false, included: false });
+    await approvedUntil(h, new Date(NOW.getTime() + 300 * DAY));
+    h.bus.published.length = 0;
+
+    expect(await h.rightSweep.reconcilePaidRight(NOW)).toEqual({ withheld: 0, returned: 0 });
+    expect(h.store.businesses.get(BUSINESS)?.licenseVerifiedAt).not.toBeNull();
+    expect(h.upgrades.includesLicences).not.toHaveBeenCalled();
+    expect(h.bus.published).toEqual([]);
+    // And the whole daily sweep reports what it always did.
+    expect(await h.rightSweep.sweep(NOW)).toEqual({ expired: 0, badgesCleared: 0, warned: 0 });
+  });
+
+  it('neither takes nor returns a badge on an answer it cannot read', async () => {
+    const h = build({ requiresPlan: true, included: true });
+    await approvedUntil(h, new Date(NOW.getTime() + 300 * DAY));
+
+    h.upgrades.includesLicences.mockRejectedValue(new Error('entitlements are down'));
+    expect(await h.rightSweep.reconcilePaidRight(NOW)).toEqual({ withheld: 0, returned: 0 });
+    expect(h.store.businesses.get(BUSINESS)?.licenseVerifiedAt).not.toBeNull();
+
+    h.upgrades.includesLicences.mockResolvedValue(false);
+    await h.rightSweep.reconcilePaidRight(NOW);
+    h.upgrades.includesLicences.mockRejectedValue(new Error('entitlements are down'));
+    expect(await h.rightSweep.reconcilePaidRight(NOW)).toEqual({ withheld: 0, returned: 0 });
+    expect(h.store.businesses.get(BUSINESS)?.licenseVerifiedAt).toBeNull();
+    expect(h.store.licenceSuspensions.size).toBe(1);
+  });
+
+  it('does not return a badge whose licence expired while it was withheld', async () => {
+    const h = build({ requiresPlan: true, included: true });
+    await approvedUntil(h, new Date(NOW.getTime() + 5 * DAY));
+    h.upgrades.includesLicences.mockResolvedValue(false);
+    expect((await h.rightSweep.reconcilePaidRight(NOW)).withheld).toBe(1);
+
+    // Ten days on the licence has lapsed, and then the right comes back.
+    const later = new Date(NOW.getTime() + 10 * DAY);
+    h.upgrades.includesLicences.mockResolvedValue(true);
+    await h.rightSweep.sweep(later);
+    expect(h.store.businesses.get(BUSINESS)?.licenseVerifiedAt).toBeNull();
+    // Nothing is left withheld: the badge is earned again by a new approval.
+    expect(h.store.licenceSuspensions.size).toBe(0);
+  });
+
+  it('a sweep built without the page’s upgrades never touches a paid right', async () => {
+    const h = build({ requiresPlan: true, included: true });
+    await approvedUntil(h, new Date(NOW.getTime() + 300 * DAY));
+    h.upgrades.includesLicences.mockResolvedValue(false);
+    expect(await h.sweep.reconcilePaidRight(NOW)).toEqual({ withheld: 0, returned: 0 });
+    expect(h.store.businesses.get(BUSINESS)?.licenseVerifiedAt).not.toBeNull();
   });
 });

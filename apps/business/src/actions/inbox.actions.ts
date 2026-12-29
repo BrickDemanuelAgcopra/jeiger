@@ -30,7 +30,7 @@
  */
 
 import { revalidatePath } from 'next/cache';
-import { InboxAutomationRulesSchema, ReplyDraftSchema } from '@jeiger/contracts';
+import { InboxAutomationRulesSchema, replyDraftTextOf } from '@jeiger/contracts';
 
 import { failure, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
@@ -236,7 +236,7 @@ export async function draftReplyAction(
   if (!allowed.ok) return allowed;
 
   try {
-    const answer = ReplyDraftSchema.loose().safeParse(
+    const draft = replyDraftTextOf(
       await apiFetch<unknown>({
         method: 'POST',
         path: `/businesses/${encodeURIComponent(businessId)}/inbox/${encodeURIComponent(conversationId)}/reply-draft`,
@@ -244,12 +244,12 @@ export async function draftReplyAction(
         forward: await forwardedFromHeaders(),
       }),
     );
-    if (!answer.success || answer.data.draft === null) {
+    if (draft === null) {
       return failure('No draft is available right now. Write your reply as usual.', {
         code: 'conflict',
       });
     }
-    return success({ draft: answer.data.draft });
+    return success({ draft });
   } catch (error) {
     return apiFailure(error);
   }

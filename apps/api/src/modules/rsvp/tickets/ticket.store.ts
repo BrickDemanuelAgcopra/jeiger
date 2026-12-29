@@ -538,6 +538,30 @@ export class TicketStore {
     };
   }
 
+  /**
+   * TASK-340 · `proceedsFor`, order by order: the charge each collected order
+   * was paid with and what it is worth to the organizer. An order worth nothing,
+   * or with no charge, has no line.
+   */
+  async proceedsLinesFor(
+    eventId: string,
+  ): Promise<{ readonly chargeTransactionId: string; readonly paidMinor: number }[]> {
+    const rows = await this.manager().query<{ charge: string; paid: string }[]>(
+      `SELECT transaction_id AS charge,
+              (subtotal_minor - discount_minor - refunded_minor)::bigint AS paid
+         FROM event_ticket_orders
+        WHERE event_id = $1 AND status = ANY($2::text[])
+          AND transaction_id IS NOT NULL
+          AND subtotal_minor - discount_minor - refunded_minor > 0
+        ORDER BY id`,
+      [eventId, [...COLLECTED_TICKET_ORDER_STATUSES]],
+    );
+    return rows.map((row) => ({
+      chargeTransactionId: row.charge,
+      paidMinor: minorUnits(row.paid),
+    }));
+  }
+
   /* ---------------------------------------------------------------- AUTH-6 */
 
   /**

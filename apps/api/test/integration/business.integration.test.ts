@@ -39,6 +39,7 @@ import { AddEmailChangeTokens1789002100000 } from '../../src/migrations/17890021
 import { CreateBusinessTables1789001200000 } from '../../src/migrations/1789001200000-CreateBusinessTables.js';
 import { CreateBusinessPageUpgrades1789006300000 } from '../../src/migrations/1789006300000-CreateBusinessPageUpgrades.js';
 import { SubmissionHeldApproval1789016600000 } from '../../src/migrations/1789016600000-SubmissionHeldApproval.js';
+import { LicenceBadgeSuspensions1789020400000 } from '../../src/migrations/1789020400000-LicenceBadgeSuspensions.js';
 import { BusinessStore } from '../../src/modules/business/business.store.js';
 import { BusinessDataRightsContributor } from '../../src/modules/business/business-data-rights.contributor.js';
 
@@ -103,6 +104,8 @@ describe('the business module', () => {
       await new CreateBusinessPageUpgrades1789006300000().up(runner);
       // TASK-254 · `BusinessSubmissionRow` declares the held-approval columns.
       await new SubmissionHeldApproval1789016600000().up(runner);
+      // TASK-327 · where a badge withheld for its paid right is remembered.
+      await new LicenceBadgeSuspensions1789020400000().up(runner);
     } finally {
       await runner.release();
     }
@@ -335,6 +338,8 @@ describe('the business module', () => {
     it('reverts cleanly', async () => {
       const runner = dataSource.createQueryRunner();
       try {
+        // References `businesses`, so it goes down first and comes up last.
+        await new LicenceBadgeSuspensions1789020400000().down(runner);
         await new CreateBusinessTables1789001200000().down(runner);
         const rows: { table_name: string }[] = await dataSource.query(
           "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
@@ -351,6 +356,7 @@ describe('the business module', () => {
          */
         await new CreateBusinessPageUpgrades1789006300000().up(runner);
         await new SubmissionHeldApproval1789016600000().up(runner);
+        await new LicenceBadgeSuspensions1789020400000().up(runner);
       } finally {
         await runner.release();
       }
@@ -882,6 +888,52 @@ describe('the business module', () => {
       expect(expired.map((row) => row.id).toSorted()).toEqual([earlier.id, later.id].toSorted());
       expect(expired.every((row) => row.badgeCleared)).toBe(true);
       expect((await store.findById(id))?.licenseVerifiedAt).toBeNull();
+    });
+
+    it('withholds a badge and returns it with its date, but not once the licence has lapsed (TASK-327)', async () => {
+      const id = await seedBusiness();
+      const earned = new Date('2026-01-01T00:00:00Z');
+      const licence = await store.insertVerification({
+        subjectType: 'business',
+        subjectId: id,
+        kind: 'license',
+        status: 'approved',
+        decidedBy: USER,
+        decidedAt: earned,
+        expiresAt: new Date('2027-01-01T00:00:00Z'),
+      });
+      await store.update(id, { licenseVerifiedAt: earned });
+      const now = new Date('2026-07-01T00:00:00Z');
+
+      expect((await store.licenceBadgeHolders(null, 500)).map((row) => row.id)).toContain(id);
+      expect((await store.licenceBadgesSuspended(null, 500)).map((row) => row.id)).not.toContain(
+        id,
+      );
+
+      // Withheld once; the second ask finds no badge to withhold.
+      expect(await store.suspendLicenceBadge(id, now)).toBe(true);
+      expect(await store.suspendLicenceBadge(id, now)).toBe(false);
+      expect((await store.findById(id))?.licenseVerifiedAt).toBeNull();
+      expect((await store.findVerification(licence.id))?.status).toBe('approved');
+      expect((await store.licenceBadgeHolders(null, 500)).map((row) => row.id)).not.toContain(id);
+      expect((await store.licenceBadgesSuspended(null, 500)).map((row) => row.id)).toContain(id);
+
+      // Returned with the instant it was earned, and no longer remembered.
+      expect(await store.restoreLicenceBadge(id, now)).toBe(true);
+      expect((await store.findById(id))?.licenseVerifiedAt).toEqual(earned);
+      expect((await store.licenceBadgesSuspended(null, 500)).map((row) => row.id)).not.toContain(
+        id,
+      );
+      expect(await store.restoreLicenceBadge(id, now)).toBe(false);
+
+      // Withheld again, and the licence lapses meanwhile: nothing comes back.
+      expect(await store.suspendLicenceBadge(id, now)).toBe(true);
+      const afterExpiry = new Date('2027-02-01T00:00:00Z');
+      expect(await store.restoreLicenceBadge(id, afterExpiry)).toBe(false);
+      expect((await store.findById(id))?.licenseVerifiedAt).toBeNull();
+      expect((await store.licenceBadgesSuspended(null, 500)).map((row) => row.id)).not.toContain(
+        id,
+      );
     });
 
     it('leaves a business verification’s badge alone when a licence lapses', async () => {

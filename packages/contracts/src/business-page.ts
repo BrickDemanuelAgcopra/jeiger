@@ -965,6 +965,23 @@ export const HighlightOptionsSchema = z
   .strict();
 export type HighlightOptions = z.infer<typeof HighlightOptionsSchema>;
 
+/**
+ * `GET /businesses/:id/page/advertising` (TASK-326 · `PAGE-2`) — what the
+ * dashboard may tell a listing about advertising on its own public page. A
+ * read of its own: the listing projection is parsed strictly by the phone app
+ * already on devices, so the answer is never a field of that shape.
+ */
+export const PageAdvertisingSchema = z
+  .object({
+    /**
+     * Whether the listing holds `page.no_competitor_ads`, by the same question
+     * the ad server asks before it serves the `business_page` placement.
+     */
+    competitorAdsRemoved: z.boolean(),
+  })
+  .strict();
+export type PageAdvertising = z.infer<typeof PageAdvertisingSchema>;
+
 /** A highlight key as words: `family_owned` → "Family owned". The key is the vocabulary. */
 export function highlightLabel(key: string): string {
   // `replace`, not `replaceAll`: the phone's runtime reaches this too.

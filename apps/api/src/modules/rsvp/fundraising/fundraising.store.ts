@@ -364,6 +364,27 @@ export class FundraisingStore {
     };
   }
 
+  /**
+   * TASK-340 · `payoutFacts`' proceeds, donation by donation: the charge each
+   * `paid` gift came by and the gift itself (never the fee).
+   */
+  async paidLinesFor(
+    campaignId: string,
+  ): Promise<{ readonly chargeTransactionId: string; readonly paidMinor: number }[]> {
+    const rows = await this.dataSource.manager.query<{ charge: string; paid: string }[]>(
+      `SELECT transaction_id AS charge, amount_minor AS paid
+         FROM event_donations
+        WHERE campaign_id = $1 AND status = 'paid'
+          AND transaction_id IS NOT NULL AND amount_minor > 0
+        ORDER BY id`,
+      [campaignId],
+    );
+    return rows.map((row) => ({
+      chargeTransactionId: row.charge,
+      paidMinor: minorUnits(row.paid),
+    }));
+  }
+
   /* ---------------------------------------------------------------- pledges */
 
   async findPledge(id: string, manager?: EntityManager): Promise<PledgeRow | null> {

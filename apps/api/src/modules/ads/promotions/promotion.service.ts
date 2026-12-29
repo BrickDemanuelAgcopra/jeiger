@@ -8,7 +8,8 @@
  * 1. the package must be on sale and **priced where the business is** — its
  *    country's row, else the global row, else 404 `not_sold_here`;
  * 2. the subject must be the business's own and of the kind the package
- *    promotes (`PROMOTION_RULES`), the image its own;
+ *    promotes (`PROMOTION_RULES`), the image its own, and its listing not
+ *    filed under a category that may not advertise (TASK-319);
  * 3. the campaign is written `awaiting_payment` with the price **fixed at
  *    sale**, then the buyer's on-session checkout (`AD_BILLING`, ledger type
  *    `boost`) — the row first, so a payment can never arrive for nothing;
@@ -40,6 +41,7 @@ import { FlagsService } from '../../flags/flags.service.js';
 import { AdsAnnouncer } from '../ads.announcer.js';
 import { AdsRejectedError } from '../ads.errors.js';
 import { AdsStore } from '../ads.store.js';
+import { assertAllowedToAdvertise } from '../campaigns/ad-policy.js';
 import { AdSubjectsService, keyOf } from '../campaigns/ad-subjects.service.js';
 import type { AdCampaignRow } from '../entities/ads.entities.js';
 
@@ -97,6 +99,10 @@ export class PromotionService {
       request.subject,
       request.creative.imageMediaId ?? null,
     );
+    // TASK-319 · the rule an auction campaign meets at submission, met here
+    // before the row is written or a card is asked: nothing is charged for a
+    // promotion that may not run.
+    await assertAllowedToAdvertise(this.config, this.subjects, request.subject);
 
     // 3.
     const campaign = await this.store.transaction(async (manager) => {

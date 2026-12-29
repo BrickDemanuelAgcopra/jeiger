@@ -69,7 +69,7 @@ const albumRow = {
   updatedAt: T,
 };
 
-function controller(flag = true) {
+function controller(flag = true, clear = false) {
   const calls: { method: string; args: unknown[] }[] = [];
   const record =
     (method: string, answer: unknown = undefined) =>
@@ -106,11 +106,33 @@ function controller(flag = true) {
     set: record('set', { logoMediaId: null, cta: null, slideshowMediaIds: [] }),
     clear: record('clear'),
   };
+  const pageRights = {
+    logoOf: record('logoOf', null),
+    keepsCompetitorsOut: record('keepsCompetitorsOut', clear),
+  };
   return {
     calls,
-    controller: new BusinessPageController(branding as never, posts as never, portfolio as never),
+    controller: new BusinessPageController(
+      branding as never,
+      posts as never,
+      portfolio as never,
+      pageRights as never,
+    ),
   };
 }
+
+describe('BusinessPageController — advertising on the page (TASK-326)', () => {
+  it('answers the ad server’s own question about this listing', async () => {
+    const held = controller(true, true);
+    expect(await held.controller.pageAdvertising(BUSINESS)).toEqual({ competitorAdsRemoved: true });
+    expect(held.calls).toEqual([{ method: 'keepsCompetitorsOut', args: [BUSINESS] }]);
+
+    const without = controller();
+    expect(await without.controller.pageAdvertising(BUSINESS)).toEqual({
+      competitorAdsRemoved: false,
+    });
+  });
+});
 
 describe('BusinessPageController — branding', () => {
   it('sets and clears through the service with the actor', async () => {

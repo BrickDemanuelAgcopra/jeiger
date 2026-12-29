@@ -2821,6 +2821,7 @@
     "clearHint": "Takes the logo, the button and the slideshow off your page. The photos stay in your gallery.",
     "notIncluded": "Your plan does not include branding at the moment, so none of this is shown on your page. What you save here is kept and appears again if branding comes back.",
     "photosEmpty": "This listing has no photos yet, so there is no logo to choose.",
+    "competitorAdsRemoved": "Your public page is clear of other businesses’ advertising. This holds while your plan or this listing’s add-on includes it.",
     "ctaOptions": {
       "call": "Call",
       "directions": "Directions",

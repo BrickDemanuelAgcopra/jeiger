@@ -36,7 +36,7 @@
  * organizer. `charged_back` money has already gone and is simply not collected.
  */
 
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 
 import { ConfigStore } from '../../config/config-store.service.js';
 import {
@@ -44,6 +44,10 @@ import {
   type PayoutAccountsPort,
 } from '../../commerce/connect/payout-accounts.port.js';
 import { LEDGER, type LedgerPort } from '../../commerce/ledger/ledger.port.js';
+import {
+  PAYEE_RECOVERIES,
+  type PayeeRecoveriesPort,
+} from '../../commerce/recoveries/payee-recoveries.port.js';
 import { STRIPE_GATEWAY, type StripeGatewayPort } from '../../commerce/stripe/stripe.gateway.js';
 import { EVENT_RSVPS, type EventRsvpsPort } from '../../event/rsvps/event-rsvps.port.js';
 import { RsvpNotifier } from '../notifications/rsvp-notifier.service.js';
@@ -66,6 +70,8 @@ export class TicketPayoutService {
     @Inject(STRIPE_GATEWAY) private readonly stripe: StripeGatewayPort,
     private readonly config: ConfigStore,
     private readonly notifier: RsvpNotifier,
+    // TASK-340. Optional and last, so a hand-built service holds nothing back and needs no stub.
+    @Optional() @Inject(PAYEE_RECOVERIES) private readonly recoveries?: PayeeRecoveriesPort,
   ) {}
 
   /** The delayed job. Re-checks the instant it was scheduled for, under the lock. */
@@ -152,15 +158,31 @@ export class TicketPayoutService {
     );
 
     try {
-      const transfer = await this.stripe.createTransfer({
-        destination: account.stripeAccountId,
-        amount: proceeds,
-        currency,
-        transferGroup: `event-tickets:${eventId}`,
-        idempotencyKey: `ticket-payout:${eventId}`,
-        metadata: { jeiger_event_id: eventId, jeiger_transaction_id: transaction.id },
-      });
-      await this.ledger.advance(transaction.id, 'succeeded', transfer.id);
+      /*
+       * TASK-340 · what this organizer still owes for an earlier lost charge is
+       * held back from what they are sent now. Decided once per payout — and an
+       * event's payout is the **event**, as its Stripe key is: a retry records a
+       * new ledger row, so the row's id would be asked a second, different time.
+       */
+      const owing =
+        organizerId === null
+          ? undefined
+          : await this.recoveries?.deductFor(organizerId, currency, proceeds, eventId);
+      const held = Math.min(proceeds, owing ?? 0);
+      if (held > 0 && held >= proceeds) {
+        // The debt took all of it: nothing to transfer.
+        await this.ledger.advance(transaction.id, 'succeeded');
+      } else {
+        const transfer = await this.stripe.createTransfer({
+          destination: account.stripeAccountId,
+          amount: proceeds - held,
+          currency,
+          transferGroup: `event-tickets:${eventId}`,
+          idempotencyKey: `ticket-payout:${eventId}`,
+          metadata: { jeiger_event_id: eventId, jeiger_transaction_id: transaction.id },
+        });
+        await this.ledger.advance(transaction.id, 'succeeded', transfer.id);
+      }
     } catch (error) {
       await this.fail(eventId, error);
       return false;
@@ -173,10 +195,31 @@ export class TicketPayoutService {
         failureReason: null,
       }),
     );
+    await this.sayPaid(transaction.id, eventId);
     if (facts !== undefined && organizerId !== null) {
       await this.notifier.ticketPayoutSent(facts, organizerId, proceeds, currency);
     }
     return true;
+  }
+
+  /**
+   * TASK-340 · which orders this payout paid, and how much of it was for each:
+   * every collected order's face value after discounts and refunds, as
+   * `proceedsFor` summed them. Said once and kept only when the lines add up to
+   * exactly what was sent, so an order that moved between the two reads leaves
+   * the payout untraced rather than wrongly divided. Never throws.
+   */
+  private async sayPaid(payoutTransactionId: string, eventId: string): Promise<void> {
+    if (this.recoveries === undefined) return;
+    try {
+      const lines = await this.store.proceedsLinesFor(eventId);
+      await this.recoveries.recordPaid(payoutTransactionId, lines);
+    } catch (error) {
+      this.logger.warn(
+        `ticket payout for event ${eventId}: its orders could not be listed; it is not traced: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
   }
 
   /**

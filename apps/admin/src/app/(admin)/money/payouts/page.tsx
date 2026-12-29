@@ -103,7 +103,7 @@ export default async function PayoutsPage({
 
       <Panel
         title="Owed back by payees"
-        description="When a charge is lost to a dispute after its payee was paid, the transfer is reversed; what cannot be reversed is held back from that payee’s later payouts until nothing is owed. Covers gifts and vouchers."
+        description="When a charge is lost to a dispute, or refunded in full, after its payee was paid, the transfer is reversed; what cannot be reversed is held back from that payee’s later payouts until nothing is owed. Covers gifts, vouchers, dues, tickets, donations, tournament entries, court payments and cost-share settlements."
       >
         {recoveries.ok ? (
           <>

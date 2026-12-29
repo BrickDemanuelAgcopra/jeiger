@@ -11856,18 +11856,6 @@
     }
   },
   "/api/v1/businesses/{businessId}/click-outs": {
-    "post": {
-      "operationId": "ClickOutsController_record_v1",
-      "security": [],
-      "parameters": [
-        "path:businessId!:string"
-      ],
-      "requestBody": "application/json:ClickOutDto!",
-      "responses": {
-        "204": "empty",
-        "400": "application/json:ErrorResponseDto"
-      }
-    },
     "get": {
       "operationId": "ClickOutsController_list_v1",
       "security": [
@@ -11882,6 +11870,18 @@
         "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "post": {
+      "operationId": "ClickOutsController_record_v1",
+      "security": [],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": "application/json:ClickOutDto!",
+      "responses": {
+        "204": "empty",
+        "400": "application/json:ErrorResponseDto"
       }
     }
   },
@@ -14108,6 +14108,23 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/businesses/{businessId}/page/advertising": {
+    "get": {
+      "operationId": "BusinessPageController_pageAdvertising_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }

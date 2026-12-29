@@ -11,6 +11,8 @@ import {
   REPLY_DRAFT_MAX,
   ReplyDraftSchema,
   cleanReplyDraft,
+  replyBoxWithDraft,
+  replyDraftTextOf,
 } from '../src/reply-drafts.js';
 
 describe('a draft', () => {
@@ -54,5 +56,37 @@ describe('a draft', () => {
     expect(ReplyDraftSchema.safeParse({ ...NO_REPLY_DRAFT, sent: true }).success).toBe(false);
     expect(configKey('inbox.reply_draft_prompt_key')?.default).toBe('inbox.reply_draft');
     expect(configKey('review.reply_draft_prompt_key')?.default).toBe('review.reply_draft');
+  });
+});
+
+describe('a draft for the reply box (both clients)', () => {
+  it('is read from the answer, and is none for "none" or another shape', () => {
+    expect(replyDraftTextOf({ draft: 'Thanks.', aiAvailable: true })).toBe('Thanks.');
+    // A field a newer API adds does not cost the draft.
+    expect(replyDraftTextOf({ draft: 'Thanks.', aiAvailable: true, model: 'x' })).toBe('Thanks.');
+    for (const answer of [NO_REPLY_DRAFT, undefined, null, '', {}, { draft: '' }, { draft: 3 }]) {
+      expect(replyDraftTextOf(answer)).toBeNull();
+    }
+  });
+
+  it('fills an empty box, replaces its own last draft, and never replaces typed words', () => {
+    expect(replyBoxWithDraft('', 'Thanks.')).toBe('Thanks.');
+    expect(replyBoxWithDraft('  \n', 'Thanks.')).toBe('Thanks.');
+    expect(replyBoxWithDraft('Thanks.', 'Thank you.', 'Thanks.')).toBe('Thank you.');
+    expect(replyBoxWithDraft('Hi Ana, ', 'Thanks.')).toBe('Hi Ana,\n\nThanks.');
+    // An edited draft is the person's words now.
+    expect(replyBoxWithDraft('Thanks, Ana.', 'Thank you.', 'Thanks.')).toBe(
+      'Thanks, Ana.\n\nThank you.',
+    );
+  });
+
+  it('keeps every typed word, whatever was typed', () => {
+    fc.assert(
+      fc.property(fc.string(), fc.string({ minLength: 1 }), (typed, draft) => {
+        const box = replyBoxWithDraft(typed, draft);
+        expect(box.endsWith(draft)).toBe(true);
+        expect(box.startsWith(typed.trim().length === 0 ? draft : typed.trimEnd())).toBe(true);
+      }),
+    );
   });
 });

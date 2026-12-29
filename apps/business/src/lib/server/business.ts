@@ -15,6 +15,7 @@ import 'server-only';
 
 import {
   HighlightOptionsSchema,
+  PageAdvertisingSchema,
   VenueLayoutSchema,
   VenueModeSchema,
   VenueOffersViewSchema,
@@ -107,6 +108,20 @@ export async function highlightOptions(businessId: string): Promise<ReadResult<H
   if (!read.ok) return read;
   const parsed = HighlightOptionsSchema.safeParse(read.data);
   return parsed.success ? { ok: true, data: parsed.data } : { ok: false, reason: 'unavailable' };
+}
+
+/**
+ * TASK-326 · whether this listing's public page is kept clear of other
+ * businesses' advertising — the ad server's own answer, read for one line on
+ * the listing screen. `false` whenever it cannot be read: the line is a
+ * statement of fact, and it is not made on a failed lookup.
+ */
+export async function competitorAdsRemoved(businessId: string): Promise<boolean> {
+  const read = await readApi(
+    `/businesses/${encodeURIComponent(businessId)}/page/advertising`,
+    PageAdvertisingSchema,
+  );
+  return read.ok && read.data.competitorAdsRemoved;
 }
 
 /**
