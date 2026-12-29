@@ -19,13 +19,14 @@
  * morning's partial count dressed up as a day (PRD §12 q709).
  */
 
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
   ANALYTICS_DASHBOARDS,
   analyticsDaysBetween,
   analyticsMetric,
   computeRatios,
   hourOfDayHistogram,
+  resultsByLocation,
   summariseMetric,
   toCsv,
   utcDayOf,
@@ -37,8 +38,13 @@ import {
   type AnalyticsSourceName,
   type AnalyticsSubjectType,
   type AnalyticsTopResponse,
+  type OrganizationLocationResults,
 } from '@jeiger/contracts';
 
+import {
+  ORGANIZATION_LOCATIONS,
+  type OrganizationLocationsPort,
+} from '../../business/organizations/organization-locations.port.js';
 import { ConfigStore } from '../../config/config-store.service.js';
 import { AnalyticsFactStore, type StoredFact } from '../facts/analytics-fact.store.js';
 
@@ -74,7 +80,108 @@ export class AnalyticsReadService {
   constructor(
     private readonly store: AnalyticsFactStore,
     private readonly config: ConfigStore,
+    // TASK-337. Optional so a hand-built reader, and a root without the port, breaks nothing down.
+    @Optional()
+    @Inject(ORGANIZATION_LOCATIONS)
+    private readonly organizations?: OrganizationLocationsPort,
   ) {}
+
+  /**
+   * TASK-337 · an organization's totals over the range, taken apart by
+   * location (§27 "multi-location analytics").
+   *
+   * Only **summed** metrics: an average or a level of several shops is not the
+   * sum of theirs. A location's fact counts on the days the owner's port says
+   * it was a location — the rule the organization's own facts were derived by
+   * — and what the locations do not account for is reported as `unattributed`
+   * rather than assumed away, so every row adds up.
+   */
+  async byLocation(
+    organizationId: string,
+    rangeInput: AnalyticsRangeInput,
+    now: Date = new Date(),
+  ): Promise<OrganizationLocationResults> {
+    const range = await this.resolveRange(rangeInput, now);
+    const metrics = ANALYTICS_DASHBOARDS.organization.metrics.flatMap((key) => {
+      const metric = analyticsMetric(key);
+      return metric === undefined ||
+        metric.aggregate !== 'sum' ||
+        !metric.subjects.includes('organization') ||
+        !metric.subjects.includes('business')
+        ? []
+        : [metric];
+    });
+    const keys = metrics.map((metric) => metric.key);
+    const port = this.organizations;
+    const [memberships, groups, totals] = await Promise.all([
+      port === undefined ? [] : port.locationDaysOf(organizationId, range.start, range.until),
+      port === undefined ? [] : port.locationGroupsOf(organizationId),
+      this.store.facts({
+        grain: 'day',
+        metrics: keys,
+        subjectType: 'organization',
+        subjectId: organizationId,
+        from: range.start,
+        until: range.until,
+        totals: true,
+      }),
+    ]);
+    const facts = await this.store.factsOfSubjects({
+      subjectType: 'business',
+      subjectIds: memberships.map((membership) => membership.businessId),
+      metrics: keys,
+      from: range.start,
+      until: range.until,
+    });
+
+    const rows = resultsByLocation(
+      totals.map((fact) => ({
+        metric: fact.metric,
+        currency: fact.currency ?? '',
+        value: fact.value,
+      })),
+      facts.flatMap((fact) =>
+        fact.subjectId === null
+          ? []
+          : [
+              {
+                metric: fact.metric,
+                currency: fact.currency ?? '',
+                businessId: fact.subjectId,
+                day: utcDayOf(fact.bucketStart),
+                value: fact.value,
+              },
+            ],
+      ),
+      new Map(memberships.map((membership) => [membership.businessId, new Set(membership.days)])),
+    );
+    const listed = new Set(memberships.map((membership) => membership.businessId));
+    return {
+      from: range.from,
+      to: range.to,
+      locations: memberships
+        .map((membership) => ({ businessId: membership.businessId, name: membership.name }))
+        .toSorted((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
+      groups: groups.map((group) => ({
+        id: group.id,
+        name: group.name,
+        // A member that was never a location in this range has no figure to add.
+        businessIds: group.businessIds.filter((businessId) => listed.has(businessId)),
+      })),
+      metrics: rows.map((row) => {
+        const definition = metrics.find((metric) => metric.key === row.metric);
+        return {
+          key: row.metric,
+          label: definition?.label ?? row.metric,
+          unit: definition?.unit ?? 'count',
+          currency: row.currency === '' ? null : row.currency,
+          total: row.total,
+          byLocation: row.byLocation,
+          unattributed: row.unattributed,
+        };
+      }),
+    };
+  }
 
   /**
    * One dashboard for one subject. `subjectId` null reads the platform — only

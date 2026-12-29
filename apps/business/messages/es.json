@@ -5320,6 +5320,22 @@
         "save": "Guardar presupuestos",
         "saved": "Guardado. Se aplica en unos minutos."
       }
+    },
+    "results": {
+      "title": "Por ubicación",
+      "hint": "Los totales de arriba, desglosados. Cada ubicación cuenta los días en que fue una de las tuyas.",
+      "metric": "Cifra",
+      "show": "Mostrar",
+      "location": "Ubicación",
+      "share": "Parte",
+      "total": "Total",
+      "unattributed": "No atribuido a una ubicación",
+      "goneListing": "Una ficha que ya no existe",
+      "none": "Ninguna ubicación tuvo cifras en este periodo.",
+      "groups": "Por grupo de ubicaciones",
+      "groupsHint": "La cifra de un grupo es la suma de las de sus ubicaciones. Una ubicación puede estar en más de un grupo, así que los grupos pueden no sumar el total.",
+      "group": "Grupo",
+      "locations": "Ubicaciones"
     }
   },
   "certified": {

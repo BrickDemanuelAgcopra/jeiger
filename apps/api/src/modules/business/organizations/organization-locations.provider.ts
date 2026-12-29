@@ -9,7 +9,9 @@ import { Injectable } from '@nestjs/common';
 import { BusinessStore } from '../business.store.js';
 import type {
   OrganizationFacts,
+  OrganizationLocationDays,
   OrganizationLocationFacts,
+  OrganizationLocationGroupFacts,
   OrganizationLocationsPort,
 } from './organization-locations.port.js';
 import { OrganizationStore } from './organization.store.js';
@@ -47,5 +49,41 @@ export class OrganizationLocationsProvider implements OrganizationLocationsPort 
     until: Date,
   ): Promise<ReadonlyMap<string, string>> {
     return this.store.organizationsOfBusinessesDuring(from, until);
+  }
+
+  async locationDaysOf(
+    organizationId: string,
+    from: Date,
+    until: Date,
+  ): Promise<readonly OrganizationLocationDays[]> {
+    const rows = await this.store.locationDaysOf(organizationId, from, until);
+    const days = new Map<string, string[]>();
+    for (const row of rows) {
+      const list = days.get(row.businessId) ?? [];
+      list.push(row.day);
+      days.set(row.businessId, list);
+    }
+    const listings = await this.businesses.findManyWithPins([...days.keys()]);
+    return [...days].map(([businessId, list]) => ({
+      businessId,
+      name: listings.get(businessId)?.row.name ?? null,
+      days: list,
+    }));
+  }
+
+  async locationGroupsOf(
+    organizationId: string,
+  ): Promise<readonly OrganizationLocationGroupFacts[]> {
+    const [groups, members] = await Promise.all([
+      this.store.groupsOf(organizationId),
+      this.store.groupMembersOf(organizationId),
+    ]);
+    return groups.map((group) => ({
+      id: group.id,
+      name: group.name,
+      businessIds: members
+        .filter((member) => member.groupId === group.id)
+        .map((member) => member.businessId),
+    }));
   }
 }

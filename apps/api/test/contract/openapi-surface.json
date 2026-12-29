@@ -27840,6 +27840,25 @@
       }
     }
   },
+  "/api/v1/organizations/{organizationId}/analytics/locations": {
+    "get": {
+      "operationId": "OrganizationAnalyticsController_byLocation_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:organizationId!:string",
+        "query:from?:string",
+        "query:to?:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/organizations/{organizationId}/developer/webhook-topics": {
     "get": {
       "operationId": "OrganizationWebhooksController_topics_v1",

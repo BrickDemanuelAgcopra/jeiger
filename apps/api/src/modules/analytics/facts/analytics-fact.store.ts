@@ -171,6 +171,32 @@ export class AnalyticsFactStore {
   }
 
   /**
+   * TASK-337 · the day-grain totals of several subjects of one type at once —
+   * an organization's locations, read in one query rather than one per listing.
+   */
+  async factsOfSubjects(query: {
+    readonly subjectType: AnalyticsSubjectType;
+    readonly subjectIds: readonly string[];
+    readonly metrics: readonly string[];
+    readonly from: Date;
+    readonly until: Date;
+  }): Promise<StoredFact[]> {
+    if (query.metrics.length === 0 || query.subjectIds.length === 0) return [];
+    const rows = await this.dataSource.query<FactRow[]>(
+      `SELECT metric, bucket_start, subject_id, dim_key, dim_value, currency, value
+         FROM analytics_facts
+        WHERE subject_type = $1
+          AND subject_id = ANY($2::uuid[])
+          AND grain = 'day'
+          AND metric = ANY($3::text[])
+          AND bucket_start >= $4 AND bucket_start < $5
+          AND dim_key IS NULL`,
+      [query.subjectType, [...query.subjectIds], [...query.metrics], query.from, query.until],
+    );
+    return rows.map(toStored);
+  }
+
+  /**
    * The days in `[from, until)` each source has answered for, successfully.
    *
    * A source is measured on a day when its day-grain run has a `succeeded_at`,

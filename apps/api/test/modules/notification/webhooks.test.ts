@@ -382,6 +382,12 @@ class FakeOrganizations {
   async organizationsOfBusinessesDuring(): Promise<Map<string, string>> {
     return new Map();
   }
+  async locationDaysOf(): Promise<never[]> {
+    return [];
+  }
+  async locationGroupsOf(): Promise<never[]> {
+    return [];
+  }
 }
 
 interface Harness {

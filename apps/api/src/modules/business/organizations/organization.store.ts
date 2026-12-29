@@ -196,6 +196,47 @@ export class OrganizationStore {
   }
 
   /**
+   * TASK-337 · (business, UTC day) for every day of `[from, until)` on which the
+   * listing counted as this organization's location: the same pick as
+   * `organizationsOfBusinessesDuring`, asked of each day. Days are stepped by 24
+   * hours and named in UTC, whatever the session's time zone.
+   */
+  async locationDaysOf(
+    organizationId: string,
+    from: Date,
+    until: Date,
+  ): Promise<{ businessId: string; day: string }[]> {
+    return this.dataSource.query(
+      `SELECT pick.business_id AS "businessId",
+              to_char(d.day AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day
+         FROM generate_series($2::timestamptz, $3::timestamptz - interval '1 second',
+                              interval '24 hours') AS d(day)
+        CROSS JOIN LATERAL (
+          SELECT DISTINCT ON (business_id) business_id, organization_id
+            FROM organization_locations
+           WHERE joined_at < d.day + interval '24 hours'
+             AND (ended_at IS NULL OR ended_at > d.day)
+           ORDER BY business_id, joined_at DESC
+        ) pick
+        WHERE pick.organization_id = $1
+        ORDER BY 1, 2`,
+      [organizationId, from, until],
+    );
+  }
+
+  /** TASK-337 · group → its member listings. */
+  async groupMembersOf(organizationId: string): Promise<{ groupId: string; businessId: string }[]> {
+    return this.dataSource.query(
+      `SELECT m.group_id AS "groupId", m.business_id AS "businessId"
+         FROM organization_location_group_members m
+         JOIN organization_location_groups g ON g.id = m.group_id
+        WHERE g.organization_id = $1
+        ORDER BY 1, 2`,
+      [organizationId],
+    );
+  }
+
+  /**
    * The organizations behind a set of grant scopes: an id that is an
    * organization, or a location group of one. For `GET /me/organizations`.
    */

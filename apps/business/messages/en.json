@@ -5320,6 +5320,22 @@
         "save": "Save budgets",
         "saved": "Saved. It takes effect within a few minutes."
       }
+    },
+    "results": {
+      "title": "By location",
+      "hint": "The totals above, taken apart. Each location counts for the days it was one of yours.",
+      "metric": "Figure",
+      "show": "Show",
+      "location": "Location",
+      "share": "Share",
+      "total": "Total",
+      "unattributed": "Not attributed to a location",
+      "goneListing": "A listing that is gone",
+      "none": "No location had a figure in this range.",
+      "groups": "By location group",
+      "groupsHint": "A group’s figure is the sum of its locations’. A location can be in more than one group, so groups may not add up to the total.",
+      "group": "Group",
+      "locations": "Locations"
     }
   },
   "certified": {

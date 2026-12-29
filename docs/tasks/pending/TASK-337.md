@@ -4,3 +4,14 @@
   - Lint and typecheck clean locally; tests on CI; checked in a browser on the deployed site.
 
 Part: Part K
+
+**State (2026-12-29):** built and pushed, not closed.
+
+- Built: the API read, and "By location" and "By location group" tables on the organization's analytics
+  page, one figure at a time.
+- Only figures that are sums are taken apart. A level or an average of several shops is not the sum of
+  theirs, so those stay on the dashboard above.
+- A row "Not attributed to a location" appears only when the locations do not account for the whole
+  total, so the table always adds up to it.
+- Not built: the breakdown in the CSV export, and on the phone.
+- Not yet checked: a signed-in browser walk on the deployed site.

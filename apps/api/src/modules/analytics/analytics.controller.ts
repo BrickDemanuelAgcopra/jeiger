@@ -53,6 +53,7 @@ import {
   AnalyticsBatchSchema,
   type AnalyticsDashboardResponse,
   type AnalyticsIngestResponse,
+  type OrganizationLocationResults,
 } from '@jeiger/contracts';
 
 import { Public } from '../../common/decorators/public.decorator.js';
@@ -286,6 +287,25 @@ export class OrganizationAnalyticsController {
   ): Promise<AnalyticsDashboardResponse> {
     return translateAnalyticsError(async () =>
       this.read.dashboard('organization', params.organizationId, rangeOf(query)),
+    );
+  }
+
+  /** TASK-337. The dashboard's figures, taken apart; the same permission as the dashboard. */
+  @Get('locations')
+  @RequiresPermission('permission.business.analytics', { scopeParam: 'organizationId' })
+  @ApiOperation({
+    summary: 'This organization’s totals by location, with its location groups.',
+    description:
+      'Each summed metric’s total over the range, what each location contributed on the days it was ' +
+      'a location, and `unattributed` — so `total = Σ byLocation + unattributed` on every row.',
+  })
+  @ApiOkResponse({ description: '`OrganizationLocationResults`.' })
+  async byLocation(
+    @Param() params: OrganizationAnalyticsParamDto,
+    @Query() query: AnalyticsRangeQueryDto,
+  ): Promise<OrganizationLocationResults> {
+    return translateAnalyticsError(async () =>
+      this.read.byLocation(params.organizationId, rangeOf(query)),
     );
   }
 

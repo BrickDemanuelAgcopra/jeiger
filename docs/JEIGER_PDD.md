@@ -1862,6 +1862,14 @@ Each task below extends this section with what it built; the rules here are the 
   nearest ones. `GET /organization-pages/by-listing/:businessId` tells a listing's page which brand to link
   to, only when that brand lists more than one shop. The web page is `/brands/<id>`, open signed out; the
   visitor's point is asked for by a button, rounded to three decimals and kept only in the address.
+- **Results by location and by location group (`ADS-5`; built by TASK-337).**
+  `GET /organizations/:id/analytics/locations` (the dashboard's permission) answers, for each summed
+  metric of the organization dashboard, its total over the range, each location's part, and
+  `unattributed`, with `total = Σ byLocation + unattributed` on every row (`resultsByLocation`, pure). A
+  listing's day-grain facts count on the days it was a location, asked of the business module through
+  `ORGANIZATION_LOCATIONS.locationDaysOf` — the same pick, day by day, that derives the organization's own
+  facts — and are read in one query (`factsOfSubjects`). Groups come with their members; a group's figure
+  is the sum of its members' and groups need not add up, since a location may be in several.
 - **Vouchers (`PAY-4`).** `vouchers` are a merchant's offers, `voucher_purchases` what was bought, and
   `voucher_redemptions` an append-only list whose sum is the balance spent. Paid value is drawn first.
 - **Click-outs (`MON-6`).** `/out/<id>` records the click and redirects with the partner's reference. A

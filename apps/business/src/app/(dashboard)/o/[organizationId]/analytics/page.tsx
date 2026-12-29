@@ -20,10 +20,12 @@ import { analyticsRangeOf, analyticsRangePresetOf } from '@jeiger/contracts';
 import { AnalyticsDashboard, AnalyticsRangeNav } from '@/components/analytics/analytics-dashboard';
 import { AnalyticsExportPanel } from '@/components/analytics/analytics-export';
 import { gateOrganization } from '@/components/organizations/organization-gate';
+import { ResultsByLocation } from '@/components/organizations/results-by-location';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { analyticsExportHref } from '@/lib/analytics-view';
 import { ORGANIZATION_ANALYTICS, organizationConsolePath } from '@/lib/organization-nav';
-import { organizationAnalytics } from '@/lib/server/analytics';
+import { METRIC_PARAM } from '@/lib/organization-results';
+import { organizationAnalytics, organizationResultsByLocation } from '@/lib/server/analytics';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('analytics');
@@ -43,9 +45,11 @@ export default async function OrganizationAnalyticsPage({
 
   const preset = analyticsRangePresetOf(query.days);
   const range = analyticsRangeOf(preset, new Date());
-  const [t, dashboard] = await Promise.all([
+  const [t, dashboard, byLocation] = await Promise.all([
     getTranslations('analytics'),
     organizationAnalytics(organizationId, range),
+    // TASK-337 · the same figures, taken apart by location.
+    organizationResultsByLocation(organizationId, range),
   ]);
 
   return (
@@ -62,6 +66,11 @@ export default async function OrganizationAnalyticsPage({
           <ReadNotice reason={dashboard.reason} />
         </Panel>
       )}
+      <ResultsByLocation
+        results={byLocation}
+        metricParam={query[METRIC_PARAM]}
+        days={typeof query.days === 'string' ? query.days : undefined}
+      />
       <AnalyticsExportPanel href={analyticsExportHref('organization', organizationId, range)} />
     </>
   );

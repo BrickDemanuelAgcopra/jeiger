@@ -15,7 +15,9 @@ import 'server-only';
 
 import {
   AnalyticsDashboardResponseSchema,
+  OrganizationLocationResultsSchema,
   type AnalyticsDashboardResponse,
+  type OrganizationLocationResults,
 } from '@jeiger/contracts';
 
 import { queryString, readApi, type ReadResult } from '@/lib/server/read';
@@ -63,5 +65,16 @@ export async function networkAnalytics(
   return readApi(
     `/networks/${encodeURIComponent(networkId)}/analytics${queryString({ ...range })}`,
     AnalyticsDashboardResponseSchema,
+  );
+}
+
+/** TASK-337 · the organization's totals taken apart by location, with its location groups. */
+export async function organizationResultsByLocation(
+  organizationId: string,
+  range: AnalyticsRange,
+): Promise<ReadResult<OrganizationLocationResults>> {
+  return readApi(
+    `/organizations/${encodeURIComponent(organizationId)}/analytics/locations${queryString({ ...range })}`,
+    OrganizationLocationResultsSchema,
   );
 }

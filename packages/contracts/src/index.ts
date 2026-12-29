@@ -224,6 +224,7 @@ export * from './reservation-fees.js';
 export * from './floor-rotation.js';
 export * from './inbox-automation.js';
 export * from './organization-page.js';
+export * from './organization-results.js';
 export * from './reply-drafts.js';
 export * from './waitlist.js';
 export * from './guest-manager.js';

@@ -54,4 +54,30 @@ export interface OrganizationLocationsPort {
   activeLocationsOf(organizationId: string): Promise<readonly OrganizationLocationFacts[]>;
   /** businessId → organizationId, for memberships overlapping `[from, until)`. */
   organizationsOfBusinessesDuring(from: Date, until: Date): Promise<ReadonlyMap<string, string>>;
+  /**
+   * TASK-337 · the listings that were this organization's locations on each UTC
+   * day of `[from, until)`, by the rule `organizationsOfBusinessesDuring`
+   * applies to one day — so a per-location figure sums to the organization's.
+   */
+  locationDaysOf(
+    organizationId: string,
+    from: Date,
+    until: Date,
+  ): Promise<readonly OrganizationLocationDays[]>;
+  /** TASK-337 · the organization's location groups and their members. */
+  locationGroupsOf(organizationId: string): Promise<readonly OrganizationLocationGroupFacts[]>;
+}
+
+export interface OrganizationLocationDays {
+  readonly businessId: string;
+  /** `null` when the listing is gone. */
+  readonly name: string | null;
+  /** UTC days, `YYYY-MM-DD`. */
+  readonly days: readonly string[];
+}
+
+export interface OrganizationLocationGroupFacts {
+  readonly id: string;
+  readonly name: string;
+  readonly businessIds: readonly string[];
 }

@@ -51,6 +51,8 @@ const parentsOf = (map: Record<string, string> = {}) =>
     activeOrganizationOf: async () => null,
     activeLocationsOf: async () => [],
     organizationsOfBusinessesDuring: async () => new Map(Object.entries(map)),
+    locationDaysOf: async () => [],
+    locationGroupsOf: async () => [],
   });
 
 const BIZ = '00000000-0000-4000-8000-0000000000b1';
