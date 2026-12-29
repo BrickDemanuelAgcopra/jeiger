@@ -49,6 +49,12 @@ export const SOCIAL_CONSOLES = {
       'messaging.retention_cron',
       'messaging.retention_batch_size',
       'messaging.business_inbox_auto_spam',
+      // TASK-332, TASK-333 · `INB-2`: the business inbox's automatic messages and AI drafts.
+      'inbox.automation_rules',
+      'inbox.automation_sweep_cron',
+      'inbox.reply_draft_prompt_key',
+      'inbox.reply_draft_timeout_ms',
+      // `review.reply_draft_prompt_key` is on Content ▸ Reviews, which shows the whole `review.` family.
       // P74's chat-safety panel and P71's extras (q446).
       'messaging.review_rules',
       'messaging.review_prompt_key',

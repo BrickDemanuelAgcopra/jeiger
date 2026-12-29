@@ -49,7 +49,7 @@ export class ReviewReplyDraftService {
     try {
       const [promptKey, timeoutMs] = await Promise.all([
         this.config.get('review.reply_draft_prompt_key'),
-        this.config.get('ai.reply_draft_timeout_ms'),
+        this.config.get('inbox.reply_draft_timeout_ms'),
       ]);
       const text = await runBounded(
         this.ai,

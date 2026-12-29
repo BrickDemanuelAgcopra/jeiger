@@ -15,7 +15,7 @@ Part: Part K
   registered sender (q1340), so there is nothing to count.
 - Settings for TASK-330 to TASK-333 are config keys (`reservation.fee_charge_rules`,
   `inbox.automation_rules`, `inbox.automation_sweep_cron`, the two reply-draft prompt keys,
-  `ai.reply_draft_timeout_ms`), edited in the admin config console like every other key. No screen of
+  `inbox.reply_draft_timeout_ms`), edited in the admin config console like every other key. No screen of
   their own was added.
 - The quota is counted against the listing owner's account, as every quota is, so an owner with several
   listings shares one count across them.

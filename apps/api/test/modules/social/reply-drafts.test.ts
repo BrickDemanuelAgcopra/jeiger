@@ -42,7 +42,7 @@ function engine(answer: () => Promise<{ text: string }>) {
 
 const CONFIG = {
   get: async (key: string) =>
-    key === 'ai.reply_draft_timeout_ms'
+    key === 'inbox.reply_draft_timeout_ms'
       ? 50
       : key === 'inbox.reply_draft_prompt_key'
         ? 'inbox.reply_draft'

@@ -4807,7 +4807,7 @@ const restaurantKeys = [
       'The `ai_prompts` key that drafts an owner reply to a review from {{rating}} and {{review}}. With no such prompt, no draft is offered. A draft is never posted: it fills the reply box for a person to post.',
   }),
   define({
-    key: 'ai.reply_draft_timeout_ms',
+    key: 'inbox.reply_draft_timeout_ms',
     schema: z.int().min(100).max(60_000),
     // A person is waiting on a form, so shorter than a worker's bound.
     default: 15_000,

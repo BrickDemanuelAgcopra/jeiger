@@ -1832,7 +1832,7 @@ Each task below extends this section with what it built; the rules here are the 
   (`permission.inbox.manage`) and `POST /reviews/:reviewId/reply-draft` (whoever may reply) answer
   `{ draft, aiAvailable }`. The draft fills the reply box on the dashboard; no route sends or posts one, so
   the person's own Send is the approval. Each calls `AI_ENGINE.run` once through `runBounded`
-  (`ai.reply_draft_timeout_ms`) with the prompt named by `inbox.reply_draft_prompt_key` or
+  (`inbox.reply_draft_timeout_ms`) with the prompt named by `inbox.reply_draft_prompt_key` or
   `review.reply_draft_prompt_key`. A thread's model input is who spoke (`customer`, `business`, `system`)
   and the words of its latest messages; a review's is the rating and the words. Any refusal by the engine
   (the kill switch, no such prompt, a quota, a timeout) is "no draft". No prompt is seeded, so no draft is

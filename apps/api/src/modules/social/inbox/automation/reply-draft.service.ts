@@ -48,7 +48,7 @@ export class ReplyDraftService {
     try {
       const [promptKey, timeoutMs, team, recent] = await Promise.all([
         this.config.get('inbox.reply_draft_prompt_key'),
-        this.config.get('ai.reply_draft_timeout_ms'),
+        this.config.get('inbox.reply_draft_timeout_ms'),
         this.inbox.teamOf(businessId),
         this.messages.page(
           conversationId,
