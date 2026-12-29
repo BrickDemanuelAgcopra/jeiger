@@ -173,11 +173,11 @@ describe('a campaign’s decisions', () => {
   const EXPECTED: Readonly<Record<AdCampaignStatus, readonly string[]>> = {
     draft: [],
     awaiting_payment: [],
-    in_review: ['approve', 'reject'],
+    in_review: ['approve', 'reject', 'cancel'],
     rejected: [],
-    active: ['suspend'],
-    paused: ['suspend'],
-    suspended: ['reinstate'],
+    active: ['suspend', 'cancel'],
+    paused: ['suspend', 'cancel'],
+    suspended: ['reinstate', 'cancel'],
     completed: [],
     cancelled: [],
   };
@@ -192,6 +192,7 @@ describe('a campaign’s decisions', () => {
       reject: 'rejected',
       suspend: 'suspended',
       reinstate: 'active',
+      cancel: 'cancelled',
     } as const;
     for (const status of AD_CAMPAIGN_STATUSES) {
       for (const decision of adminCampaignDecisions(status)) {
@@ -200,7 +201,7 @@ describe('a campaign’s decisions', () => {
     }
   });
 
-  it('draws no Cancel, although the table allows an admin one, because no route takes it', () => {
+  it('draws Cancel for an auction campaign, where the route takes it, and for no promotion', () => {
     const adminCancels = AD_CAMPAIGN_STATUSES.filter((status) =>
       AD_CAMPAIGN_TRANSITIONS[status].cancelled?.includes('admin'),
     );
@@ -209,7 +210,17 @@ describe('a campaign’s decisions', () => {
       resolve(import.meta.dirname, '../../../api/src/modules/ads/admin-ads.controller.ts'),
       'utf8',
     );
-    expect(route).not.toMatch(/@Post\('campaigns\/:campaignId\/cancel'\)/u);
+    // TASK-320 added the route the table had always allowed.
+    expect(route).toMatch(/@Post\('campaigns\/:campaignId\/cancel'\)/u);
+    for (const status of AD_CAMPAIGN_STATUSES) {
+      expect(adminCampaignDecisions(status, 'auction').includes('cancel')).toBe(
+        adminCancels.includes(status),
+      );
+      // A paid promotion is ended by rejecting it in review, which refunds it.
+      for (const kind of ['event_boost', 'featured_masonry', 'enterprise'] as const) {
+        expect(adminCampaignDecisions(status, kind)).not.toContain('cancel');
+      }
+    }
   });
 
   it('lets quality be set until the campaign is over', () => {

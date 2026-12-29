@@ -1681,6 +1681,15 @@ Each task below extends this section with what it built; the rules here are the 
   `ad_invoices.next_retry_at` holds the instant; `AdInvoiceService.retryDue` moves a due invoice back to `pending`
   under its lock and charges it as a new attempt (new intent, new ledger row). `no_method` is never retried, an
   organization's invoice follows its contract, and paying by hand clears the schedule.
+- **Super Admin for advertising (`ADS-4`; built by TASK-320).** Advertising ▸ Advertisers ▸ one advertiser
+  (`/advertising/advertisers/<businessId>`, no §40 node of its own) reads the credit ledger and that business's
+  invoices on `permission.ad.read`, and grants or takes back a credit on `permission.ad.manage`; "take back" is
+  drawn only for a grant nobody voided while its currency holds a balance (`voidableGrantIds`), and the amount is
+  the API's. A campaign's page gains **Performance** — `GET /admin/ads/campaigns/:id/report`, the advertiser's own
+  report for the last thirty UTC days, with invalid clicks, click-through rate and average cost per click — and
+  **Cancel for good**, `POST /admin/ads/campaigns/:id/cancel`, for an auction campaign only: the transition table
+  always allowed it and no route took it. A paid promotion is refused (rejecting it in review refunds it; what a
+  live one's cancellation owes its buyer is open). `GET /admin/ads/invoices` pages businesses' invoices.
 - **Sponsored quote requests (`SVC-2`).** A `quote_flow` placement fills at most the configured number of
   suggested businesses. The click is written when the lead row is, in one transaction, so an undelivered request
   costs nothing.

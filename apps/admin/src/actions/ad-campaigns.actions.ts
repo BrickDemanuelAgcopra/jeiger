@@ -4,13 +4,15 @@
  * Advertising ▸ Campaigns — the review queue's decisions (`ADS-1`, `ADS-2`;
  * feature map §26 row "Campaigns": "moderation"; P79's routes, P95 · TASK-095).
  *
- * Four verbs and a number, all `permission.ad.manage`, all audited by the API
+ * Five verbs and a number, all `permission.ad.manage`, all audited by the API
  * (`ads.campaign.approve` … `.quality`):
  *
  * - **approve** / **reject** — `POST …/review { approve, note }`. A rejection
  *   needs its reason (the API refuses one without); a rejected *promotion* is
  *   refunded and cancelled by the system in the same decision.
  * - **suspend** / **reinstate** — each needs a note.
+ * - **cancel** — `POST …/cancel { note }`, an auction campaign only (TASK-320);
+ *   what it already spent is still invoiced.
  * - **quality** — `PUT …/quality`, 0.001–1, the auction's `× quality`.
  *
  * The decision offered is re-checked here against `adminCampaignDecisions`
@@ -100,6 +102,9 @@ function requestFor(
       return { route: 'suspend', body: { note } };
     case 'reinstate':
       return { route: 'reinstate', body: { note } };
+    // TASK-320 · an auction campaign only; the API refuses a paid promotion.
+    case 'cancel':
+      return { route: 'cancel', body: { note } };
   }
 }
 

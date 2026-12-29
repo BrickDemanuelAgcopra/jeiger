@@ -13,6 +13,7 @@ import {
   AD_CREDIT_SOURCES,
   AD_CTA_KEYS,
   AD_ADVERTISER_STATUSES,
+  AD_INVOICE_STATUSES,
   AD_OBJECTIVES,
   AD_PACING_MODES,
   AD_PLACEMENTS,
@@ -25,6 +26,7 @@ import {
   type AdCampaignStatus,
   type AdCreditSource,
   type AdCta,
+  type AdInvoiceStatus,
   type AdObjective,
   type AdPacingMode,
   type AdPlacement,
@@ -505,6 +507,34 @@ export class AdminNoteDto {
   @MinLength(1)
   @MaxLength(500)
   note!: string;
+}
+
+/** TASK-320 · `GET /admin/ads/invoices`. */
+export class AdminInvoiceListQueryDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  businessId?: string;
+
+  @ApiPropertyOptional({ enum: AD_INVOICE_STATUSES })
+  @IsOptional()
+  @IsIn(AD_INVOICE_STATUSES)
+  status?: AdInvoiceStatus;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
 }
 
 /** TASK-318 · `POST /admin/ads/advertisers/:businessId/credits`. */

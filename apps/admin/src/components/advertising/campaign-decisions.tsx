@@ -28,6 +28,7 @@ const NOTE_HINT: Readonly<Record<AdDecision, string>> = {
   reject: 'Required. Shown to the advertiser; a promotion is refunded.',
   suspend: 'Required. Why it stops serving.',
   reinstate: 'Required. Why it may serve again.',
+  cancel: 'Required. It never serves again; what it spent is still invoiced.',
 };
 
 export function CampaignDecisionForm({
@@ -73,7 +74,11 @@ export function CampaignDecisionForm({
         type="submit"
         size="sm"
         loading={pending}
-        variant={decision === 'reject' || decision === 'suspend' ? 'danger' : 'primary'}
+        variant={
+          decision === 'reject' || decision === 'suspend' || decision === 'cancel'
+            ? 'danger'
+            : 'primary'
+        }
       >
         {AD_DECISION_LABELS[decision]}
       </Button>

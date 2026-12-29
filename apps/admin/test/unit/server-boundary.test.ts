@@ -180,6 +180,8 @@ describe("'use server' modules", () => {
       [
         // P95 · the campaign review queue's decisions and quality.
         'actions/ad-campaigns.actions.ts',
+        // TASK-320 · grant and void an ad credit — permission.ad.manage.
+        'actions/ad-credits.actions.ts',
         /*
          * P87e · Advertising ▸ Boosts/Spotlights' two writes: create a
          * promotion package and save one. There is no third — a package is

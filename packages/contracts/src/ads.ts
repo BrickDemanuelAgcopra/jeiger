@@ -702,6 +702,12 @@ export type AdInvoice = z.infer<typeof AdInvoiceSchema>;
 /** `GET /businesses/:id/ads/invoices` (P93a: its first caller). */
 export const AdInvoiceListSchema = z.object({ items: z.array(AdInvoiceSchema) }).strict();
 
+/** `GET /admin/ads/invoices` (TASK-320): businesses' invoices across advertisers, paged. */
+export const AdInvoicePageSchema = z
+  .object({ items: z.array(AdInvoiceSchema), total: z.int().nonnegative() })
+  .strict();
+export type AdInvoicePage = z.infer<typeof AdInvoicePageSchema>;
+
 /*
  * ---------------------------------------------------------------------------
  * Wire — promotion packages (`ADS-2`)

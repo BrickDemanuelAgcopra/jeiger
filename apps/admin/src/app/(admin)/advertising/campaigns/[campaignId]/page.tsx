@@ -11,6 +11,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Badge, formatMoney } from '@jeiger/ui';
+import { adAverageCostPerClickMinor, adClickThroughRate } from '@jeiger/contracts';
 import { z } from 'zod';
 
 import { CsrfField } from '@/components/csrf-field';
@@ -26,13 +27,24 @@ import {
   AD_DECISION_LABELS,
   adDecisionOf,
   adminCampaignDecisions,
+  campaignReportRange,
   qualityEditable,
 } from '@/lib/ad-consoles';
 import { can } from '@/lib/operator';
-import { adCampaign } from '@/lib/server/advertising';
+import { adCampaign, adCampaignReport } from '@/lib/server/advertising';
+import { adPlacementLabel } from '@/lib/value-driver-consoles';
 import { currentSession } from '@/lib/server/roles';
 
 export const metadata: Metadata = { title: 'Campaign' };
+
+/** A ratio with nothing under it is a dash, never 0%. */
+function rateText(rate: number | null): string {
+  return rate === null ? '—' : `${(rate * 100).toFixed(2)}%`;
+}
+
+function moneyOrDash(minor: number | null, currency: string): string {
+  return minor === null ? '—' : formatMoney(minor, currency);
+}
 
 export default async function CampaignPage({
   params,
@@ -44,7 +56,13 @@ export default async function CampaignPage({
   const { campaignId } = await params;
   if (!z.uuid().safeParse(campaignId).success) notFound();
   const decided = adDecisionOf(one((await searchParams)['decided']));
-  const [session, detail] = await Promise.all([currentSession(), adCampaign(campaignId)]);
+  // TASK-320 · the last thirty UTC days of the report its advertiser reads.
+  const range = campaignReportRange(new Date());
+  const [session, detail, report] = await Promise.all([
+    currentSession(),
+    adCampaign(campaignId),
+    adCampaignReport(campaignId, range),
+  ]);
   if (!detail.ok && detail.reason === 'not_found') notFound();
 
   if (!detail.ok) {
@@ -59,7 +77,7 @@ export default async function CampaignPage({
   }
 
   const { campaign, transitions } = detail.data;
-  const decisions = adminCampaignDecisions(campaign.status);
+  const decisions = adminCampaignDecisions(campaign.status, campaign.kind);
   const canDecide = can(session, 'permission.ad.manage');
 
   return (
@@ -115,6 +133,55 @@ export default async function CampaignPage({
             ],
           ]}
         />
+      </Panel>
+
+      <Panel
+        title="Performance"
+        description={`${range.from} to ${range.to} (UTC). Invalid clicks are counted and never charged.`}
+      >
+        {report.ok ? (
+          <div className="flex flex-col gap-4" data-testid="campaign-performance">
+            <Facts
+              items={[
+                ['Impressions', String(report.data.totals.impressions)],
+                ['Clicks charged', String(report.data.totals.clicks)],
+                ['Invalid clicks', String(report.data.totals.invalidClicks)],
+                ['Click-through rate', rateText(adClickThroughRate(report.data.totals))],
+                ['Spend', formatMoney(report.data.totals.spendMinor, report.data.currency)],
+                [
+                  'Average cost per click',
+                  moneyOrDash(adAverageCostPerClickMinor(report.data.totals), report.data.currency),
+                ],
+                ['Leads', String(report.data.totals.leads)],
+              ]}
+            />
+            <DataTable
+              caption="The campaign by day and placement"
+              empty="Nothing was served in this window."
+              columns={[
+                { key: 'day', header: 'Day', mono: true },
+                { key: 'placement', header: 'Placement' },
+                { key: 'impressions', header: 'Impressions', numeric: true },
+                { key: 'clicks', header: 'Clicks', numeric: true },
+                { key: 'invalid', header: 'Invalid', numeric: true },
+                { key: 'spend', header: 'Spend', numeric: true },
+              ]}
+              rows={report.data.days.map((day) => ({
+                key: `${day.day}:${day.placement}`,
+                cells: {
+                  day: day.day,
+                  placement: adPlacementLabel(day.placement),
+                  impressions: String(day.impressions),
+                  clicks: String(day.clicks),
+                  invalid: String(day.invalidClicks),
+                  spend: formatMoney(day.spendMinor, report.data.currency),
+                },
+              }))}
+            />
+          </div>
+        ) : (
+          <ReadNotice reason={report.reason} />
+        )}
       </Panel>
 
       <Panel title="Creative" description="What a viewer sees, and the review of it.">

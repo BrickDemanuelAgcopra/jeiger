@@ -413,6 +413,31 @@ export class CampaignService {
     );
   }
 
+  /**
+   * TASK-320 · an administrator ends an **auction** campaign for good — the
+   * move the transition table has always allowed and no route took. Spend
+   * already accrued is still invoiced; ending never forgives it. A paid
+   * promotion is not ended here: rejecting it in review refunds it, and what
+   * a cancellation after it went live owes its buyer is undecided.
+   */
+  async cancelByAdmin(campaignId: string, adminId: string, note: string): Promise<AdCampaignRow> {
+    const current = await this.lockFreeRead(campaignId);
+    if (current.kind !== 'auction') {
+      throw new AdsRejectedError(
+        'invalid_transition',
+        'A paid promotion is not cancelled here: reject it in review, which refunds it.',
+      );
+    }
+    return this.adminMove(
+      campaignId,
+      adminId,
+      'cancelled',
+      note,
+      'ads.campaign.cancel',
+      'cancelled',
+    );
+  }
+
   /** Feature map §26 "ranking override": an administrator's quality score for a creative. */
   async setQuality(campaignId: string, adminId: string, quality: number): Promise<AdCampaignRow> {
     if (!(quality > 0 && quality <= 1)) {

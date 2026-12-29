@@ -35,6 +35,8 @@ import {
   type AdCampaign,
   type AdCreditEntry,
   type AdCredits,
+  type AdInvoicePage,
+  type AdReport,
   type AdPackage,
   type AdRevenueSplitReport,
   type ConfigKey,
@@ -50,6 +52,8 @@ import {
   AdminAdvertiserListQueryDto,
   AdminCampaignListQueryDto,
   AdminCreditGrantDto,
+  AdminInvoiceListQueryDto,
+  AdReportQueryDto,
   AdminCreditVoidDto,
   AdminNoteDto,
   AdminQualityDto,
@@ -59,11 +63,12 @@ import {
 } from './ads.dto.js';
 import { AdsRejectedError, answer } from './ads.errors.js';
 import { AdsStore } from './ads.store.js';
-import { toAdvertiser, toCampaign, toPackage } from './ads.views.js';
+import { toAdvertiser, toCampaign, toInvoice, toPackage } from './ads.views.js';
 import { parseOrRefuse } from './business-ads.controller.js';
 import { AdCreditService } from './billing/ad-credit.service.js';
 import { CampaignService } from './campaigns/campaign.service.js';
 import { AdCandidateCache } from './serving/ad-candidate.cache.js';
+import { AdStatsService } from './stats/ad-stats.service.js';
 
 const READ = 'permission.ad.read';
 const MANAGE = 'permission.ad.manage';
@@ -104,7 +109,67 @@ export class AdminAdsController {
     private readonly config: ConfigStore,
     private readonly audit: AuditService,
     private readonly credits: AdCreditService,
+    private readonly stats: AdStatsService,
   ) {}
+
+  /* ------------------------------------------- TASK-320 · the console's reads */
+
+  @Get('invoices')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'Businesses’ advertising invoices, newest first.',
+    description:
+      'What each was charged is already net of any ad credit. An organization’s invoices are its contract’s.',
+  })
+  @ApiOkResponse({ description: '`{ items, total }`.' })
+  async invoices(@Query() query: AdminInvoiceListQueryDto): Promise<AdInvoicePage> {
+    const { rows, total } = await this.store.listInvoices({
+      businessId: query.businessId,
+      status: query.status,
+      limit: query.limit ?? 50,
+      offset: query.offset ?? 0,
+    });
+    return { items: rows.map(toInvoice), total };
+  }
+
+  @Get('campaigns/:campaignId/report')
+  @RequiresPermission(READ)
+  @ApiOperation({
+    summary: 'One campaign’s impressions, clicks, invalid clicks, spend and leads by day.',
+    description: 'The report its advertiser reads, for any campaign.',
+  })
+  @ApiOkResponse({ description: 'The report.' })
+  async report(
+    @Param('campaignId', ParseUUIDPipe) campaignId: string,
+    @Query() query: AdReportQueryDto,
+  ): Promise<AdReport> {
+    return answer(async () => {
+      const row = await this.store.findCampaign(campaignId);
+      if (row === null) throw new AdsRejectedError('not_found', 'There is no such campaign.');
+      return this.stats.report(row, query.from, query.to);
+    });
+  }
+
+  @Post('campaigns/:campaignId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @RequiresPermission(MANAGE)
+  @ApiOperation({
+    summary: 'End an auction campaign for good.',
+    description:
+      'Spend already accrued is still invoiced. A paid promotion is refused: rejecting it in review refunds it.',
+  })
+  @ApiOkResponse({ description: 'The campaign.' })
+  async cancel(
+    @Param('campaignId', ParseUUIDPipe) campaignId: string,
+    @CurrentUser() principal: Principal,
+    @Body() body: AdminNoteDto,
+  ): Promise<AdCampaign> {
+    return answer(async () => {
+      const row = await this.campaigns.cancelByAdmin(campaignId, principal.id, body.note);
+      this.candidates.invalidate();
+      return toCampaign(row);
+    });
+  }
 
   /* ---------------------------------------------------------- ad credits */
 

@@ -32,14 +32,20 @@ import {
   AdAdvertiserPageSchema,
   AdCampaignDetailSchema,
   AdCampaignPageSchema,
+  AdCreditsSchema,
+  AdInvoicePageSchema,
   AdPackageListSchema,
+  AdReportSchema,
   type AdAdvertiserPage,
   type AdAdvertiserStatus,
   type AdCampaignDetail,
   type AdCampaignPage,
   type AdCampaignKind,
   type AdCampaignStatus,
+  type AdCredits,
+  type AdInvoicePage,
   type AdPackageList,
+  type AdReport,
 } from '@jeiger/contracts';
 import { z } from 'zod';
 
@@ -94,6 +100,35 @@ export async function adAdvertisers(filter: {
   return parsed(
     await readApi<unknown>(`/admin/ads/advertisers${queryString(filter)}`),
     AdAdvertiserPageSchema,
+  );
+}
+
+/** `GET /admin/ads/campaigns/:id/report` — TASK-320, the report its advertiser reads. */
+export async function adCampaignReport(
+  campaignId: string,
+  range: { readonly from: string; readonly to: string },
+): Promise<ReadResult<AdReport>> {
+  return parsed(
+    await readApi<unknown>(
+      `/admin/ads/campaigns/${encodeURIComponent(campaignId)}/report${queryString(range)}`,
+    ),
+    AdReportSchema,
+  );
+}
+
+/** `GET /admin/ads/invoices` — TASK-320, one business's advertising invoices, newest first. */
+export async function adInvoicesOf(businessId: string): Promise<ReadResult<AdInvoicePage>> {
+  return parsed(
+    await readApi<unknown>(`/admin/ads/invoices${queryString({ businessId, limit: 50 })}`),
+    AdInvoicePageSchema,
+  );
+}
+
+/** `GET /admin/ads/advertisers/:businessId/credits` — TASK-318's ledger, per advertiser. */
+export async function adCredits(businessId: string): Promise<ReadResult<AdCredits>> {
+  return parsed(
+    await readApi<unknown>(`/admin/ads/advertisers/${encodeURIComponent(businessId)}/credits`),
+    AdCreditsSchema,
   );
 }
 

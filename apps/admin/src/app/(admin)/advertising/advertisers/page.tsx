@@ -22,6 +22,7 @@ import { AD_ADVERTISER_STATUSES } from '@jeiger/contracts';
 import { PageHeader, Panel, ReadNotice } from '@/components/panel';
 import { Pager, one, pageHref } from '@/components/pager';
 import { DataTable, Dash, pageSummary } from '@/components/table';
+import { advertiserPath } from '@/lib/ad-consoles';
 import { offsetOf } from '@/lib/page-queues';
 import { adAdvertisers } from '@/lib/server/advertising';
 
@@ -85,6 +86,7 @@ export default async function AdvertisersPage({
                 { key: 'billing', header: 'Billed to', mono: true },
                 { key: 'since', header: 'Since', mono: true },
                 { key: 'campaigns', header: 'Campaigns' },
+                { key: 'credits', header: 'Credits' },
               ]}
               rows={advertisers.data.items.map((advertiser) => ({
                 key: advertiser.businessId,
@@ -112,6 +114,16 @@ export default async function AdvertisersPage({
                       className="text-link underline underline-offset-2"
                     >
                       Campaigns
+                    </Link>
+                  ),
+                  // TASK-320 · the advertiser's ad credits: read, grant, take back.
+                  credits: (
+                    <Link
+                      href={advertiserPath(advertiser.businessId) as Route}
+                      className="text-link underline underline-offset-2"
+                      aria-label={`Credits of ${advertiser.businessId}`}
+                    >
+                      Credits
                     </Link>
                   ),
                 },

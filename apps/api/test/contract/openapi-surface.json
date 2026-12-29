@@ -144,6 +144,24 @@
       }
     }
   },
+  "/api/v1/admin/ads/campaigns/{campaignId}/cancel": {
+    "post": {
+      "operationId": "AdminAdsController_cancel_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string"
+      ],
+      "requestBody": "application/json:AdminNoteDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/admin/ads/campaigns/{campaignId}/quality": {
     "put": {
       "operationId": "AdminAdsController_quality_v1",
@@ -175,6 +193,25 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/campaigns/{campaignId}/report": {
+    "get": {
+      "operationId": "AdminAdsController_report_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:campaignId!:string",
+        "query:from!:string",
+        "query:to!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
@@ -501,6 +538,26 @@
         "bearer"
       ],
       "parameters": [],
+      "requestBody": null,
+      "responses": {
+        "200": "empty",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    }
+  },
+  "/api/v1/admin/ads/invoices": {
+    "get": {
+      "operationId": "AdminAdsController_invoices_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "query:businessId?:string",
+        "query:limit?:number",
+        "query:offset?:number",
+        "query:status?:string"
+      ],
       "requestBody": null,
       "responses": {
         "200": "empty",

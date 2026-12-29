@@ -1099,6 +1099,33 @@ export class AdsStore {
       .find({ where: { businessId }, order: { createdAt: 'DESC' }, take: limit });
   }
 
+  /** TASK-320 · businesses' advertising invoices for the console, newest first. */
+  async listInvoices(filter: {
+    readonly businessId?: string | undefined;
+    readonly status?: AdInvoiceStatus | undefined;
+    readonly limit: number;
+    readonly offset: number;
+  }): Promise<{ rows: AdInvoiceRow[]; total: number }> {
+    const query = this.dataSource
+      .getRepository(AdInvoiceRow)
+      .createQueryBuilder('invoice')
+      // An organization's invoice is its contract's, on Enterprise Ads.
+      .where('invoice.business_id IS NOT NULL');
+    if (filter.businessId !== undefined) {
+      query.andWhere('invoice.business_id = :businessId', { businessId: filter.businessId });
+    }
+    if (filter.status !== undefined) {
+      query.andWhere('invoice.status = :status', { status: filter.status });
+    }
+    const [rows, total] = await query
+      .orderBy('invoice.created_at', 'DESC')
+      .addOrderBy('invoice.id', 'DESC')
+      .take(filter.limit)
+      .skip(filter.offset)
+      .getManyAndCount();
+    return { rows, total };
+  }
+
   async countInvoices(
     manager: EntityManager,
     businessId: string,

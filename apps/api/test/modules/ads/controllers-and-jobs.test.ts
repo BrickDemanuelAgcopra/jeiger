@@ -55,6 +55,8 @@ const CREDITS_VIEW = {
   balances: [{ currency: 'GBP', balanceMinor: 500 }],
   entries: [CREDIT_ENTRY],
 };
+/** TASK-320 · the report service the admin console's campaign page asks. */
+const adminStats = { report: vi.fn(async () => ({ totals: {}, days: [] })) };
 const credits = {
   view: vi.fn(async () => CREDITS_VIEW),
   grant: vi.fn(async () => CREDIT_ENTRY),
@@ -527,6 +529,7 @@ describe('AdminAdsController', () => {
       config as never,
       audit as never,
       credits as never,
+      adminStats as never,
     );
   }
 
@@ -1032,6 +1035,7 @@ describe('ad credits on both consoles (TASK-318)', () => {
     {} as never,
     {} as never,
     credits as never,
+    adminStats as never,
   );
   const business = new BusinessAdsController(
     {} as never,
@@ -1090,5 +1094,74 @@ describe('ad credits on both consoles (TASK-318)', () => {
     await expect(admin.voidCredit(CREDIT, principal, { reason: 'Again' })).rejects.toMatchObject({
       status: 409,
     });
+  });
+});
+
+describe('the admin console’s reads and its cancel (TASK-320)', () => {
+  const store = {
+    listInvoices: vi.fn(async () => ({
+      rows: [
+        {
+          id: '88888888-8888-4888-8888-888888888888',
+          businessId: BUSINESS,
+          periodStart: '2026-12-01',
+          periodEnd: '2026-12-01',
+          amountMinor: '1034',
+          emailMinor: '0',
+          syndicatedMinor: '0',
+          currency: 'GBP',
+          status: 'paid',
+          transactionId: null,
+          attempts: 1,
+          createdAt: new Date('2026-12-02T00:00:00Z'),
+        },
+      ],
+      total: 1,
+    })),
+    findCampaign: vi.fn(async (id: string) => (id === CAMPAIGN ? { id: CAMPAIGN } : null)),
+  };
+  const campaigns = {
+    cancelByAdmin: vi.fn(async () => {
+      throw new AdsRejectedError('invalid_transition', 'A paid promotion is not cancelled here.');
+    }),
+  };
+  const candidates = { invalidate: vi.fn() };
+  const admin = new AdminAdsController(
+    store as never,
+    campaigns as never,
+    candidates as never,
+    {} as never,
+    {} as never,
+    credits as never,
+    adminStats as never,
+  );
+
+  it('lists businesses’ invoices with the page’s defaults and its filters', async () => {
+    const page = await admin.invoices({ businessId: BUSINESS, status: 'paid' } as never);
+    expect(page).toMatchObject({ total: 1, items: [{ amountMinor: 1034, status: 'paid' }] });
+    expect(store.listInvoices).toHaveBeenCalledWith({
+      businessId: BUSINESS,
+      status: 'paid',
+      limit: 50,
+      offset: 0,
+    });
+  });
+
+  it('reads any campaign’s report, and a campaign that is not there is a 404', async () => {
+    await admin.report(CAMPAIGN, { from: '2026-12-01', to: '2026-12-07' });
+    expect(adminStats.report).toHaveBeenCalledWith({ id: CAMPAIGN }, '2026-12-01', '2026-12-07');
+    await expect(
+      admin.report('99999999-9999-4999-8999-999999999999', {
+        from: '2026-12-01',
+        to: '2026-12-07',
+      }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('maps the service’s refusal to cancel a promotion, and drops no cache for it', async () => {
+    await expect(admin.cancel(CAMPAIGN, principal, { note: 'Fraud' })).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(candidates.invalidate).not.toHaveBeenCalled();
   });
 });
