@@ -15150,22 +15150,6 @@
     }
   },
   "/api/v1/businesses/{businessId}/saved-replies/{replyId}": {
-    "delete": {
-      "operationId": "InboxAutomationController_removeReply_v1",
-      "security": [
-        "bearer"
-      ],
-      "parameters": [
-        "path:businessId!:string",
-        "path:replyId!:string"
-      ],
-      "requestBody": null,
-      "responses": {
-        "204": "empty",
-        "401": "application/json:ErrorResponseDto",
-        "403": "application/json:ErrorResponseDto"
-      }
-    },
     "put": {
       "operationId": "InboxAutomationController_editReply_v1",
       "security": [
@@ -15179,6 +15163,22 @@
       "responses": {
         "200": "empty",
         "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto"
+      }
+    },
+    "delete": {
+      "operationId": "InboxAutomationController_removeReply_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:replyId!:string"
+      ],
+      "requestBody": null,
+      "responses": {
+        "204": "empty",
         "401": "application/json:ErrorResponseDto",
         "403": "application/json:ErrorResponseDto"
       }
