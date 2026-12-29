@@ -14,7 +14,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { ReservationFeeService } from '../../../src/modules/restaurant/reservation-fees/reservation-fee.service.js';
 import type {
   NewReservationFeeCharge,
+  NewReservationFeeRefund,
   ReservationFeeChargeRow,
+  ReservationFeeRefundRow,
 } from '../../../src/modules/restaurant/reservation-fees/reservation-fee.store.js';
 import { RestaurantRejectedError } from '../../../src/modules/restaurant/restaurant.errors.js';
 
@@ -46,6 +48,11 @@ function build(
     charge?: { status: 'succeeded' | 'pending' | 'failed' | 'no_method'; code?: string };
     paid?: boolean;
     settle?: 'succeeded' | 'pending' | 'failed';
+    /** What commerce answers a refund; `'throw'` is a fault nobody named. */
+    refund?:
+      | { status: 'refunded'; refundTransactionId: string | null }
+      | { status: 'failed'; code: string }
+      | 'throw';
   } = {},
 ) {
   const order: string[] = [];
@@ -60,19 +67,25 @@ function build(
     ...options.reservation,
   };
   const rows: ReservationFeeChargeRow[] = [];
+  const refunds: ReservationFeeRefundRow[] = [];
   let sequence = 0;
+  let refundSequence = 0;
+  // Replaceable, so a test can let a refund that threw answer on its next try.
+  const answers = { refund: options.refund };
 
   const reservations = {
     findReservation: async (id: string) => (id === RESERVATION ? reservation : null),
     lockReservation: async (id: string) => (id === RESERVATION ? reservation : null),
     transaction: async <T>(work: (manager: object) => Promise<T>): Promise<T> => {
       const before = rows.length;
+      const refundsBefore = refunds.length;
       try {
         const result = await work({});
         order.push('commit');
         return result;
       } catch (error) {
         rows.length = before;
+        refunds.length = refundsBefore;
         throw error;
       }
     },
@@ -124,6 +137,41 @@ function build(
         paidOutAt: paid ? NOW : current.paidOutAt,
       };
     },
+    listRefundsFor: async () => refunds.toReversed(),
+    insertRefund: async (input: NewReservationFeeRefund) => {
+      refundSequence += 1;
+      const row: ReservationFeeRefundRow = {
+        id: `refund-${String(refundSequence)}`,
+        status: 'pending',
+        refundTransactionId: null,
+        failureCode: null,
+        createdAt: new Date(NOW.getTime() + 1_000 + refundSequence),
+        ...input,
+      };
+      refunds.push(row);
+      order.push('refund:pending');
+      return row;
+    },
+    settleRefund: async (
+      id: string,
+      patch: {
+        status: ReservationFeeRefundRow['status'];
+        refundTransactionId: string | null;
+        failureCode: string | null;
+      },
+    ) => {
+      const index = refunds.findIndex((row) => row.id === id);
+      const current = refunds[index];
+      if (current === undefined || current.status !== 'pending') return null;
+      const next = {
+        ...current,
+        status: patch.status,
+        refundTransactionId: patch.refundTransactionId ?? current.refundTransactionId,
+        failureCode: patch.failureCode,
+      };
+      refunds[index] = next;
+      return next;
+    },
   };
   const billing = {
     payable: vi.fn(async () => options.payable ?? true),
@@ -136,6 +184,11 @@ function build(
     payOut: vi.fn(async (_request: Record<string, unknown>) => {
       order.push('payout');
       return { payoutTransactionId: 'tx-payout', paid: options.paid ?? true };
+    }),
+    refund: vi.fn(async (_request: Record<string, unknown>) => {
+      order.push('refund');
+      if (answers.refund === 'throw') throw new Error('The provider did not answer.');
+      return answers.refund ?? { status: 'refunded' as const, refundTransactionId: 'tx-refund' };
     }),
   };
   const audit = { records: [] as Record<string, unknown>[] };
@@ -160,7 +213,9 @@ function build(
   );
   const decide = (input: Record<string, unknown>) =>
     service.decide(BUSINESS, RESERVATION, input as never, HOST, NOW);
-  return { service, rows, order, billing, audit, decide };
+  const refund = (input: Record<string, unknown> = { reason: 'Charged by mistake.' }) =>
+    service.refund(BUSINESS, RESERVATION, input as never, HOST, NOW);
+  return { service, rows, refunds, order, billing, audit, decide, refund, answers };
 }
 
 describe('charging a fee', () => {
@@ -181,8 +236,14 @@ describe('charging a fee', () => {
       region: 'GB',
       idempotencyKey: 'reservation-fee:fee-1',
     });
+    // The payout is told the charge's ledger row, so it can say which charge it paid (TASK-340).
     expect(h.billing.payOut).toHaveBeenCalledWith(
-      expect.objectContaining({ chargeId: 'fee-1', amount: 2_500, feeAmount: 250 }),
+      expect.objectContaining({
+        chargeId: 'fee-1',
+        chargeTransactionId: 'tx-1',
+        amount: 2_500,
+        feeAmount: 250,
+      }),
     );
     expect(view.decisions[0]).toMatchObject({
       decision: 'charge',
@@ -326,5 +387,146 @@ describe('reading a fee', () => {
     expect(view.decisions[0]).toMatchObject({ status: 'succeeded', paidOut: false });
     // Once at the charge, once more at the read that followed.
     expect(h.billing.payOut).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('refunding a charged fee', () => {
+  it('writes the refund, commits, then gives the whole charge back through commerce', async () => {
+    const h = build();
+    await h.decide({ decision: 'charge', amountMinor: 1_000, reason: 'Half, as agreed.' });
+    h.order.length = 0;
+    const view = await h.refund({ reason: 'Charged by mistake.' });
+
+    expect(h.order).toEqual(['refund:pending', 'commit', 'refund']);
+    // No amount travels: commerce refunds what is left of the charge, which is all of it.
+    expect(h.billing.refund).toHaveBeenCalledWith({
+      transactionId: 'tx-1',
+      actorId: HOST,
+      reservationId: RESERVATION,
+      chargeId: 'fee-1',
+      idempotencyKey: 'reservation-fee-refund:refund-1',
+    });
+    expect(view.decisions[0]).toMatchObject({
+      status: 'succeeded',
+      amountMinor: 1_000,
+      refund: {
+        id: 'refund-1',
+        status: 'succeeded',
+        amountMinor: 1_000,
+        reason: 'Charged by mistake.',
+        refundedBy: HOST,
+        failureCode: null,
+      },
+    });
+    expect(h.refunds[0]).toMatchObject({ refundTransactionId: 'tx-refund' });
+    // Still the reservation's answer: a refunded fee is not charged again.
+    expect(view.refusal).toBe('already_decided');
+    expect(h.audit.records.at(-1)).toMatchObject({
+      actorId: HOST,
+      action: 'reservation.fee_refund',
+      entityId: RESERVATION,
+      after: { refundId: 'refund-1', decisionId: 'fee-1', amountMinor: 1_000 },
+    });
+  });
+
+  it('refunds once: a second press is refused and commerce is not asked again', async () => {
+    const h = build();
+    await h.decide({ decision: 'charge', reason: 'No show.' });
+    await h.refund();
+    expect(await refusal(h.refund({ reason: 'Again.' }))).toMatchObject({
+      reason: 'invalid_transition',
+      refusal: 'already_refunded',
+    });
+    expect(h.billing.refund).toHaveBeenCalledOnce();
+    expect(h.refunds).toHaveLength(1);
+  });
+
+  it('says why a fee that was waived, never charged, declined or not settled cannot be refunded', async () => {
+    const none = build();
+    expect(await refusal(none.refund())).toMatchObject({ refusal: 'not_charged' });
+
+    const waived = build();
+    await waived.decide({ decision: 'waive', reason: 'Flight cancelled.' });
+    expect(await refusal(waived.refund())).toMatchObject({ refusal: 'waived' });
+
+    const declined = build({ charge: { status: 'failed', code: 'card_declined' } });
+    await declined.decide({ decision: 'charge', reason: 'No show.' });
+    expect(await refusal(declined.refund())).toMatchObject({ refusal: 'not_charged' });
+
+    const unsettled = build({ charge: { status: 'pending' } });
+    await unsettled.decide({ decision: 'charge', reason: 'No show.' });
+    expect(await refusal(unsettled.refund())).toMatchObject({ refusal: 'not_settled' });
+
+    for (const h of [none, waived, declined, unsettled]) {
+      expect(h.billing.refund).not.toHaveBeenCalled();
+      expect(h.refunds).toEqual([]);
+      expect(h.audit.records.some((record) => record['action'] === 'reservation.fee_refund')).toBe(
+        false,
+      );
+    }
+  });
+
+  it('is another venue’s 404', async () => {
+    const h = build();
+    await h.decide({ decision: 'charge', reason: 'No show.' });
+    expect(
+      await refusal(
+        h.service.refund(
+          '99999999-9999-4999-8999-999999999999',
+          RESERVATION,
+          { reason: 'Charged by mistake.' },
+          HOST,
+          NOW,
+        ),
+      ),
+    ).toMatchObject({ reason: 'not_found' });
+    expect(h.billing.refund).not.toHaveBeenCalled();
+  });
+
+  it('keeps a refund commerce refused as failed, and lets it be asked again', async () => {
+    const h = build({ refund: { status: 'failed', code: 'not_configured' } });
+    await h.decide({ decision: 'charge', reason: 'No show.' });
+    const first = await h.refund();
+    expect(first.decisions[0]?.refund).toMatchObject({
+      status: 'failed',
+      failureCode: 'not_configured',
+    });
+
+    h.answers.refund = { status: 'refunded', refundTransactionId: 'tx-refund' };
+    const second = await h.refund({ reason: 'Trying again.' });
+    expect(second.decisions[0]?.refund).toMatchObject({ id: 'refund-2', status: 'succeeded' });
+    // A new decision, so a new key: the provider is not handed the failed attempt's.
+    expect(h.billing.refund).toHaveBeenLastCalledWith(
+      expect.objectContaining({ idempotencyKey: 'reservation-fee-refund:refund-2' }),
+    );
+    expect(h.refunds.map((row) => row.status)).toEqual(['failed', 'succeeded']);
+  });
+
+  it('asks again on the next read, with the same key, when the answer never came', async () => {
+    const h = build({ refund: 'throw' });
+    await h.decide({ decision: 'charge', reason: 'No show.' });
+    // The press itself, then the read `refund` ends with: both threw, and the refund waits.
+    const view = await h.refund();
+    expect(view.decisions[0]?.refund).toMatchObject({ status: 'pending' });
+    // In flight, it stands: a second press is refused rather than starting another.
+    expect(await refusal(h.refund())).toMatchObject({ refusal: 'already_refunded' });
+
+    h.answers.refund = { status: 'refunded', refundTransactionId: null };
+    const later = await h.service.view(BUSINESS, RESERVATION, NOW);
+    expect(later.decisions[0]?.refund).toMatchObject({ status: 'succeeded' });
+    const keys = h.billing.refund.mock.calls.map(([request]) => request['idempotencyKey']);
+    expect(new Set(keys)).toEqual(new Set(['reservation-fee-refund:refund-1']));
+    expect(h.refunds).toHaveLength(1);
+  });
+
+  it('does not send the venue a share of a charge that was refunded first', async () => {
+    const h = build({ paid: false });
+    await h.decide({ decision: 'charge', reason: 'No show.' });
+    const before = h.billing.payOut.mock.calls.length;
+    const view = await h.refund();
+    // Every read retries a share that could not be sent, except for a refunded charge.
+    await h.service.view(BUSINESS, RESERVATION, NOW);
+    expect(h.billing.payOut).toHaveBeenCalledTimes(before);
+    expect(view.decisions[0]).toMatchObject({ paidOut: false, refund: { status: 'succeeded' } });
   });
 });

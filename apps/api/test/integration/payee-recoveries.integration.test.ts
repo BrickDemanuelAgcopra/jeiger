@@ -21,6 +21,7 @@ import { PayeeRecoveries1789020100000 } from '../../src/migrations/1789020100000
 import { PayoutChargeLines1789020410000 } from '../../src/migrations/1789020410000-PayoutChargeLines.js';
 import { BusinessEarningsController } from '../../src/modules/commerce/recoveries/business-earnings.controller.js';
 import { PayeeRecoveryService } from '../../src/modules/commerce/recoveries/payee-recovery.service.js';
+import { ReservationFeeBillingService } from '../../src/modules/commerce/reservation-fees/reservation-fee-billing.service.js';
 
 const env = {
   DATABASE_URL: process.env['DATABASE_URL'] ?? '',
@@ -348,6 +349,159 @@ describe('a refund after the payee was paid', () => {
     expect(await recoveries.chargeReturned(id(89))).toBe(0);
     expect(await recoveries.chargeReturned(id(81))).toBe(0);
     expect(await row()).toEqual([]);
+  });
+});
+
+/**
+ * The real fee billing over this suite's ledger table: `record`, `advance` and
+ * `findById` are the three ledger calls its payout makes, written here as the
+ * statements they come to, so the payout's own line is judged by the real
+ * `recordPaid` ("adds up to exactly what the payout sent").
+ */
+function feeBilling(recoveries: PayeeRecoveryService, transfers: { amount: number }[]) {
+  const ledger = {
+    record: async (entry: {
+      payeeId: string;
+      amount: number;
+      feeAmount: number;
+      currency: string;
+      metadata: Record<string, string>;
+    }) => {
+      await dataSource.query(
+        `INSERT INTO transactions (id, type, status, payee_id, amount, fee_amount, currency, metadata)
+         VALUES ($1, 'payout', 'pending', $2, $3, $4, $5, $6::jsonb)`,
+        [
+          id(91),
+          entry.payeeId,
+          entry.amount,
+          entry.feeAmount,
+          entry.currency,
+          JSON.stringify(entry.metadata),
+        ],
+      );
+      return { id: id(91) };
+    },
+    advance: async (transactionId: string, status: string, providerRef?: string) => {
+      await dataSource.query(
+        `UPDATE transactions SET status = $2, provider_ref = COALESCE($3, provider_ref) WHERE id = $1`,
+        [transactionId, status, providerRef ?? null],
+      );
+    },
+    findById: async (transactionId: string) =>
+      (
+        (await dataSource.query(`SELECT id, type, status FROM transactions WHERE id = $1`, [
+          transactionId,
+        ])) as { id: string; type: string; status: string }[]
+      )[0] ?? null,
+  };
+  const stripe = {
+    isConfigured: () => true,
+    createTransfer: async (args: { amount: number }) => {
+      transfers.push({ amount: args.amount });
+      return { id: 'tr_fee' };
+    },
+  };
+  const accounts = { payableAccount: async () => ({ stripeAccountId: 'acct_venue' }) };
+  return new ReservationFeeBillingService(
+    {} as never,
+    ledger as never,
+    stripe as never,
+    accounts as never,
+    {} as never,
+    recoveries,
+  );
+}
+
+describe('a reservation fee refunded after the venue was paid (TASK-330)', () => {
+  const feePayout = {
+    chargeId: id(92),
+    chargeTransactionId: id(90),
+    reservationId: id(93),
+    businessId: BUSINESS,
+    amount: 2500,
+    feeAmount: 250,
+    feeScheduleId: null,
+    currency: 'USD' as const,
+    region: null,
+    payoutTransactionId: null,
+  };
+
+  /** The guest's charge on the ledger, as the fee's own charge records it. */
+  async function feeCharge(status: string): Promise<void> {
+    await dataSource.query(
+      `INSERT INTO transactions (id, type, status, provider_ref, amount, fee_amount, metadata)
+       VALUES ($1, 'reservation_fee', $2, 'pi_fee', 2500, 250, '{}'::jsonb)`,
+      [id(90), status],
+    );
+  }
+
+  it('says which charge its payout paid, and the whole refund takes the venue’s share back', async () => {
+    await feeCharge('succeeded');
+    const recoveries = service();
+    const transfers: { amount: number }[] = [];
+    expect(await feeBilling(recoveries, transfers).payOut(feePayout)).toEqual({
+      payoutTransactionId: id(91),
+      paid: true,
+    });
+    // Nothing was owed: the venue is sent the fee less the platform's share, as before.
+    expect(transfers).toEqual([{ amount: 2250 }]);
+    // The line was kept, so it added up to exactly what the payout sent.
+    expect(await linesOf(id(91))).toEqual([{ charge: id(90), paid: '2250' }]);
+
+    // The finance desk's refund returns the whole charge, then says so (`RefundService`).
+    await dataSource.query(`UPDATE transactions SET status = 'refunded' WHERE id = $1`, [id(90)]);
+    expect(await recoveries.chargeReturned(id(90))).toBe(1);
+    expect(await recoveries.chargeReturned(id(90))).toBe(0);
+    expect(reversals).toEqual([expect.objectContaining({ transferId: 'tr_fee', amount: 2250 })]);
+    expect(
+      (await dataSource.query(
+        `SELECT reason, amount_minor, status, payee_id FROM payee_recoveries`,
+      )) as unknown[],
+    ).toEqual([
+      { reason: 'refund', amount_minor: '2250', status: 'recovered', payee_id: BUSINESS },
+    ]);
+  });
+
+  it('holds a refused reversal back from the venue’s next fee payout', async () => {
+    await feeCharge('refunded');
+    // An earlier fee: paid out, then refunded, and the venue's account could not give it back.
+    await dataSource.query(
+      `INSERT INTO transactions (id, type, status, payee_id, provider_ref, amount, fee_amount, metadata)
+       VALUES ($1, 'payout', 'succeeded', $2, 'tr_old', 2500, 250, '{}'::jsonb)`,
+      [id(94), BUSINESS],
+    );
+    reversalWorks = false;
+    const recoveries = service();
+    await recoveries.recordPaid(id(94), [{ chargeTransactionId: id(90), paidMinor: 2250 }]);
+    expect(await recoveries.chargeReturned(id(90))).toBe(1);
+
+    // The next fee: 4 000 less 400 for the platform is 3 600, of which 2 250 is held back.
+    await dataSource.query(
+      `INSERT INTO transactions (id, type, status, provider_ref, amount, fee_amount, metadata)
+       VALUES ($1, 'reservation_fee', 'succeeded', 'pi_next', 4000, 400, '{}'::jsonb)`,
+      [id(95)],
+    );
+    const transfers: { amount: number }[] = [];
+    const next = { ...feePayout, chargeTransactionId: id(95), amount: 4000, feeAmount: 400 };
+    const billing = feeBilling(recoveries, transfers);
+    expect(await billing.payOut(next)).toMatchObject({ paid: true });
+    expect(transfers).toEqual([{ amount: 1350 }]);
+    // The line is still the venue's whole share of that fee, so it is kept.
+    expect(await linesOf(id(91))).toEqual([{ charge: id(95), paid: '3600' }]);
+    expect((await recoveries.list({ payeeId: BUSINESS })).outstanding).toEqual([]);
+  });
+
+  it('pays nobody for a fee the guest was given back before the transfer', async () => {
+    await feeCharge('refunded');
+    const transfers: { amount: number }[] = [];
+    expect(await feeBilling(service(), transfers).payOut(feePayout)).toEqual({
+      payoutTransactionId: null,
+      paid: false,
+    });
+    expect(transfers).toEqual([]);
+    expect(
+      (await dataSource.query(`SELECT 1 FROM transactions WHERE type = 'payout'`)) as unknown[],
+    ).toEqual([]);
   });
 });
 

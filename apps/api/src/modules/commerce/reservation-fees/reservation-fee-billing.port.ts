@@ -14,6 +14,12 @@
  *
  * A venue that cannot be paid is refused the charge (`payable`), because money
  * taken for a payee that may never exist is a liability with no owner.
+ *
+ * 3. `refund` gives the guest the whole charge back through `RefundService` —
+ *    the finance desk's own path, so the `refund` row, the provider's refund
+ *    and the recovery of the venue's share (`PAYEE_RECOVERIES.chargeReturned`,
+ *    TASK-340) happen in one place. `payOut` says which charge its transfer
+ *    paid, which is what lets that recovery find it.
  */
 
 import type { CurrencyCode } from '@jeiger/contracts';
@@ -46,6 +52,12 @@ export interface ReservationFeeChargeOutcome {
 export interface ReservationFeePayoutRequest {
   /** The decision the payout is for; the transfer's idempotency key is built from it. */
   readonly chargeId: string;
+  /**
+   * The charge's own ledger row. With it the payout says which charge it paid
+   * (TASK-340), so a refund or a lost dispute later can be taken back from this
+   * transfer; without it the venue is paid exactly as before and nothing is said.
+   */
+  readonly chargeTransactionId?: string | null | undefined;
   readonly reservationId: string;
   readonly businessId: string;
   readonly amount: number;
@@ -62,6 +74,34 @@ export interface ReservationFeePayoutOutcome {
   readonly paid: boolean;
 }
 
+export interface ReservationFeeRefundRequest {
+  /** The charge's ledger row: what is refunded, whole. */
+  readonly transactionId: string;
+  /** The staff member who asked. */
+  readonly actorId: string;
+  readonly reservationId: string;
+  /** The charge decision, carried on the `refund` row. */
+  readonly chargeId: string;
+  /** One per refund decision: a retried press reuses the recorded attempt. */
+  readonly idempotencyKey: string;
+}
+
+export type ReservationFeeRefundOutcome =
+  | {
+      /**
+       * The money has gone back, or is on its way. `refundTransactionId` is
+       * `null` when it had already gone back by another door (the finance desk,
+       * or this same refund asked twice at once).
+       */
+      readonly status: 'refunded';
+      readonly refundTransactionId: string | null;
+    }
+  | {
+      readonly status: 'failed';
+      /** `not_configured`, `not_refundable`, or the platform's word for it. */
+      readonly code: string;
+    };
+
 export interface ReservationFeeBillingPort {
   /** Whether the venue has an account a transfer can be sent to. */
   payable(businessId: string): Promise<boolean>;
@@ -70,4 +110,10 @@ export interface ReservationFeeBillingPort {
   settle(transactionId: string): Promise<'succeeded' | 'pending' | 'failed'>;
   /** Never throws: a transfer that could not be made is `paid: false` and can be retried. */
   payOut(request: ReservationFeePayoutRequest): Promise<ReservationFeePayoutOutcome>;
+  /**
+   * Give the guest the whole charge back. A refusal is an outcome; only a fault
+   * nobody named (the provider unreachable) throws, and the same key may then
+   * be asked again.
+   */
+  refund(request: ReservationFeeRefundRequest): Promise<ReservationFeeRefundOutcome>;
 }

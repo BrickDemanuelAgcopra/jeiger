@@ -54,7 +54,11 @@ import { z } from 'zod';
 import { failure, fromZod, success, type ActionResult } from '@/actions/action-result';
 import { authorise } from '@/actions/guard';
 import { parseAreas, parseHostBooking, parseSettings, parseShifts } from '@/lib/reservation-form';
-import { readFeeDecisionForm, reservationFeePath } from '@/lib/reservation-fee-form';
+import {
+  readFeeDecisionForm,
+  readFeeRefundForm,
+  reservationFeePath,
+} from '@/lib/reservation-fee-form';
 import { businessPath } from '@/lib/routes';
 import { ApiError, apiFetch } from '@/lib/server/api-client';
 import { apiFailure } from '@/lib/server/api-failure';
@@ -488,6 +492,73 @@ async function decideFee(form: FormData, decision: 'charge' | 'waive'): Promise<
           {
             code: 'unavailable',
           },
+        );
+      }
+    }
+    return apiFailure(error);
+  }
+
+  revalidateSection(businessId);
+  redirect(reservationFeePath(businessId, reservationId, outcome) as Route);
+}
+
+/**
+ * Give a charged fee back to the guest, whole
+ * (`POST …/reservations/:id/fee/refund`, `permission.reservation.manage`).
+ *
+ * Its own action, like the other two answers: a Refund button cannot be
+ * re-pointed at a charge by editing the page. It sends a reason and nothing
+ * else — no amount exists to edit, because a refund is always the whole charge
+ * — and the API judges, under its lock, whether this fee can be refunded at
+ * all. A second press is refused there rather than refunding twice.
+ */
+export async function refundReservationFee(
+  _previous: Write<never> | undefined,
+  form: FormData,
+): Promise<Write<never>> {
+  const businessId = String(form.get('businessId') ?? '');
+  const reservationId = String(form.get('reservationId') ?? '');
+  const allowed = await authorise(form, businessId, MANAGE);
+  if (!allowed.ok) return allowed;
+  if (!z.uuid().safeParse(reservationId).success) {
+    return failure('That reservation could not be found.', { code: 'not_found' });
+  }
+  const read = readFeeRefundForm(form);
+  if (!read.ok) {
+    return failure('Check the reason.', {
+      code: 'validation_failed',
+      fieldErrors: read.fieldErrors,
+    });
+  }
+
+  let outcome: 'refunded' | 'refund_failed' | 'refund_pending';
+  try {
+    const after = ReservationFeeViewSchema.parse(
+      await call<unknown>(allowed.auth.token, {
+        method: 'POST',
+        path: `${base(businessId)}/${encodeURIComponent(reservationId)}/fee/refund`,
+        body: read.input,
+      }),
+    );
+    // At most one decision is a charge that stands, and the refund is on it.
+    const status = after.decisions.find((decision) => decision.refund !== null)?.refund?.status;
+    outcome =
+      status === 'succeeded'
+        ? 'refunded'
+        : status === 'failed'
+          ? 'refund_failed'
+          : 'refund_pending';
+  } catch (error) {
+    if (error instanceof ApiError) {
+      const refusal = error.envelope.details?.['refusal'];
+      if (typeof refusal === 'string') {
+        return failure(error.envelope.message, { code: `fee_refund_${refusal}` });
+      }
+      // A 5xx arrives with no reason: say what is known, which is that the read decides.
+      if (error.status >= 500) {
+        return failure(
+          'That could not be completed. Open the fee again to see whether anything was refunded.',
+          { code: 'unavailable' },
         );
       }
     }

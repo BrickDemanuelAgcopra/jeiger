@@ -21,17 +21,29 @@
  *   share. Each money call is keyed by the decision, so a retried press reuses
  *   the recorded attempt. A declined card leaves a `failed` row and the fee
  *   open to another decision.
+ * - **A charged fee can be given back, whole** (`refund`), by the same people,
+ *   with a reason, in the same order: the refund is written `pending` and
+ *   audited under the lock, committed, and only then asked of commerce, whose
+ *   `RefundService` records the `refund` row, asks the provider and takes the
+ *   venue's share back (TASK-340). Never in part: how a part refund divides
+ *   between the venue and the platform is undecided (PRD §12 q1523). A refund
+ *   that could not be made is kept `failed` and may be asked again; one whose
+ *   answer never came is asked again, with the same key, on the next read.
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  RESERVATION_FEE_SETTLED_STATUSES,
   reservationFeeDeadline,
+  reservationFeeRefundRefusal,
   reservationFeeRefusal,
   reservationFeeSettled,
   type ConfigContext,
   type CurrencyCode,
   type ReservationFeeDecision,
   type ReservationFeeDecisionWrite,
+  type ReservationFeeRefundRefusal,
+  type ReservationFeeRefundWrite,
   type ReservationFeeRefusal,
   type ReservationFeeRules,
   type ReservationFeeView,
@@ -48,7 +60,11 @@ import type { ReservationRow } from '../entities/restaurant.entities.js';
 import { RestaurantCapabilities } from '../restaurant-capabilities.service.js';
 import { RestaurantRejectedError } from '../restaurant.errors.js';
 import { RestaurantStore } from '../restaurant.store.js';
-import { ReservationFeeStore, type ReservationFeeChargeRow } from './reservation-fee.store.js';
+import {
+  ReservationFeeStore,
+  type ReservationFeeChargeRow,
+  type ReservationFeeRefundRow,
+} from './reservation-fee.store.js';
 
 const SENTENCES: Readonly<Record<ReservationFeeRefusal, string>> = {
   nothing_due: 'This reservation has no fee to charge.',
@@ -63,6 +79,34 @@ const SENTENCES: Readonly<Record<ReservationFeeRefusal, string>> = {
 
 function refused(refusal: ReservationFeeRefusal): RestaurantRejectedError {
   return new RestaurantRejectedError('invalid_transition', SENTENCES[refusal], { refusal });
+}
+
+const REFUND_SENTENCES: Readonly<Record<ReservationFeeRefundRefusal, string>> = {
+  not_charged: 'This fee was not charged, so there is nothing to refund.',
+  waived: 'This fee was waived, so there is nothing to refund.',
+  not_settled: 'The bank has not answered the charge yet. It can be refunded once it has.',
+  already_refunded: 'This fee has already been refunded.',
+};
+
+function refundRefused(refusal: ReservationFeeRefundRefusal): RestaurantRejectedError {
+  return new RestaurantRejectedError('invalid_transition', REFUND_SENTENCES[refusal], { refusal });
+}
+
+/** The decision that is the reservation's answer, if one stands. At most one does. */
+function standingOf(decisions: readonly ReservationFeeChargeRow[]): ReservationFeeChargeRow | null {
+  return (
+    decisions.find((row) =>
+      (RESERVATION_FEE_SETTLED_STATUSES as readonly string[]).includes(row.status),
+    ) ?? null
+  );
+}
+
+/** The newest refund asked for a charge; the rows arrive newest first. */
+function refundOf(
+  refunds: readonly ReservationFeeRefundRow[],
+  chargeId: string,
+): ReservationFeeRefundRow | null {
+  return refunds.find((row) => row.chargeId === chargeId) ?? null;
 }
 
 @Injectable()
@@ -87,8 +131,9 @@ export class ReservationFeeService {
   ): Promise<ReservationFeeView> {
     const row = await this.own(businessId, reservationId);
     await this.reconcile(reservationId);
-    const [decisions, region] = await Promise.all([
+    const [decisions, refunds, region] = await Promise.all([
       this.store.listFor(reservationId),
+      this.store.listRefundsFor(reservationId),
       this.regionOf(businessId),
     ]);
     const rules = await this.rules(region);
@@ -105,7 +150,7 @@ export class ReservationFeeService {
         settled: reservationFeeSettled(decisions.map((decision) => decision.status)),
         hasCard: this.hasCard(row),
       }),
-      decisions: decisions.map((decision) => toDecision(decision)),
+      decisions: decisions.map((decision) => toDecision(decision, refundOf(refunds, decision.id))),
     };
   }
 
@@ -188,7 +233,112 @@ export class ReservationFeeService {
     return this.view(businessId, reservationId, now);
   }
 
+  /**
+   * Give a charged fee back to the guest, whole. Refused, with the reason, for a
+   * fee that was never charged, was waived, has not settled, or already has a
+   * refund standing — judged again under the reservation's lock, so two presses
+   * make one refund.
+   */
+  async refund(
+    businessId: string,
+    reservationId: string,
+    input: ReservationFeeRefundWrite,
+    actorId: string,
+    now = new Date(),
+  ): Promise<ReservationFeeView> {
+    await this.own(businessId, reservationId);
+
+    const asked = await this.reservations.transaction(async (manager) => {
+      const locked = await this.reservations.lockReservation(reservationId, manager);
+      if (locked === null || locked.businessId !== businessId) {
+        throw new RestaurantRejectedError('not_found', 'Not found.');
+      }
+      const [decisions, refunds] = await Promise.all([
+        this.store.listFor(reservationId, manager),
+        this.store.listRefundsFor(reservationId, manager),
+      ]);
+      const charge = standingOf(decisions);
+      const refusal = reservationFeeRefundRefusal(
+        charge === null
+          ? null
+          : {
+              decision: charge.decision,
+              status: charge.status,
+              refund: refundOf(refunds, charge.id),
+            },
+      );
+      if (refusal !== null) throw refundRefused(refusal);
+      // A succeeded charge always cites its ledger row; one that does not moved no money.
+      if (charge === null || charge.transactionId === null) throw refundRefused('not_charged');
+
+      const row = await this.store.insertRefund(
+        {
+          chargeId: charge.id,
+          reservationId,
+          businessId,
+          refundedBy: actorId,
+          amountMinor: Number(charge.amountMinor),
+          currency: charge.currency,
+          reason: input.reason,
+        },
+        manager,
+      );
+      await this.audit.record(
+        {
+          actorId,
+          action: 'reservation.fee_refund',
+          entityType: 'reservation',
+          entityId: reservationId,
+          before: { decisionId: charge.id, status: charge.status },
+          after: {
+            refundId: row.id,
+            decisionId: charge.id,
+            amountMinor: Number(charge.amountMinor),
+            reason: input.reason,
+          },
+        },
+        manager,
+      );
+      return { row, transactionId: charge.transactionId };
+    });
+
+    await this.giveBack(asked.row, asked.transactionId);
+    return this.view(businessId, reservationId, now);
+  }
+
   /* ----------------------------------------------------------------- money */
+
+  /**
+   * After the commit: commerce's refund, and its answer. Never throws. A fault
+   * nobody named leaves the refund `pending`, and the next read asks again with
+   * the same key, so the guest is refunded once however often this runs.
+   */
+  private async giveBack(refund: ReservationFeeRefundRow, transactionId: string): Promise<void> {
+    try {
+      const outcome = await this.billing.refund({
+        transactionId,
+        actorId: refund.refundedBy,
+        reservationId: refund.reservationId,
+        chargeId: refund.chargeId,
+        idempotencyKey: `reservation-fee-refund:${refund.id}`,
+      });
+      await this.store.settleRefund(
+        refund.id,
+        outcome.status === 'refunded'
+          ? {
+              status: 'succeeded',
+              refundTransactionId: outcome.refundTransactionId,
+              failureCode: null,
+            }
+          : { status: 'failed', refundTransactionId: null, failureCode: outcome.code },
+      );
+    } catch (error) {
+      this.logger.error(
+        `reservation fee refund ${refund.id}: it could not be completed and will be asked again: ` +
+          (error instanceof Error ? error.message : 'unknown error'),
+      );
+    }
+  }
 
   /** After the commit: the card, the answer, and the venue's share. Never throws. */
   private async charge(
@@ -237,6 +387,8 @@ export class ReservationFeeService {
   private async payOut(decision: ReservationFeeChargeRow, region: string | null): Promise<void> {
     const outcome = await this.billing.payOut({
       chargeId: decision.id,
+      // TASK-340 · so the payout can say which charge it paid.
+      chargeTransactionId: decision.transactionId,
       reservationId: decision.reservationId,
       businessId: decision.businessId,
       amount: decision.amountMinor,
@@ -256,13 +408,25 @@ export class ReservationFeeService {
    */
   private async reconcile(reservationId: string): Promise<void> {
     try {
+      const [decisions, refunds] = await Promise.all([
+        this.store.listFor(reservationId),
+        this.store.listRefundsFor(reservationId),
+      ]);
+      // A refund whose answer never came is asked again, with the key it was first asked with.
+      const waiting = refunds.find((entry) => entry.status === 'pending');
+      const refunded = decisions.find((entry) => entry.id === waiting?.chargeId);
+      if (waiting !== undefined && refunded !== undefined && refunded.transactionId !== null) {
+        await this.giveBack(waiting, refunded.transactionId);
+      }
       // At most one decision is open: the index admits one standing answer, and
-      // only a standing charge is pending or awaiting its payout.
-      const row = (await this.store.listFor(reservationId)).find(
+      // only a standing charge is pending or awaiting its payout. A charge with a
+      // refund standing pays nobody: the money has gone back, or is about to.
+      const row = decisions.find(
         (entry) =>
           entry.decision === 'charge' &&
           (entry.status === 'pending' ||
-            (entry.status === 'succeeded' && entry.paidOutAt === null)),
+            (entry.status === 'succeeded' && entry.paidOutAt === null)) &&
+          !refunds.some((refund) => refund.chargeId === entry.id && refund.status !== 'failed'),
       );
       if (row === undefined) return;
       const region = await this.regionOf(row.businessId);
@@ -344,7 +508,10 @@ export class ReservationFeeService {
   }
 }
 
-function toDecision(row: ReservationFeeChargeRow): ReservationFeeDecision {
+function toDecision(
+  row: ReservationFeeChargeRow,
+  refund: ReservationFeeRefundRow | null,
+): ReservationFeeDecision {
   return {
     id: row.id,
     decision: row.decision,
@@ -357,5 +524,17 @@ function toDecision(row: ReservationFeeChargeRow): ReservationFeeDecision {
     paidOut: row.paidOutAt !== null,
     failureCode: row.failureCode,
     createdAt: new Date(row.createdAt).toISOString(),
+    refund:
+      refund === null
+        ? null
+        : {
+            id: refund.id,
+            status: refund.status,
+            amountMinor: Number(refund.amountMinor),
+            reason: refund.reason,
+            refundedBy: refund.refundedBy,
+            failureCode: refund.failureCode,
+            createdAt: new Date(refund.createdAt).toISOString(),
+          },
   };
 }

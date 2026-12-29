@@ -703,3 +703,15 @@ export class ReservationFeeDecisionDto {
   @Length(3, 500)
   reason!: string;
 }
+
+/** TASK-330 · `POST /businesses/:id/reservations/:reservationId/fee/refund`. */
+export class ReservationFeeRefundDto {
+  @ApiProperty({
+    minLength: 3,
+    maxLength: 500,
+    description: 'Why the fee is given back. The refund is always the whole charge.',
+  })
+  @IsString()
+  @Length(3, 500)
+  reason!: string;
+}

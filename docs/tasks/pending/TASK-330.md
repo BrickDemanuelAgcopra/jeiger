@@ -8,3 +8,29 @@
 Part: Part K
 
 **State (2026-12-29):** built; released in v0.7.139 (commit 4e062561; full CI run 52458430770 green; deploy run 52461867713, smoke 29 of 29). On production `GET /businesses/<id>/reservations/<id>/fee` answers 401 signed out and an unknown route 404. Closed until the owner sets `reservation.fee_charge_rules` and a `reservation_fee` fee row. Not yet checked: a signed-in browser walk, and a real charge (production runs Stripe sandbox keys, q1300).
+
+- Built (2026-12-29): refunding a charged fee from the reservations screen, and the venue's share coming
+  back with it. Not yet on CI and not released.
+  - The payout: `ReservationFeeBillingService.payOut` now uses TASK-340's `PAYEE_RECOVERIES` as the dues
+    payout does. It holds back what the venue owes for an earlier lost or refunded charge, and once the
+    transfer has gone it says which charge the payout paid (the fee less JEIGER's share). With nothing owed
+    it sends what it sent before. A fee paid out before this release has no line and is not recovered from.
+  - The refund: `POST /businesses/:id/reservations/:reservationId/fee/refund`, the same permission as the
+    charge (`permission.reservation.manage`), a required reason, the whole charge. It goes through the
+    finance desk's `RefundService`, so the ledger's refund row, Stripe's refund and the recovery of the
+    venue's share happen in one place. Table `reservation_fee_refunds` (migration `1789020420000`) records
+    who, when and why; `admin_audit` gets `reservation.fee_refund`.
+  - Decided: full refunds only, because how a part refund divides between the venue and JEIGER is undecided
+    (PRD §12 q1523); a part-charged fee is refunded for what was charged. A refunded fee stays the
+    reservation's one answer and cannot be charged again. No time limit on a venue's refund (the charge
+    window bounds deciding, and `billing.refund_window_days` bounds only a buyer's own refund). One refund
+    stands per charge; a second press is refused, a failed refund may be asked again, and one whose answer
+    never came is asked again on the next read with the same key. A fee whose venue share had not been sent
+    yet is refunded and the share is then never sent. JEIGER gives its own share back to the guest; only
+    what the venue was sent is taken back from the venue.
+  - Not built: a part refund; a refund button for administrators (the finance desk's ledger refund still
+    works and has the same effect); a notice to the guest or the venue's team; a Playwright spec. A refund
+    Stripe reports as pending is shown as refunded and recovers nothing from the venue, because nothing
+    advances it later (TASK-340's open gap). The guest-facing copy on web and phone did not change: it
+    promises nothing about refunds.
+  - Not yet checked: any test run (tests run on CI), a signed-in browser walk, a real refund.

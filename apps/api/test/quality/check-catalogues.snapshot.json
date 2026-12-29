@@ -444,6 +444,7 @@
   "REPORT_STATES": ["open", "actioned", "dismissed"],
   "RESERVATION_CANCELLERS": ["guest", "business", "system"],
   "RESERVATION_FEE_DECISIONS": ["charge", "waive"],
+  "RESERVATION_FEE_REFUND_STATUSES": ["succeeded", "pending", "failed"],
   "RESERVATION_FEE_STATUSES": ["succeeded", "pending", "failed", "waived"],
   "RESERVATION_SOURCES": ["app", "link", "host", "kiosk", "partner", "phone"],
   "RESERVATION_STATUSES": [

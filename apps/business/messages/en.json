@@ -1966,7 +1966,29 @@
         "charged": "The card was charged.",
         "declined": "The card could not be charged. Nothing was taken; you can decide again.",
         "pending": "The bank has not answered yet. This page will show the result.",
-        "waived": "The fee was waived. Nothing was charged."
+        "waived": "The fee was waived. Nothing was charged.",
+        "refunded": "The whole fee was refunded to the guest’s card.",
+        "refund_failed": "The refund could not be made. Nothing was returned; you can ask again.",
+        "refund_pending": "The refund has been asked for. This page will show the result."
+      },
+      "refund": {
+        "title": "Refund this fee",
+        "hint": "The guest gets the whole {amount} back, never part of it. What was sent to your payout account for this fee is taken back. Your name and your reason are recorded.",
+        "reason": "Why you are refunding it",
+        "reasonHint": "A few words. The guest may ask, and so may we.",
+        "confirm": "Refund the whole fee",
+        "failedHint": "The refund was not made. You can ask again.",
+        "statuses": {
+          "succeeded": "Refunded",
+          "pending": "Refund on its way",
+          "failed": "Refund not made"
+        },
+        "refusals": {
+          "not_charged": "This fee was not charged, so there is nothing to refund.",
+          "waived": "This fee was waived, so there is nothing to refund.",
+          "not_settled": "The bank has not answered the charge yet. It can be refunded once it has.",
+          "already_refunded": "This fee has already been refunded."
+        }
       },
       "refusals": {
         "nothing_due": "This reservation has no fee to decide.",

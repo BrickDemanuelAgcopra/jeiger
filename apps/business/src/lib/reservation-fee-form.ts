@@ -10,6 +10,7 @@ import {
   RESERVATION_FEE_REASON_MIN,
   type FieldError,
   type ReservationFeeDecisionWrite,
+  type ReservationFeeRefundWrite,
 } from '@jeiger/contracts';
 
 /** How many decimals a currency writes. Unknown codes are read as two. */
@@ -92,6 +93,38 @@ export function readFeeDecisionForm(
   };
 }
 
+/**
+ * The refund form as the request the API takes: a reason and nothing else. A
+ * refund is always the whole charge, so no amount is read — whatever a
+ * hand-edited form sends.
+ */
+export function readFeeRefundForm(
+  form: FormData,
+):
+  | { readonly ok: true; readonly input: ReservationFeeRefundWrite }
+  | { readonly ok: false; readonly fieldErrors: FieldError[] } {
+  const reason = String(form.get('reason') ?? '').trim();
+  if (reason.length < RESERVATION_FEE_REASON_MIN) {
+    return {
+      ok: false,
+      fieldErrors: [{ path: 'reason', code: 'required', message: 'Say why, in a few words.' }],
+    };
+  }
+  if (reason.length > RESERVATION_FEE_REASON_MAX) {
+    return {
+      ok: false,
+      fieldErrors: [
+        {
+          path: 'reason',
+          code: 'too_long',
+          message: `Keep it to ${String(RESERVATION_FEE_REASON_MAX)} characters.`,
+        },
+      ],
+    };
+  }
+  return { ok: true, input: { reason } };
+}
+
 /** The query parameters the book reads a fee from: which booking, and what a decision landed on. */
 export const FEE_PARAM = 'fee';
 export const FEE_DONE_PARAM = 'feeDone';
@@ -111,7 +144,15 @@ export function reservationFeePath(
 }
 
 /** What a decision's landing may say; anything else in the address says nothing. */
-export const FEE_OUTCOMES = ['charged', 'declined', 'pending', 'waived'] as const;
+export const FEE_OUTCOMES = [
+  'charged',
+  'declined',
+  'pending',
+  'waived',
+  'refunded',
+  'refund_failed',
+  'refund_pending',
+] as const;
 export type FeeOutcome = (typeof FEE_OUTCOMES)[number];
 
 export function feeOutcomeOf(raw: unknown): FeeOutcome | undefined {

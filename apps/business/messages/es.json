@@ -1966,7 +1966,29 @@
         "charged": "Se cobró a la tarjeta.",
         "declined": "No se pudo cobrar a la tarjeta. No se tomó nada; puedes decidir de nuevo.",
         "pending": "El banco aún no ha respondido. Esta página mostrará el resultado.",
-        "waived": "Se perdonó el cargo. No se cobró nada."
+        "waived": "Se perdonó el cargo. No se cobró nada.",
+        "refunded": "Se devolvió el cargo completo a la tarjeta del cliente.",
+        "refund_failed": "No se pudo hacer la devolución. No se devolvió nada; puedes pedirla de nuevo.",
+        "refund_pending": "Se ha pedido la devolución. Esta página mostrará el resultado."
+      },
+      "refund": {
+        "title": "Devolver este cargo",
+        "hint": "El cliente recupera los {amount} completos, nunca una parte. Lo que se envió a tu cuenta de pagos por este cargo se recupera. Tu nombre y tu motivo quedan registrados.",
+        "reason": "Por qué lo devuelves",
+        "reasonHint": "Unas palabras. El cliente puede preguntar, y nosotros también.",
+        "confirm": "Devolver el cargo completo",
+        "failedHint": "No se hizo la devolución. Puedes pedirla de nuevo.",
+        "statuses": {
+          "succeeded": "Devuelto",
+          "pending": "Devolución en camino",
+          "failed": "Devolución no realizada"
+        },
+        "refusals": {
+          "not_charged": "Este cargo no se cobró, así que no hay nada que devolver.",
+          "waived": "Este cargo se perdonó, así que no hay nada que devolver.",
+          "not_settled": "El banco aún no ha respondido al cobro. Se podrá devolver cuando lo haga.",
+          "already_refunded": "Este cargo ya se ha devuelto."
+        }
       },
       "refusals": {
         "nothing_due": "Esta reserva no tiene ningún cargo que decidir.",

@@ -14,16 +14,22 @@
  * offered: the reason is said instead. After a decision the form is gone and
  * the record stands in its place — including a declined card, which leaves the
  * fee open to another try.
+ *
+ * A charge that succeeded can be given back, whole: the refund form is drawn
+ * on the decision's own row exactly where `reservationFeeRefundRefusal` — the
+ * rule the service asks under its lock — says it can be, and nowhere else.
  */
 
 import Link from 'next/link';
 import type { Route } from 'next';
 import { getFormatter, getTranslations } from 'next-intl/server';
+import { reservationFeeRefundRefusal } from '@jeiger/contracts';
 import { Badge } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
 import { Panel, ReadNotice } from '@/components/panel';
 import { FeeDecisionForm } from '@/components/reservations/fee-decision-form';
+import { FeeRefundForm } from '@/components/reservations/fee-refund-form';
 import { feeOutcomeOf } from '@/lib/reservation-fee-form';
 import { businessPath } from '@/lib/routes';
 import { reservationFee } from '@/lib/server/restaurant';
@@ -148,6 +154,36 @@ export async function ReservationFeePanel({
                 ) : null}
                 {decision.status === 'failed' ? (
                   <p className="text-xs text-foreground-muted">{t('failedHint')}</p>
+                ) : null}
+                {decision.refund === null ? null : (
+                  <div className="flex flex-col gap-1" data-testid="fee-refund">
+                    <p className="flex flex-wrap items-center gap-2">
+                      <Badge size="sm" data-status={decision.refund.status}>
+                        {t(`refund.statuses.${decision.refund.status}`)}
+                      </Badge>
+                      <span className="tabular-nums">
+                        {money(decision.refund.amountMinor, decision.currency)}
+                      </span>
+                      <span className="text-foreground-muted">
+                        {format.dateTime(new Date(decision.refund.createdAt), {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </span>
+                    </p>
+                    <p>{decision.refund.reason}</p>
+                    {decision.refund.status === 'failed' ? (
+                      <p className="text-xs text-foreground-muted">{t('refund.failedHint')}</p>
+                    ) : null}
+                  </div>
+                )}
+                {reservationFeeRefundRefusal(decision) === null ? (
+                  <FeeRefundForm
+                    businessId={businessId}
+                    reservationId={reservationId}
+                    amountLabel={money(decision.amountMinor, decision.currency)}
+                    csrfField={<CsrfField />}
+                  />
                 ) : null}
               </li>
             ))}

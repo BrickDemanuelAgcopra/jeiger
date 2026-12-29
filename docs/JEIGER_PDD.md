@@ -1826,6 +1826,21 @@ Each task below extends this section with what it built; the rules here are the 
   fee open; a charge the bank has not answered, and a share that could not be sent, are settled on the next
   read. Nothing charges a guest on its own. The guest-facing sentences on web and phone now say the venue
   may charge the fee to the held card, before a card is entered and on the booking.
+  **A charged fee can be refunded from the same screen (2026-12-29).** The same permission gives a
+  `succeeded` charge back **in full** at `POST /businesses/:id/reservations/:reservationId/fee/refund`, with a
+  reason; never in part (PRD §12 q1523). `reservationFeeRefundRefusal` is the one rule for the button and the
+  write: not charged, waived, not settled, already refunded. The refund is its own row
+  (`reservation_fee_refunds`, migration `1789020420000`; one standing refund per charge by a partial unique
+  index over `succeeded` and `pending`, a `failed` one kept beside the next try), written `pending` with its
+  `admin_audit` entry (`reservation.fee_refund`) under the reservation's lock **before** money moves. Then
+  `RESERVATION_FEE_BILLING.refund` calls `RefundService` — the finance desk's path — for what is left of the
+  charge, keyed `reservation-fee-refund:<refund id>`, so the `refund` ledger row, the provider's refund and
+  `chargeReturned` happen in one place and no commerce table is read from the restaurant module. Money that
+  had already gone back by another door reads as refunded; a refusal is a `failed` row; an answer that never
+  came leaves the row `pending` and the next read asks again with the same key. The fee's decision stays
+  `succeeded` and stays the reservation's one answer, so a refunded fee is not charged again. The payout now
+  names the charge it paid (below), is skipped for a charge with a refund standing, and is not sent for a
+  charge the ledger says is `refunded`.
 - **Server sections and rotation (`RST-8`; built by TASK-331, answering q877).** Whose turn it is is a
   **read over what already happened**: each live section's seatings in the venue's own day
   (`FloorRotationStore.standings`: last seated, guests at its tables now, guests today; a party counts once
@@ -2043,12 +2058,13 @@ Each task below extends this section with what it built; the rules here are the 
   to exactly what the payout sent** (`amount − fee` of its ledger row) and only the first time, so no
   recovery rests on an apportionment somebody guessed; a payout with no lines is not recovered from.
   `onChargeLost` finds a gift's and a voucher's payout as before and every other charge's by its lines, and
-  never asks for more than the line. Who says what: dues, a tournament entry and a court payment say one
-  line, the whole transfer (one transfer per charge); an event's ticket payout says each collected order's
+  never asks for more than the line. Who says what: dues, a tournament entry, a court payment and a
+  reservation fee (`ReservationFeeBillingService.payOut`, 2026-12-29: the fee less the platform's share) say
+  one line, the whole transfer (one transfer per charge); an event's ticket payout says each collected order's
   face value after discounts and refunds; a campaign's payout says each `paid` donation's gift; a
   settlement's payout says each share's amount less its refunds and its own commission — **only when no
   venue commission came out of the payout**, and never for a cancellation's retained deposit. Those six
-  payouts also call `deductFor` before their transfer: what the payee owes is held back, a debt that takes
+  payouts, and the reservation fee's, also call `deductFor` before their transfer: what the payee owes is held back, a debt that takes
   the whole payout sends no transfer and the payout is still `succeeded`. A ticket payout is decided once
   per **event** (a retry records a new ledger row; the Stripe key is the event too), the others once per
   ledger row. **A refund after payout** is `chargeReturned(charge)`: `RefundService` calls it when a settled

@@ -11,10 +11,16 @@ import { TRANSACTION_TYPES } from '../src/commerce.js';
 import { SALE_TRANSACTION_TYPES, STREAM_PAYER_AUDIENCES } from '../src/revenue-attribution.js';
 import { FEE_STREAM_CATALOGUE } from '../src/revenue-streams.js';
 import {
+  RESERVATION_FEE_DECISIONS,
+  RESERVATION_FEE_REFUND_REFUSALS,
+  RESERVATION_FEE_REFUND_STATUSES,
   RESERVATION_FEE_REFUSALS,
+  RESERVATION_FEE_STATUSES,
   ReservationFeeDecisionWriteSchema,
+  ReservationFeeRefundWriteSchema,
   ReservationFeeRulesSchema,
   reservationFeeDeadline,
+  reservationFeeRefundRefusal,
   reservationFeeRefusal,
   reservationFeeSettled,
 } from '../src/reservation-fees.js';
@@ -146,5 +152,65 @@ describe('the catalogue', () => {
     expect(configKey('reservation.fee_charge_rules')?.default).toBeUndefined();
     expect(ReservationFeeRulesSchema.safeParse({ windowDays: 0 }).success).toBe(false);
     expect(new Set(RESERVATION_FEE_REFUSALS).size).toBe(RESERVATION_FEE_REFUSALS.length);
+  });
+});
+
+describe('refunding a charged fee', () => {
+  const charged = { decision: 'charge', status: 'succeeded', refund: null } as const;
+
+  it('is open only for a charge that succeeded and has no refund standing', () => {
+    expect(reservationFeeRefundRefusal(charged)).toBeNull();
+    // A refund that could not be made is kept, and leaves the fee open to another try.
+    expect(reservationFeeRefundRefusal({ ...charged, refund: { status: 'failed' } })).toBeNull();
+  });
+
+  it('says why not, for every other state a fee can be in', () => {
+    expect(reservationFeeRefundRefusal(null)).toBe('not_charged');
+    expect(reservationFeeRefundRefusal({ ...charged, status: 'failed' })).toBe('not_charged');
+    expect(reservationFeeRefundRefusal({ ...charged, status: 'pending' })).toBe('not_settled');
+    expect(reservationFeeRefundRefusal({ decision: 'waive', status: 'waived', refund: null })).toBe(
+      'waived',
+    );
+    for (const status of ['succeeded', 'pending'] as const) {
+      expect(reservationFeeRefundRefusal({ ...charged, refund: { status } })).toBe(
+        'already_refunded',
+      );
+    }
+  });
+
+  it('answers every decision, status and refund a row can hold, and opens exactly one shape', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...RESERVATION_FEE_DECISIONS),
+        fc.constantFrom(...RESERVATION_FEE_STATUSES),
+        fc.constantFrom(null, ...RESERVATION_FEE_REFUND_STATUSES),
+        (decision, status, refund) => {
+          const refusal = reservationFeeRefundRefusal({
+            decision,
+            status,
+            refund: refund === null ? null : { status: refund },
+          });
+          const open =
+            decision === 'charge' &&
+            status === 'succeeded' &&
+            (refund === null || refund === 'failed');
+          expect(refusal === null).toBe(open);
+          if (refusal !== null) expect(RESERVATION_FEE_REFUND_REFUSALS).toContain(refusal);
+        },
+      ),
+    );
+  });
+
+  it('takes a reason and nothing else: there is no amount to name', () => {
+    expect(
+      ReservationFeeRefundWriteSchema.safeParse({ reason: 'Charged by mistake.' }).success,
+    ).toBe(true);
+    expect(ReservationFeeRefundWriteSchema.safeParse({ reason: 'x' }).success).toBe(false);
+    expect(
+      ReservationFeeRefundWriteSchema.safeParse({ reason: 'Half back.', amountMinor: 500 }).success,
+    ).toBe(false);
+    expect(new Set(RESERVATION_FEE_REFUND_REFUSALS).size).toBe(
+      RESERVATION_FEE_REFUND_REFUSALS.length,
+    );
   });
 });

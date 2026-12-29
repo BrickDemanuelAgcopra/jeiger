@@ -130,6 +130,82 @@ export function reservationFeeRefusal(facts: {
   return null;
 }
 
+/* ------------------------------------------------- giving a charged fee back */
+
+/**
+ * Where a refund of a charged fee stands. `pending` is one the provider has not
+ * been asked about yet, or has not answered; `failed` is one that could not be
+ * made, after which the staff member may ask again.
+ */
+export const RESERVATION_FEE_REFUND_STATUSES = ['succeeded', 'pending', 'failed'] as const;
+export const ReservationFeeRefundStatusSchema = z.enum(RESERVATION_FEE_REFUND_STATUSES);
+export type ReservationFeeRefundStatus = z.infer<typeof ReservationFeeRefundStatusSchema>;
+
+/**
+ * `POST /businesses/:id/reservations/:reservationId/fee/refund`. A refund is
+ * always the whole of what was charged, so it names no amount: how a part
+ * refund divides between the venue and the platform is undecided (PRD §12
+ * q1523).
+ */
+export const ReservationFeeRefundWriteSchema = z
+  .object({
+    /** Why — recorded with the staff member's identity, as the charge's reason is. */
+    reason: z.string().trim().min(RESERVATION_FEE_REASON_MIN).max(RESERVATION_FEE_REASON_MAX),
+  })
+  .strict();
+export type ReservationFeeRefundWrite = z.infer<typeof ReservationFeeRefundWriteSchema>;
+
+/** Why a fee cannot be refunded. Closed, so each has its own sentence. */
+export const RESERVATION_FEE_REFUND_REFUSALS = [
+  /** No decision charged this fee: none was made, or the card was not charged. */
+  'not_charged',
+  /** The fee was waived, so no money moved. */
+  'waived',
+  /** The bank has not answered the charge yet. */
+  'not_settled',
+  /** A refund already stands: made, or on its way. */
+  'already_refunded',
+] as const;
+export type ReservationFeeRefundRefusal = (typeof RESERVATION_FEE_REFUND_REFUSALS)[number];
+
+/**
+ * Whether one decision's fee may be refunded, and why not — the one rule for
+ * the dashboard's button and the service's write. Only a charge that succeeded
+ * and has no standing refund can be: a `failed` refund is kept and leaves it
+ * open to another try.
+ */
+export function reservationFeeRefundRefusal(
+  decision: {
+    readonly decision: ReservationFeeDecisionKind;
+    readonly status: ReservationFeeStatus;
+    readonly refund: { readonly status: ReservationFeeRefundStatus } | null;
+  } | null,
+): ReservationFeeRefundRefusal | null {
+  if (decision === null) return 'not_charged';
+  if (decision.decision === 'waive' || decision.status === 'waived') return 'waived';
+  if (decision.status === 'failed') return 'not_charged';
+  if (decision.status === 'pending') return 'not_settled';
+  if (decision.refund !== null && decision.refund.status !== 'failed') return 'already_refunded';
+  return null;
+}
+
+/** A refund of a charged fee, as the venue's dashboard reads it. */
+export const ReservationFeeRefundSchema = z
+  .object({
+    id: IdSchema,
+    status: ReservationFeeRefundStatusSchema,
+    /** What is given back: the whole charge. */
+    amountMinor: z.int().min(0),
+    reason: z.string(),
+    /** The staff member who asked for it. */
+    refundedBy: IdSchema,
+    /** The provider's or the platform's word for a failure, when there is one. */
+    failureCode: z.string().nullable(),
+    createdAt: IsoDateTimeSchema,
+  })
+  .strict();
+export type ReservationFeeRefund = z.infer<typeof ReservationFeeRefundSchema>;
+
 /** One decision, as the venue's dashboard reads it. */
 export const ReservationFeeDecisionSchema = z
   .object({
@@ -149,6 +225,8 @@ export const ReservationFeeDecisionSchema = z
     /** The provider's or the platform's word for a failure, when there is one. */
     failureCode: z.string().nullable(),
     createdAt: IsoDateTimeSchema,
+    /** The newest refund asked for this charge, or `null` when none was. */
+    refund: ReservationFeeRefundSchema.nullable(),
   })
   .strict();
 export type ReservationFeeDecision = z.infer<typeof ReservationFeeDecisionSchema>;

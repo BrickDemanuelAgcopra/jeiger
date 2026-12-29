@@ -2,7 +2,12 @@
  * The fee decision form as the request the API takes (TASK-330 · `RST-8`).
  */
 
-import { ReservationFeeDecisionWriteSchema } from '@jeiger/contracts';
+import {
+  RESERVATION_FEE_REFUND_REFUSALS,
+  RESERVATION_FEE_REFUND_STATUSES,
+  ReservationFeeDecisionWriteSchema,
+  ReservationFeeRefundWriteSchema,
+} from '@jeiger/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,6 +16,7 @@ import {
   feeOutcomeOf,
   minorFromBox,
   readFeeDecisionForm,
+  readFeeRefundForm,
   reservationFeePath,
 } from '@/lib/reservation-fee-form';
 import en from '../../messages/en.json';
@@ -97,6 +103,37 @@ describe('a waiver', () => {
   });
 });
 
+describe('a refund', () => {
+  it('is a reason and nothing else: the whole charge, whatever else the form carries', () => {
+    const read = readFeeRefundForm(
+      form({ reason: ' Charged by mistake. ', amount: '1.00', amountMinor: '100' }),
+    );
+    expect(read).toEqual({ ok: true, input: { reason: 'Charged by mistake.' } });
+    // What it builds is what the API's body schema takes.
+    expect(read.ok && ReservationFeeRefundWriteSchema.safeParse(read.input).success).toBe(true);
+  });
+
+  it('needs a reason of a few words, and not an essay', () => {
+    const codes = (reason: string): string[] => {
+      const read = readFeeRefundForm(form({ reason }));
+      return read.ok ? [] : read.fieldErrors.map((error) => `${error.path}:${error.code}`);
+    };
+    expect(codes('')).toEqual(['reason:required']);
+    expect(codes(' x ')).toEqual(['reason:required']);
+    expect(codes('x'.repeat(501))).toEqual(['reason:too_long']);
+    expect(codes('x'.repeat(500))).toEqual([]);
+  });
+
+  it('words every refund status and refusal the API can answer', () => {
+    expect(Object.keys(en.reservations.fee.refund.statuses).toSorted()).toEqual(
+      [...RESERVATION_FEE_REFUND_STATUSES].toSorted(),
+    );
+    expect(Object.keys(en.reservations.fee.refund.refusals).toSorted()).toEqual(
+      [...RESERVATION_FEE_REFUND_REFUSALS].toSorted(),
+    );
+  });
+});
+
 describe('the fee page', () => {
   it('is a state of the Reservations book, and reads its outcome through a closed list', () => {
     // Not a route of its own: the section's tabs are a catalogue its routes are held to.
@@ -105,7 +142,10 @@ describe('the fee page', () => {
       '/b/b1/reservations?fee=r1&feeDone=waived',
     );
     for (const outcome of FEE_OUTCOMES) expect(feeOutcomeOf(outcome)).toBe(outcome);
-    expect(feeOutcomeOf('refunded')).toBeUndefined();
+    expect(reservationFeePath('b1', 'r1', 'refunded')).toBe(
+      '/b/b1/reservations?fee=r1&feeDone=refunded',
+    );
+    expect(feeOutcomeOf('reversed')).toBeUndefined();
     expect(feeOutcomeOf(['charged'])).toBeUndefined();
   });
 

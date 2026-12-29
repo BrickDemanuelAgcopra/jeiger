@@ -15284,6 +15284,26 @@
       }
     }
   },
+  "/api/v1/businesses/{businessId}/reservations/{reservationId}/fee/refund": {
+    "post": {
+      "operationId": "BusinessReservationFeesController_refund_v1",
+      "security": [
+        "bearer"
+      ],
+      "parameters": [
+        "path:businessId!:string",
+        "path:reservationId!:string"
+      ],
+      "requestBody": "application/json:ReservationFeeRefundDto!",
+      "responses": {
+        "200": "empty",
+        "400": "application/json:ErrorResponseDto",
+        "401": "application/json:ErrorResponseDto",
+        "403": "application/json:ErrorResponseDto",
+        "409": "application/json:ErrorResponseDto"
+      }
+    }
+  },
   "/api/v1/businesses/{businessId}/reservations/areas": {
     "get": {
       "operationId": "BusinessReservationsController_areas_v1",
