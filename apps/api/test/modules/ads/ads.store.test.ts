@@ -360,12 +360,17 @@ describe('AdsStore statistics and invoices', () => {
     ]);
   });
 
+  /** TASK-318 · the credit balance the invoice run reads; the other queries are each test's own. */
+  let creditBalance = '0';
+
   it('bills each currency worth a charge, splits it, and skips one under a minor unit', async () => {
+    creditBalance = '0';
     const { store, calls, manager } = harness((method, args) => {
       if (method === 'repo.insert') return { identifiers: [{ id: 'inv-1' }] };
       if (method === 'repo.findOneByOrFail') return { id: 'inv-1' };
       if (method !== 'query') return undefined;
       const sql = String(args[0]);
+      if (sql.includes('FROM ad_credits')) return [{ balance: creditBalance }];
       if (sql.includes('GROUP BY c.currency')) {
         return [
           {
@@ -397,10 +402,65 @@ describe('AdsStore statistics and invoices', () => {
     const invoices = await store.invoiceUnbilled(manager, ID, null, new Date());
     expect(invoices).toEqual([{ id: 'inv-1' }]);
     const inserted = calls.find((c) => c.method === 'repo.insert')?.args[0];
-    expect(inserted).toMatchObject({ currency: 'GBP', amountMinor: '2', spendMillis: '2500' });
+    expect(inserted).toMatchObject({
+      currency: 'GBP',
+      amountMinor: '2',
+      spendMillis: '2500',
+      creditMinor: '0',
+      status: 'pending',
+    });
     const split = calls.find((c) => String(c.args[0]).includes('split_json'))?.args[1] as unknown[];
     expect(split[0]).toBe('inv-1');
     expect(JSON.parse(String(split[1]))).toBeTruthy();
+    // No credit held: nothing is written to the ledger, though the balance was read under its lock.
+    expect(calls.some((c) => String(c.args[0]).includes('pg_advisory_xact_lock'))).toBe(true);
+    expect(calls.some((c) => String(c.args[0]).includes('INSERT INTO ad_credits'))).toBe(false);
+  });
+
+  it('takes a held credit off the auction spend, and settles an invoice it covers (TASK-318)', async () => {
+    const run = async (balance: string) => {
+      const { store, calls, manager } = harness((method, args) => {
+        if (method === 'repo.insert') return { identifiers: [{ id: 'inv-1' }] };
+        if (method === 'repo.findOneByOrFail') return { id: 'inv-1' };
+        if (method !== 'query') return undefined;
+        const sql = String(args[0]);
+        if (sql.includes('FROM ad_credits')) return [{ balance }];
+        if (sql.includes('GROUP BY c.currency')) {
+          return [
+            {
+              currency: 'GBP',
+              period_start: '2026-05-01',
+              period_end: '2026-05-01',
+              spend_millis: '9000',
+            },
+          ];
+        }
+        if (sql.includes('GROUP BY c.bid_model')) {
+          return [{ bid_model: 'cpc', region: 'GB', spend_millis: '9000' }];
+        }
+        if (sql.includes('FROM email_ad_sends') || sql.includes('FROM ad_syndication_daily')) {
+          return [];
+        }
+        return undefined;
+      });
+      await store.invoiceUnbilled(manager, ID, null, new Date('2026-05-02T12:00:00Z'));
+      return {
+        inserted: calls.find((c) => c.method === 'repo.insert')?.args[0],
+        applied: calls.find((c) => String(c.args[0]).includes('INSERT INTO ad_credits'))?.args[1],
+      };
+    };
+
+    const partly = await run('4');
+    expect(partly.inserted).toMatchObject({
+      amountMinor: '5',
+      creditMinor: '4',
+      status: 'pending',
+    });
+    expect(partly.applied).toEqual([ID, 'GBP', '4', 'inv-1']);
+
+    const fully = await run('500');
+    expect(fully.inserted).toMatchObject({ amountMinor: '0', creditMinor: '9', status: 'paid' });
+    expect(fully.applied).toEqual([ID, 'GBP', '9', 'inv-1']);
   });
 
   it('finds, locks, patches, lists and counts invoices', async () => {

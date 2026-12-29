@@ -84,8 +84,9 @@ export class AdInvoiceService {
       for (const invoice of raised) {
         if (invoice.status !== 'pending') continue;
         invoices += 1;
+        // The run's own clock, so a retry is counted from the day that was billed.
         // oxlint-disable-next-line no-await-in-loop
-        if (!(await this.charge(invoice))) failed += 1;
+        if (!(await this.charge(invoice, now))) failed += 1;
       }
     }
     if (businessIds.length > 0) {
