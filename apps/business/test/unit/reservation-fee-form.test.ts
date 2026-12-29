@@ -98,8 +98,12 @@ describe('a waiver', () => {
 });
 
 describe('the fee page', () => {
-  it('lives under Reservations and reads its outcome through a closed list', () => {
-    expect(reservationFeePath('b1', 'r1')).toBe('/b/b1/reservations/fees/r1');
+  it('is a state of the Reservations book, and reads its outcome through a closed list', () => {
+    // Not a route of its own: the section's tabs are a catalogue its routes are held to.
+    expect(reservationFeePath('b1', 'r1')).toBe('/b/b1/reservations?fee=r1');
+    expect(reservationFeePath('b1', 'r1', 'waived')).toBe(
+      '/b/b1/reservations?fee=r1&feeDone=waived',
+    );
     for (const outcome of FEE_OUTCOMES) expect(feeOutcomeOf(outcome)).toBe(outcome);
     expect(feeOutcomeOf('refunded')).toBeUndefined();
     expect(feeOutcomeOf(['charged'])).toBeUndefined();

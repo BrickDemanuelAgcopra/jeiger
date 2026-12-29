@@ -37,6 +37,8 @@ import { ReservationCard } from '@/components/reservations/reservation-card';
 import { ReservationTabs } from '@/components/reservations/reservation-tabs';
 import { can } from '@/lib/membership';
 import { bookingsOnDay, dateFromParam, shiftDay, windowOfDay } from '@/lib/reservation-day';
+import { ReservationFeePanel } from '@/components/reservations/fee-panel';
+import { FEE_DONE_PARAM, FEE_PARAM } from '@/lib/reservation-fee-form';
 import { reservationTabPath } from '@/lib/reservation-nav';
 import { businessDetail } from '@/lib/server/business';
 import { membership } from '@/lib/server/memberships';
@@ -48,6 +50,8 @@ import {
 } from '@/lib/server/restaurant';
 
 const MANAGE = 'permission.reservation.manage';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 /** The API's own default when no config row is readable. Only ever a fallback. */
 const FALLBACK_GRACE_MINUTES = 15;
@@ -74,6 +78,9 @@ export default async function ReservationsBookPage({
   const mine = await membership(businessId);
   if (mine === undefined) notFound();
   if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
+
+  const feeParam = query[FEE_PARAM];
+  const feeFor = typeof feeParam === 'string' && UUID.test(feeParam) ? feeParam : undefined;
 
   const detail = await businessDetail(businessId);
   const timezone = detail.ok ? detail.data.timezone : null;
@@ -120,6 +127,18 @@ export default async function ReservationsBookPage({
     <>
       <PageHeader title={t('title')} description={t('subtitle')} />
       <ReservationTabs businessId={businessId} active="" />
+
+      {/*
+        TASK-330 · `RST-8`. A booking's fee is a state of the book (`?fee=`),
+        reached from the booking's own card, never a tab of the section.
+      */}
+      {feeFor === undefined ? null : (
+        <ReservationFeePanel
+          businessId={businessId}
+          reservationId={feeFor}
+          done={query[FEE_DONE_PARAM]}
+        />
+      )}
 
       {/*
         A restaurant that has never saved settings takes nothing, and one with

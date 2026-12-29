@@ -1,60 +1,49 @@
 /**
- * Reservations ▸ one reservation's fee (`RST-8`; TASK-330, PRD §12 q1518).
+ * One reservation's fee, drawn on the Reservations book (`RST-8`; TASK-330,
+ * PRD §12 q1518).
  *
  * What the policy fixed as owed when a guest did not arrive or cancelled late,
  * and the one decision a person at the venue makes about it: charge it in
  * full, in part, or waive it, with a reason. Nothing is charged without that
  * press, nothing above the policy, and nothing after the window.
  *
- * The page draws exactly what the API says can be done (`refusal`), so a form
- * every submit of which would be refused is never offered: the reason is said
- * instead. After a decision the form is gone and the record stands in its
- * place — including a declined card, which leaves the fee open to another try.
- *
- * `permission.reservation.manage`, the key both routes ask. No node in the
- * section's navigation: it is reached from a booking's card.
+ * It is a **state of the book** (`?fee=<reservation>`), not a page of its own:
+ * the section's tabs are a catalogue the routes on disk are held to, and a
+ * booking's fee is not a tab. The panel draws exactly what the API says can be
+ * done (`refusal`), so a form every submit of which would be refused is never
+ * offered: the reason is said instead. After a decision the form is gone and
+ * the record stands in its place — including a declined card, which leaves the
+ * fee open to another try.
  */
 
-import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { Route } from 'next';
-import { notFound } from 'next/navigation';
 import { getFormatter, getTranslations } from 'next-intl/server';
 import { Badge } from '@jeiger/ui';
 
 import { CsrfField } from '@/components/csrf-field';
-import { PageHeader, Panel, ReadNotice } from '@/components/panel';
+import { Panel, ReadNotice } from '@/components/panel';
 import { FeeDecisionForm } from '@/components/reservations/fee-decision-form';
-import { PermissionRequired } from '@/components/section';
-import { can } from '@/lib/membership';
 import { feeOutcomeOf } from '@/lib/reservation-fee-form';
 import { businessPath } from '@/lib/routes';
-import { membership } from '@/lib/server/memberships';
 import { reservationFee } from '@/lib/server/restaurant';
 
-export const metadata: Metadata = { title: 'Reservation fee' };
-
-const MANAGE = 'permission.reservation.manage';
-
-export default async function ReservationFeePage({
-  params,
-  searchParams,
+export async function ReservationFeePanel({
+  businessId,
+  reservationId,
+  done,
 }: {
-  readonly params: Promise<{ businessId: string; reservationId: string }>;
-  readonly searchParams: Promise<Record<string, string | string[] | undefined>>;
+  readonly businessId: string;
+  readonly reservationId: string;
+  /** The raw `?feeDone=` value; anything outside the closed list says nothing. */
+  readonly done: unknown;
 }): Promise<React.JSX.Element> {
-  const [{ businessId, reservationId }, query] = await Promise.all([params, searchParams]);
-  const mine = await membership(businessId);
-  if (mine === undefined) notFound();
-  if (!can(mine, MANAGE)) return <PermissionRequired permission={MANAGE} />;
-
   const [t, format, fee] = await Promise.all([
     getTranslations('reservations.fee'),
     getFormatter(),
     reservationFee(businessId, reservationId),
   ]);
-  if (!fee.ok && fee.reason === 'not_found') notFound();
-  const outcome = feeOutcomeOf(query['done']);
+  const outcome = feeOutcomeOf(done);
   const back = (
     <Link
       className="text-sm text-link underline underline-offset-2"
@@ -66,12 +55,9 @@ export default async function ReservationFeePage({
 
   if (!fee.ok) {
     return (
-      <>
-        <PageHeader title={t('title')} actions={back} />
-        <Panel title={t('title')}>
-          <ReadNotice reason={fee.reason} />
-        </Panel>
-      </>
+      <Panel title={t('title')} actions={back}>
+        <ReadNotice reason={fee.reason} />
+      </Panel>
     );
   }
 
@@ -82,14 +68,13 @@ export default async function ReservationFeePage({
 
   return (
     <>
-      <PageHeader title={t('title')} description={t('subtitle')} actions={back} />
       {outcome === undefined ? null : (
         <output className="block text-sm" data-testid="fee-outcome" data-outcome={outcome}>
           {t(`done.${outcome}`)}
         </output>
       )}
 
-      <Panel title={t('owed')}>
+      <Panel title={t('title')} description={t('subtitle')} actions={back}>
         <dl className="grid gap-3 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-foreground-muted">{t('due')}</dt>

@@ -92,9 +92,22 @@ export function readFeeDecisionForm(
   };
 }
 
-/** The fee page of one reservation, under the business's Reservations section. */
-export function reservationFeePath(businessId: string, reservationId: string): string {
-  return `/b/${encodeURIComponent(businessId)}/reservations/fees/${encodeURIComponent(reservationId)}`;
+/** The query parameters the book reads a fee from: which booking, and what a decision landed on. */
+export const FEE_PARAM = 'fee';
+export const FEE_DONE_PARAM = 'feeDone';
+
+/**
+ * One reservation's fee, as a state of the Reservations book. Not a route of
+ * its own: the section's tabs are a catalogue its routes are held to.
+ */
+export function reservationFeePath(
+  businessId: string,
+  reservationId: string,
+  done?: FeeOutcome,
+): string {
+  const query = new URLSearchParams({ [FEE_PARAM]: reservationId });
+  if (done !== undefined) query.set(FEE_DONE_PARAM, done);
+  return `/b/${encodeURIComponent(businessId)}/reservations?${query.toString()}`;
 }
 
 /** What a decision's landing may say; anything else in the address says nothing. */

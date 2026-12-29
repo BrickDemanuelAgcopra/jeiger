@@ -495,7 +495,5 @@ async function decideFee(form: FormData, decision: 'charge' | 'waive'): Promise<
   }
 
   revalidateSection(businessId);
-  const page = reservationFeePath(businessId, reservationId);
-  revalidatePath(page);
-  redirect(`${page}?done=${outcome}` as Route);
+  redirect(reservationFeePath(businessId, reservationId, outcome) as Route);
 }
