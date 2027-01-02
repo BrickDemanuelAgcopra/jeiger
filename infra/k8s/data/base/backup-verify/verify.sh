@@ -114,9 +114,12 @@ ${pull_secrets}
   # observability already ask ~3.65 cores, and 250m left this pod Pending
   # ("Insufficient cpu") in the TASK-235 restore test, so the nightly check
   # would never have run. A replay needs little reserved; the 2-core limit stays.
+  # 25m since TASK-341: on the 2-vCPU \`r7i.large\` about 0.1 CPU is unreserved,
+  # and this pod with its Barman sidecar at the namespace default asked 0.2 —
+  # Pending again, found by 03-verify.sh on 2027-01-02.
   resources:
     requests:
-      cpu: 100m
+      cpu: 25m
       memory: 512Mi
     limits:
       cpu: '2'
