@@ -5,7 +5,7 @@ Availability Zone is down. A hardware fault on the host needs none of it: EC2 au
 (`jeiger-prod-1-system-check-recover`) brings the same instance back with the same volumes, IP and
 Elastic IP in about 5–15 minutes.
 
-**Recovery point:** the last weekly snapshot (Saturday 18:00 UTC, two kept: ≤ 7 days while in development, owner 2027-01-02; hourly until 2027-01-01). PostgreSQL can do better from the off-site WAL
+**Recovery point:** the last weekly snapshot (Saturday 18:00 UTC, only the newest kept: ≤ 7 days while in development, owner 2027-01-02; hourly until 2027-01-01). PostgreSQL can do better from the off-site WAL
 archive (`infra/k8s/data/docs/PITR.md`, ≤ 15 min behind), but only after the cluster is up again.
 
 **Every step is a write and the owner's** (console, Session Manager). Claude verifies read-only.

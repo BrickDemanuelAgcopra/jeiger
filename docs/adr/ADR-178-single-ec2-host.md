@@ -120,7 +120,7 @@ and `us-east-2`, which cost the same, in Consequences:
 | Layer                | Mechanism                                                                                                                                           | Recovery point      |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                                                    | none lost           |
-| Volume loss, AZ loss | Data Lifecycle Manager: one weekly EBS snapshot (Saturday 18:00 UTC), 2 kept while in development (owner, 2027-01-02; hourly ×48 + daily ×7 before) | ≤ 7 days            |
+| Volume loss, AZ loss | Data Lifecycle Manager: one weekly EBS snapshot (Saturday 18:00 UTC), 1 kept while in development (owner, 2027-01-02; hourly ×48 + daily ×7 before) | ≤ 7 days            |
 | PostgreSQL           | CNPG → MinIO `pg-backups` → **copied off-host to S3 in `us-east-1`, management account, every 10 min** (`offsite-mirror`)                           | ≤ 15 min            |
 | Media                | both media buckets copied by the same job to the same Virginia bucket                                                                               | ≤ 15 min            |
 | OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                                                              | none (derived)      |

@@ -173,7 +173,7 @@ elsewhere, follow the menu path above)
 - Target: instances tagged `backup=jeiger-prod` (all their volumes)
 - Schedule 1: every **1 hour**, retain **48**
 - Schedule 2: every **24 hours** at 18:00 UTC, retain **7**
-- Since 2027-01-02 (owner, while in development): one schedule `weekly`, **Saturday** 18:00 UTC, retain **2**
+- Since 2027-01-02 (owner, while in development): one schedule `weekly`, **Saturday** 18:00 UTC, retain **1**
 - Policy state: enabled
 
 ## 10. Alerts that do not live on the host (15 min)
@@ -199,7 +199,7 @@ Two topics, because each alarm must notify a topic in its own account and region
 
 | Account, region     | Resource                                                                                                                         |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| workload, Ohio      | DLM `policy-06b6aa0e6074320a3` — weekly Saturday 18:00 UTC ×2 (hourly ×48 + daily ×7 until 2027-01-01), tag `backup=jeiger-prod` |
+| workload, Ohio      | DLM `policy-06b6aa0e6074320a3` — weekly Saturday 18:00 UTC ×1 (hourly ×48 + daily ×7 until 2027-01-01), tag `backup=jeiger-prod` |
 | workload, Ohio      | SNS `jeiger-prod-alerts` — two email subscriptions, confirmed                                                                    |
 | workload, Ohio      | alarm `jeiger-prod-1-system-check-recover` — `StatusCheckFailed_System` ≥ 1 for 2 × 1 min → Recover + `jeiger-prod-alerts`       |
 | management, N. Va.  | SNS `jeiger-prod-health` — the same two email subscriptions                                                                      |
