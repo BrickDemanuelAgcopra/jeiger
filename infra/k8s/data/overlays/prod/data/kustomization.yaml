@@ -4,7 +4,7 @@
 # (2 vCPU / 16 GiB since TASK-341) with single-node k3s, so every store here is ONE instance
 # and nothing is spread across hosts — there is only one. What protects the data
 # is no longer replication between machines but, in order (ADR-178 §3): EC2
-# automatic recovery, daily EBS snapshots, PostgreSQL's WAL archive replicated
+# automatic recovery, weekly EBS snapshots, PostgreSQL's WAL archive replicated
 # off-host to Virginia, and the nightly Cassandra snapshot. OpenSearch is
 # rebuilt from PostgreSQL; Redis starts empty.
 #

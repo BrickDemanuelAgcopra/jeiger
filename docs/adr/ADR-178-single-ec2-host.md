@@ -117,14 +117,14 @@ and `us-east-2`, which cost the same, in Consequences:
 
 ### 3. Durability and recovery
 
-| Layer                | Mechanism                                                                                                                 | Recovery point      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                          | none lost           |
-| Volume loss, AZ loss | Data Lifecycle Manager: one daily EBS snapshot (18:00 UTC), 3 kept (owner, 2027-01-01; hourly ×48 + daily ×7 before)      | ≤ 24 h              |
-| PostgreSQL           | CNPG → MinIO `pg-backups` → **copied off-host to S3 in `us-east-1`, management account, every 10 min** (`offsite-mirror`) | ≤ 15 min            |
-| Media                | both media buckets copied by the same job to the same Virginia bucket                                                     | ≤ 15 min            |
-| OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                                    | none (derived)      |
-| Redis                | sessions, quotas and queues; not restored                                                                                 | users sign in again |
+| Layer                | Mechanism                                                                                                                                           | Recovery point      |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                                                    | none lost           |
+| Volume loss, AZ loss | Data Lifecycle Manager: one weekly EBS snapshot (Saturday 18:00 UTC), 2 kept while in development (owner, 2027-01-02; hourly ×48 + daily ×7 before) | ≤ 7 days            |
+| PostgreSQL           | CNPG → MinIO `pg-backups` → **copied off-host to S3 in `us-east-1`, management account, every 10 min** (`offsite-mirror`)                           | ≤ 15 min            |
+| Media                | both media buckets copied by the same job to the same Virginia bucket                                                                               | ≤ 15 min            |
+| OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                                                              | none (derived)      |
+| Redis                | sessions, quotas and queues; not restored                                                                                                           | users sign in again |
 
 The Virginia bucket (`jeiger-prod-offsite-virginia`) answers PRD §12 q191 ("not yet off-site") with a target
 outside the host's region **and** account, so neither a regional incident nor a compromised workload account
