@@ -7,9 +7,13 @@
 
 Part: Part G
 
-**State (2027-01-01):** snapshots done in the console; the repo change is built; nothing is applied on the host and the instance is still `r7i.xlarge`.
+**State (2027-01-02 04:35 UTC):** the instance is `r7i.large` and serving; open only for the first daily snapshot.
 
-- Done in the AWS console (workload account, Ohio): DLM `policy-06b6aa0e6074320a3` is one schedule, daily 18:00 UTC, keep 3; 103 old snapshots deleted, the three newest kept until the first daily run.
-- Measured on the host before the change: 12.1 GiB in use of 31.5, load average 0.7 of 4, node requests 3545m CPU and 19038 Mi; data disk 149 of 196 GB.
-- Built: `global.rollout` in the chart (prod replaces pods in place); app requests 0.42 CPU / 3.3 GiB; stores 0.54 CPU / 6.6 GiB (PostgreSQL 1 GiB, Cassandra 2 GiB heap 1 GiB, OpenSearch 1.5 GiB heap 768 MiB, Redis 768 MiB, MinIO 1 GiB); observability and add-on CPU requests lowered. Budget: ~1.85 CPU and ~13.6 GiB of requests.
-- Open: apply the data plane, observability and add-on values on the host; release the chart; stop, change type, start; confirm allocatable memory and the first daily snapshot.
+- AWS console (workload account, Ohio): DLM `policy-06b6aa0e6074320a3` is one schedule, daily 18:00 UTC, keep 3; 103 old snapshots deleted, the three newest kept until the first daily run (every old snapshot carried the `hourly` tag; none was tagged `daily`).
+- Before: 12.1 GiB in use of 31.5, load 0.7 of 4, node requests 3545m CPU and 19038 Mi.
+- Commits `90e7ecaa`, `876046ae`, `cefe08fe` (sizing, init-container CPU, the restore test) and `635e58ea` (ws and js-yaml advisories, CI run 53241177170 green); released as `v0.7.146` (deploy run 53244506227 green).
+- Host, as root from `/root/jeiger`: `02-deploy.sh prod --allow-unheld-roll`, `01-install.sh prod` (observability), `04-install-addons.sh`, `HOST_MODE=ec2 03-apply-cluster-config.sh`, `HOST_MODE=ec2 06-verify.sh` — all exit 0. Run without `HOST_MODE=ec2` once by mistake, `03-apply-cluster-config.sh` put CoreDNS back to three replicas; the second run restored one.
+- Resize: stop issued about 04:03 UTC, type changed, started 04:08; web answered 04:10:57 and `/api/v1/health/ready` 04:12:38 — about 9.5 minutes down.
+- After, measured on the host: 2 CPUs, 15702 Mi allocatable; requests 1845m CPU and 14430 Mi at one replica each; 9.1–10.0 GiB in use; `03-verify.sh prod` PASS 71 FAIL 0, restore test included.
+- Found on the way: a pod is charged max(containers, largest init container), so OpenSearch's `configfile` init container (namespace default 250m) and the restore pod's Barman sidecar (default 100m) had to come down through the LimitRange defaults; at boot every autoscaler asked for a second replica and two stayed Pending until load fell.
+- Open: a snapshot from the daily schedule after 18:00 UTC on 2027-01-02, and no more than three kept. About 0.15 CPU is unreserved, so an autoscaler's second replica can stay Pending while a CronJob runs.
