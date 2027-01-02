@@ -206,10 +206,14 @@ spec:
       default:
         cpu: '1'
         memory: 2Gi
+      # 50m, not 250m (TASK-341): a pod is charged max(its containers, its
+      # largest init container), and the OpenSearch chart's `configfile` init
+      # container names no request — so the default made that pod 250m on a
+      # 2-vCPU host whose requests are counted in tens of millicores.
       defaultRequest:
-        cpu: 250m
+        cpu: 50m
         memory: 1Gi
-      # One r7i.xlarge host (ADR-178): the largest prod-data container is Cassandra at 3 Gi.
+      # One EC2 host (ADR-178): the largest prod-data container is Cassandra (2 Gi on `r7i.large`).
       max:
         cpu: '4'
         memory: 4Gi
