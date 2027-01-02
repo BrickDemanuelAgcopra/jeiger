@@ -5,7 +5,7 @@ Availability Zone is down. A hardware fault on the host needs none of it: EC2 au
 (`jeiger-prod-1-system-check-recover`) brings the same instance back with the same volumes, IP and
 Elastic IP in about 5–15 minutes.
 
-**Recovery point:** the last hourly snapshot (≤ 1 h). PostgreSQL can do better from the off-site WAL
+**Recovery point:** the last daily snapshot (18:00 UTC, three kept: ≤ 24 h; hourly until 2027-01-01). PostgreSQL can do better from the off-site WAL
 archive (`infra/k8s/data/docs/PITR.md`, ≤ 15 min behind), but only after the cluster is up again.
 
 **Every step is a write and the owner's** (console, Session Manager). Claude verifies read-only.
@@ -43,7 +43,7 @@ architecture **x86_64**, root device name `/dev/sda1`, virtualization **hvm**, E
 
 AMIs → the new image → **Launch instance from AMI**. As in `docs/ops/AWS-SETUP.md` step 7:
 
-- Name `jeiger-prod-1`; type `r7i.xlarge`; no key pair; security group `jeiger-prod-host`
+- Name `jeiger-prod-1`; type `r7i.large` (TASK-341; `r7i.xlarge` before 2027-01); no key pair; security group `jeiger-prod-host`
 - Subnet: **another AZ** than the lost one (`us-east-2b` if `us-east-2a` is down); auto-assign public IP on
 - Storage: the root volume as the image has it, encrypted; **Add new volume** → `/dev/sdb`, **Snapshot** =
   the data snapshot from step 1, gp3, 3000 IOPS, 125 MB/s, encrypted, Delete on termination **off**

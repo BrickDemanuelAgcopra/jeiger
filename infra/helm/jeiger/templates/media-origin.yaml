@@ -177,8 +177,8 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: {{ $.Values.global.rollout.maxUnavailable }}
+      maxSurge: {{ $.Values.global.rollout.maxSurge }}
   selector:
     matchLabels:
       {{- include "jeiger.selectorLabels" (dict "root" $ "name" $name) | nindent 6 }}

@@ -79,21 +79,21 @@ podDisruptionBudget:
 resources:
   operator:
     requests:
-      cpu: 100m
+      cpu: 25m
       memory: 128Mi
     limits:
       cpu: 500m
       memory: 512Mi
   metricServer:
     requests:
-      cpu: 100m
+      cpu: 25m
       memory: 128Mi
     limits:
       cpu: 500m
       memory: 512Mi
   webhooks:
     requests:
-      cpu: 50m
+      cpu: 15m
       memory: 96Mi
     limits:
       cpu: 300m

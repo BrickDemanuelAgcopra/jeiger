@@ -1,10 +1,10 @@
 # prod-data.
 #
-# ONE HOST (ADR-178, TASK-235). Production runs on a single EC2 `r7i.xlarge`
-# (4 vCPU / 32 GiB) with single-node k3s, so every store here is ONE instance
+# ONE HOST (ADR-178, TASK-235). Production runs on a single EC2 `r7i.large`
+# (2 vCPU / 16 GiB since TASK-341) with single-node k3s, so every store here is ONE instance
 # and nothing is spread across hosts — there is only one. What protects the data
 # is no longer replication between machines but, in order (ADR-178 §3): EC2
-# automatic recovery, hourly EBS snapshots, PostgreSQL's WAL archive replicated
+# automatic recovery, daily EBS snapshots, PostgreSQL's WAL archive replicated
 # off-host to Virginia, and the nightly Cassandra snapshot. OpenSearch is
 # rebuilt from PostgreSQL; Redis starts empty.
 #
@@ -20,10 +20,12 @@
 #    RF=1; Redis one node with no Sentinel and no HAProxy, the `redis` Service
 #    pointing at it directly; OpenSearch one node (values/opensearch.prod.values.yaml).
 #
-# 3. DEVELOPMENT-PHASE MEMORY (ADR-178 §1): PostgreSQL 2 GiB, Cassandra 3 GiB
-#    (heap 1.5 GiB), OpenSearch 2 GiB (heap 1 GiB), Redis 1 GiB, MinIO 2 GiB —
-#    10 GiB of store containers, about 11 GiB with their sidecars and exporters.
-#    At `r7i.2xlarge` the sizes go back up. Every memory change here is paired
+# 3. DEVELOPMENT-PHASE MEMORY (ADR-178 §1, TASK-341 for `r7i.large`):
+#    PostgreSQL 1 GiB, Cassandra 2 GiB (heap 1 GiB), OpenSearch 1.5 GiB (heap
+#    768 MiB), Redis 768 MiB, MinIO 1 GiB — 6.25 GiB of store containers, about
+#    6.6 GiB with their sidecars and exporters. CPU requests are what the
+#    stores need idle (0.54 in all); the limits are unchanged, so a busy store
+#    still takes the cores. At `r7i.2xlarge` the sizes go back up. Every memory change here is paired
 #    with the setting that depends on it — raising a container limit without
 #    raising `shared_buffers` wastes it, and raising `shared_buffers` without
 #    the limit gets the pod OOM-killed on its first busy hour.
@@ -73,33 +75,33 @@ patches:
         value: 40Gi
       - op: replace
         path: /spec/resources/requests/cpu
-        value: 250m
+        value: 100m
       - op: replace
         path: /spec/resources/requests/memory
-        value: 2Gi
+        value: 1Gi
       - op: replace
         path: /spec/resources/limits/cpu
         value: '2'
       - op: replace
         path: /spec/resources/limits/memory
-        value: 2Gi
-      # The four memory settings, moved together with the 2Gi limit above.
+        value: 1Gi
+      # The four memory settings, moved together with the 1Gi limit above.
       # shared_buffers at 25% and effective_cache_size at 75% are the
       # long-standing starting points; work_mem is per sort node, not per query,
       # so 4 MB across 200 connections is the number that has to stay well
       # inside the remaining half.
       - op: replace
         path: /spec/postgresql/parameters/shared_buffers
-        value: 512MB
+        value: 256MB
       - op: replace
         path: /spec/postgresql/parameters/effective_cache_size
-        value: 1536MB
+        value: 768MB
       - op: replace
         path: /spec/postgresql/parameters/work_mem
         value: 4MB
       - op: replace
         path: /spec/postgresql/parameters/maintenance_work_mem
-        value: 128MB
+        value: 64MB
       - op: replace
         path: /spec/postgresql/parameters/max_wal_size
         value: 4GB
@@ -146,21 +148,22 @@ patches:
                   # Half the container limit, which is Cassandra's own
                   # recommendation. The pinned image keeps memtables on heap,
                   # and the off-heap pools scale with the heap: the chunk cache
-                  # at min(512MiB, heap/4) = 384MiB and the networking cache at
-                  # min(128MiB, heap/16) = 96MiB. With ~250MiB of JVM overhead
-                  # that is ~2.2GiB of the 3GiB, the rest page cache.
+                  # at min(512MiB, heap/4) = 256MiB and the networking cache at
+                  # min(128MiB, heap/16) = 64MiB. With ~250MiB of JVM overhead
+                  # that is ~1.6GiB of the 2GiB, the rest page cache.
                   # HEAP_NEWSIZE keeps the 1:4 ratio the 3G/768M sizing had.
+                  # 1G/256M is also what the integration suite's container runs.
                   - name: MAX_HEAP_SIZE
-                    value: 1536M
+                    value: 1024M
                   - name: HEAP_NEWSIZE
-                    value: 384M
+                    value: 256M
                 resources:
                   requests:
-                    cpu: 500m
-                    memory: 3Gi
+                    cpu: 100m
+                    memory: 2Gi
                   limits:
                     cpu: '2'
-                    memory: 3Gi
+                    memory: 2Gi
   - target:
       kind: StatefulSet
       name: cassandra
@@ -225,12 +228,14 @@ patches:
                   - name: REDIS_REPLICAS
                     value: '1'
                 resources:
+                  # 768Mi: start-redis.sh sets `maxmemory` to 75% of the limit
+                  # (576 MiB); the process held 343 MiB on 2027-01-02.
                   requests:
-                    cpu: 100m
-                    memory: 1Gi
+                    cpu: 50m
+                    memory: 768Mi
                   limits:
                     cpu: '1'
-                    memory: 1Gi
+                    memory: 768Mi
   - target:
       kind: StatefulSet
       name: redis
@@ -296,13 +301,13 @@ patches:
         value: 300Gi
       - op: replace
         path: /spec/template/spec/containers/0/resources/limits/memory
-        value: 2Gi
+        value: 1Gi
       - op: replace
         path: /spec/template/spec/containers/0/resources/requests/memory
-        value: 2Gi
+        value: 1Gi
       - op: replace
         path: /spec/template/spec/containers/0/resources/requests/cpu
-        value: 100m
+        value: 50m
       - op: replace
         path: /spec/template/spec/containers/0/resources/limits/cpu
         value: '1'

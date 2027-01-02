@@ -30,9 +30,11 @@ prometheus:
         # (ADR-178 §1): one node's series, not three. `r7i.2xlarge` restores the
         # 4 GiB this file carried before. CPU 100m: the 4-vCPU host had no room
         # left for 200m (TASK-235, 2026-11-12); a request is a reservation, and
-        # Prometheus idles well under it.
-        cpu: 100m
-        memory: 1Gi
+        # Prometheus idles well under it. 50m and 768Mi on `r7i.large`
+        # (TASK-341): the process held 800 MiB on 2027-01-02, under the
+        # unchanged 1.5 GiB limit.
+        cpu: 50m
+        memory: 768Mi
       limits:
         cpu: '1'
         memory: 1536Mi
@@ -54,7 +56,7 @@ alertmanager:
     podAntiAffinity: ''
     resources:
       requests:
-        cpu: 50m
+        cpu: 20m
         memory: 64Mi
       limits:
         cpu: 300m
@@ -64,7 +66,7 @@ grafana:
   # Development phase on one node (ADR-178 §1): a single operator's dashboards.
   resources:
     requests:
-      cpu: 50m
+      cpu: 20m
       memory: 192Mi
     limits:
       cpu: '1'
@@ -77,7 +79,7 @@ grafana:
 prometheusOperator:
   resources:
     requests:
-      cpu: 50m
+      cpu: 20m
       memory: 64Mi
     limits:
       cpu: 400m

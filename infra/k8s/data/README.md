@@ -125,7 +125,7 @@ evidence of what the platform sent and what an administrator did. What P37
 delivers instead is the operational half of that mitigation: three nodes, a
 weekly repair, nightly snapshots — in staging. Production is one node at RF=1
 (repair suspended), and its durability is the nightly snapshot plus ADR-178
-§3's hourly EBS snapshots.
+§3's daily EBS snapshots.
 
 ---
 

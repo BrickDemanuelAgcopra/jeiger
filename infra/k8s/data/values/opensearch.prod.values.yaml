@@ -20,18 +20,20 @@ replicas: 1
 # rendered with more than one replica again.
 antiAffinity: soft
 
-# 2 GiB container, 1 GiB heap — the development-phase sizing for `r7i.xlarge`
-# (ADR-178 §1). The other half is the page cache, which is what actually serves
-# a search. At `r7i.2xlarge` this goes back to 4 GiB / 2 GiB.
-opensearchJavaOpts: '-Xms1g -Xmx1g'
+# 1.5 GiB container, 768 MiB heap — the development-phase sizing for
+# `r7i.large` (ADR-178 §1, TASK-341; 2 GiB / 1 GiB on `r7i.xlarge`). The other
+# half is the page cache, which is what actually serves a search. Staging and
+# the integration suite ran the same indexes on a 512 MiB heap. At `r7i.2xlarge`
+# this goes back to 4 GiB / 2 GiB.
+opensearchJavaOpts: '-Xms768m -Xmx768m'
 
 resources:
   requests:
-    cpu: 250m
-    memory: 2Gi
+    cpu: 100m
+    memory: 1536Mi
   limits:
     cpu: '2'
-    memory: 2Gi
+    memory: 1536Mi
 
 persistence:
   size: 100Gi

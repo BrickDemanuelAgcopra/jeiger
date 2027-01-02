@@ -488,6 +488,26 @@ describe('helm chart — a release fits its namespace quota (TASK-108p)', () => 
     expect(requests.cpu).toBeLessThanOrEqual(cpu(hard['requests.cpu'] ?? '0'));
     expect(requests.memory).toBeLessThanOrEqual(memoryMi(hard['requests.memory'] ?? '0'));
   });
+
+  it('replaces each pod in place in prod and surges in staging (ADR-178 §1, TASK-341)', () => {
+    // The 16 GiB host does not hold a second copy of every app beside the
+    // stores, so a prod release must add no pod; staging keeps the default.
+    const strategies = (env: string): Set<string> =>
+      new Set(
+        docsOf(readFileSync(resolve(chartDir, `snapshots/${env}.yaml`), 'utf8'))
+          .filter((d) => d.kind === 'Deployment')
+          .map((d) => {
+            const { rollingUpdate } = (
+              d.spec as {
+                strategy: { rollingUpdate: { maxSurge: number; maxUnavailable: number } };
+              }
+            ).strategy;
+            return `${rollingUpdate.maxSurge}/${rollingUpdate.maxUnavailable}`;
+          }),
+      );
+    expect(strategies('prod')).toEqual(new Set(['0/1']));
+    expect(strategies('staging')).toEqual(new Set(['1/0']));
+  });
 });
 
 describe('helm chart — NetworkPolicy labels', () => {

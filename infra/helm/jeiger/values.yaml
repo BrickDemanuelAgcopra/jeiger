@@ -46,6 +46,16 @@ global:
   # — see the note in Chart.yaml.
   tag: ''
 
+  # How every Deployment rolls. `maxSurge: 1, maxUnavailable: 0` starts the new
+  # pod and waits for it to be ready before stopping the old one, so a release
+  # needs room for a second copy of every deployable. `maxSurge: 0,
+  # maxUnavailable: 1` stops the old pod first: no second copy, and a
+  # one-replica deployable is down until its new pod is ready. Both zero is
+  # refused by Kubernetes.
+  rollout:
+    maxSurge: 1
+    maxUnavailable: 0
+
   # `ghcr.io/<owner>` — the registry `deploy.yml` pushes to. The image reference
   # is `<registry>/<image>:<tag>`, and `images.json` is the list of `<image>`.
   registry: ghcr.io/brickdemanuelagcopra

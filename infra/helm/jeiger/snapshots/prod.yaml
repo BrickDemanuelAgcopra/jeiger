@@ -846,11 +846,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: api-core
@@ -974,8 +976,8 @@ spec:
               cpu: "2"
               memory: 1536Mi
             requests:
-              cpu: 100m
-              memory: 768Mi
+              cpu: 50m
+              memory: 640Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1012,11 +1014,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: api-worker
@@ -1096,8 +1100,8 @@ spec:
               cpu: "2"
               memory: 2Gi
             requests:
-              cpu: 100m
-              memory: 768Mi
+              cpu: 50m
+              memory: 640Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1135,11 +1139,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: colyseus
@@ -1231,7 +1237,7 @@ spec:
               memory: 768Mi
             requests:
               cpu: 50m
-              memory: 384Mi
+              memory: 320Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1265,11 +1271,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: indexer
@@ -1350,7 +1358,7 @@ spec:
               memory: 1Gi
             requests:
               cpu: 50m
-              memory: 512Mi
+              memory: 448Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1387,11 +1395,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: notification-worker
@@ -1465,7 +1475,7 @@ spec:
               memory: 1Gi
             requests:
               cpu: 50m
-              memory: 384Mi
+              memory: 320Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1500,11 +1510,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: web-admin
@@ -1599,7 +1611,7 @@ spec:
               memory: 768Mi
             requests:
               cpu: 50m
-              memory: 320Mi
+              memory: 288Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1630,11 +1642,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: web-business
@@ -1729,7 +1743,7 @@ spec:
               memory: 768Mi
             requests:
               cpu: 50m
-              memory: 320Mi
+              memory: 288Mi
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -1760,11 +1774,13 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
-      maxUnavailable: 0
-      maxSurge: 1
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: web-consumer
@@ -1858,7 +1874,7 @@ spec:
               cpu: "1"
               memory: 1Gi
             requests:
-              cpu: 100m
+              cpu: 50m
               memory: 384Mi
           securityContext:
             allowPrivilegeEscalation: false
@@ -1891,8 +1907,8 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: media-origin
@@ -2007,7 +2023,7 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 160
+          averageUtilization: 320
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 0
@@ -2101,7 +2117,7 @@ spec:
         name: cpu
         target:
           type: Utilization
-          averageUtilization: 100
+          averageUtilization: 200
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 0
@@ -2555,7 +2571,7 @@ spec:
     - type: cpu
       metricType: Utilization
       metadata:
-        value: "175"
+        value: "350"
     - type: redis
       name: queue-ads
       metadata:

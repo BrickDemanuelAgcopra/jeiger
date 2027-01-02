@@ -936,9 +936,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:
@@ -1110,9 +1112,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:
@@ -1241,9 +1245,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:
@@ -1379,9 +1385,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:
@@ -1509,9 +1517,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:
@@ -1630,9 +1640,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:
@@ -1768,9 +1780,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:
@@ -1906,9 +1920,11 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # Never fewer than the declared replicas while rolling: a two-replica API
-      # taken to one during a deploy is half the capacity at the moment a new
-      # version is also warming its connection pools.
+      # `global.rollout` (values.yaml). The default never goes below the
+      # declared replicas while rolling: a two-replica API taken to one during
+      # a deploy is half the capacity at the moment a new version is also
+      # warming its connection pools. Production on the 16 GiB host replaces
+      # each pod in place instead (values-prod.yaml, ADR-178 §1).
       maxUnavailable: 0
       maxSurge: 1
   selector:

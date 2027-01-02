@@ -72,7 +72,15 @@ and `us-east-2`, which cost the same, in Consequences:
   the single-replica memory limits add to ~34 GiB (stores ~15, apps ~10, observability ~7, k3s and add-ons
   ~2) and a rolling deploy surges a second copy of each app pod, which 32 GiB cannot hold; so the development
   phase trims the stores — Cassandra 3 GiB (heap 1.5), OpenSearch 2 GiB (heap 1), PostgreSQL 2 GiB,
-  Prometheus 1.5 GiB — in the prod overlay (TASK-235). The move to `r7i.2xlarge` (8 vCPU / 64 GiB) is stop,
+  Prometheus 1.5 GiB — in the prod overlay (TASK-235). **Amended 2027-01-01 (owner, TASK-341): `r7i.large`
+  (2 vCPU / 16 GiB) for the rest of the development phase**, after a $239 December bill of which $197 was
+  the instance. Measured before the move: 12.1 GiB in use, load average 0.7, but 3.55 CPU and 19.0 GiB of
+  requests. So requests came down in every namespace to ~1.85 CPU and ~13.6 GiB (the table at the foot of
+  `infra/helm/jeiger/values-prod.yaml`), the stores were trimmed again — Cassandra 2 GiB (heap 1),
+  OpenSearch 1.5 GiB (heap 768 MiB), PostgreSQL 1 GiB, Redis 768 MiB, MinIO 1 GiB — and **a release replaces
+  each pod in place** (`global.rollout`: `maxSurge: 0, maxUnavailable: 1`), because 16 GiB does not hold a
+  second copy of every app: each deployable is down for about a minute per release, which the owner accepted.
+  The move to `r7i.2xlarge` (8 vCPU / 64 GiB) is stop,
   change type, start: about 5 minutes, same volumes and Elastic IP, and the limits restored; its triggers are
   real users or the memory alerts. Graviton (`r8g`) is ~20% cheaper but `deploy.yml` builds amd64 only;
   an arm64 build is a later, separate change. Burstable `t` types are rejected: Cassandra and OpenSearch
@@ -112,7 +120,7 @@ and `us-east-2`, which cost the same, in Consequences:
 | Layer                | Mechanism                                                                                                                 | Recovery point      |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | Host hardware fault  | EC2 automatic recovery + a CloudWatch `StatusCheckFailed_System` → recover alarm                                          | none lost           |
-| Volume loss, AZ loss | Data Lifecycle Manager: hourly EBS snapshots kept 48 h, daily kept 7 days; restore into another AZ                        | ≤ 1 h               |
+| Volume loss, AZ loss | Data Lifecycle Manager: one daily EBS snapshot (18:00 UTC), 3 kept (owner, 2027-01-01; hourly ×48 + daily ×7 before)      | ≤ 24 h              |
 | PostgreSQL           | CNPG → MinIO `pg-backups` → **copied off-host to S3 in `us-east-1`, management account, every 10 min** (`offsite-mirror`) | ≤ 15 min            |
 | Media                | both media buckets copied by the same job to the same Virginia bucket                                                     | ≤ 15 min            |
 | OpenSearch           | rebuilt from PostgreSQL by the indexer                                                                                    | none (derived)      |

@@ -34,7 +34,7 @@ crds:
 # unavailable blocks every Certificate and Ingress admission in the cluster.
 resources:
   requests:
-    cpu: 50m
+    cpu: 10m
     memory: 96Mi
   limits:
     cpu: 300m
@@ -43,7 +43,7 @@ resources:
 webhook:
   resources:
     requests:
-      cpu: 25m
+      cpu: 10m
       memory: 64Mi
     limits:
       cpu: 200m
@@ -52,7 +52,7 @@ webhook:
 cainjector:
   resources:
     requests:
-      cpu: 25m
+      cpu: 10m
       memory: 96Mi
     limits:
       cpu: 200m
